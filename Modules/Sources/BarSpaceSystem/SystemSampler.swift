@@ -16,6 +16,7 @@ public actor SystemSampler {
     private var lastCPU: (temperature: Double?, source: String?, time: TimeInterval)?
     private var volume: (capacity: Double, free: Double, time: TimeInterval)?
     private var current = Set<PluginID>()
+    private var menuCharge = MenuChargeTrend()
     private var charge = ChargeLimitState()
     private var chargeStamp: TimeInterval?
     private var health: BatteryHealth?
@@ -43,6 +44,7 @@ public actor SystemSampler {
     }
 
     public func invalidate() {
+        menuCharge = MenuChargeTrend()
         sampledAt = nil
         interfaceStamp = nil
         chargeStamp = nil
@@ -73,6 +75,7 @@ public actor SystemSampler {
             network.endSession(); networkStarted = nil
         }
         if !enabled.contains(.battery) {
+            menuCharge = MenuChargeTrend()
             charge = ChargeLimitState()
             chargeStamp = nil
             // Retain the job until its process has actually exited. Re-enabling
@@ -230,6 +233,7 @@ public actor SystemSampler {
 
     private func readBattery(_ result: inout Readings, now: TimeInterval) {
         guard let data = BSBatterySample(), data["level"] != nil else {
+            menuCharge = MenuChargeTrend()
             result.battery.state = .noBattery
             result.unavailable[.battery] = L10n.text("Core.sampler.battery")
             return
@@ -253,6 +257,7 @@ public actor SystemSampler {
         }
         result.fillBattery(data, sensors: sensors, limit: charge, health: health,
                            adapter: AdapterReport.current(), live: LivePower.read(sensors))
+        menuCharge.apply(to: &result, charging: data["charging"]?.boolValue, at: now)
     }
 
     private func acceptHealth(_ value: BatteryHealth?) {

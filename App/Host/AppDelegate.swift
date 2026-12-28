@@ -133,6 +133,9 @@ struct HostSuspension {
         openSettings()
         return true
     }
+    func applicationDidHide(_ notification: Notification) { settings.applicationVisibilityChanged(hidden: true) }
+    func applicationDidUnhide(_ notification: Notification) { settings.applicationVisibilityChanged(hidden: false) }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model.updates.allowTermination() ? .terminateNow : .terminateCancel

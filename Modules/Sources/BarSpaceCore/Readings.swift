@@ -111,10 +111,43 @@ public struct AdapterContract: Equatable, Sendable {
     }
 }
 
+/// Only the compact status follows the trend. Keep the instantaneous state
+/// and signed watts intact for the detail panel and its history.
+public struct MenuChargeTrend: Sendable {
+    private var samples: [(time: TimeInterval, watts: Double, drawing: Bool)] = []
+    private var sustained = false
+    public init() {}
+
+    public mutating func apply(to reading: inout Readings, charging: Bool?, at now: TimeInterval) {
+        reading.battery.menuCharging = nil
+        guard charging == true, reading.battery.present, reading.battery.plugged == true,
+              reading.menuSupply == .charging || reading.menuSupply == .drawingWhileConnected,
+              let watts = reading[.watts], now.isFinite else {
+            self = Self()
+            return
+        }
+        if let previous = samples.last, now <= previous.time || now - previous.time >= 3 {
+            self = Self()
+        }
+        samples.removeAll { now - $0.time > 10 }
+        samples.append((now, watts, reading.battery.state == .drawingWhileConnected))
+        let average = samples.reduce(0) { $0 + $1.watts } / Double(samples.count)
+        let draws = samples.filter(\.drawing).count
+        if let first = samples.first, now - first.time >= 8,
+           draws * 3 >= samples.count * 2, average <= -3 {
+            sustained = true
+        } else if average > -1 || draws * 2 < samples.count {
+            sustained = false
+        }
+        reading.battery.menuCharging = !sustained
+    }
+}
+
 public struct BatteryInfo: Equatable, Sendable {
     public var present = false
     public var plugged: Bool?
     public var state = Supply.unknown
+    fileprivate var menuCharging: Bool?
     public var runtimeMinutes: Int?
     public var minutesToFull: Int?
     public var healthDescription: String?
@@ -227,16 +260,16 @@ public struct Readings: Equatable, Sendable {
         return min(1, max(0, value / 100))
     }
 
-    /// The compact status describes the displayed charge target. A negative watt
-    /// sample at the target is still real and stays available in the detail panel.
-    /// Derive this from each snapshot so disconnecting never waits on a timer.
     public var menuSupply: Supply {
         guard battery.present, battery.plugged == true,
-              battery.state != .noBattery, battery.state != .onBattery,
-              battery.charge.error == nil, let limit = battery.charge.value, (80..<100).contains(limit),
-              let level = self[.level], (0...100).contains(level),
-              level.rounded(.toNearestOrEven) == Double(limit) else { return battery.state }
-        return .limited
+              battery.state != .noBattery, battery.state != .onBattery else { return battery.state }
+        if battery.charge.error == nil, let limit = battery.charge.value, (80..<100).contains(limit),
+           let level = self[.level], (0...100).contains(level),
+           level.rounded(.toNearestOrEven) == Double(limit) { return .limited }
+        if let charging = battery.menuCharging, battery.state == .charging || battery.state == .drawingWhileConnected {
+            return charging ? .charging : .drawingWhileConnected
+        }
+        return battery.state
     }
 
     /// Read the same condition as the compact UI, with full spoken units.

@@ -7,6 +7,7 @@ import Observation
 /// and accessibility focus intact, including the first sidebar button.
 @MainActor @Observable final class SettingsNavigation {
     private(set) var usingKeyboard = false
+    var presenting = true
 
     func update(_ type: NSEvent.EventType, keyCode: UInt16? = nil) {
         switch type {
@@ -29,12 +30,13 @@ import Observation
 @MainActor final class SettingsController: NSObject, NSWindowDelegate {
     let model: AppModel
     let permissionDrag = PermissionDragPanel()
-    private var window: NSWindow?
+    private var window: SettingsWindow?
     init(_ model: AppModel) { self.model = model }
 
     func open() {
         let target = window ?? makeWindow()
         window = target
+        target.navigation.presenting = true
         if target.isMiniaturized { target.deminiaturize(nil) }
         if !target.isVisible && !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(target.frame) }) {
             target.center()
@@ -43,9 +45,23 @@ import Observation
         target.makeKeyAndOrderFront(nil)
     }
 
-    func hide() { permissionDrag.dismiss(); window?.orderOut(nil); model.flush() }
+    func hide() {
+        permissionDrag.dismiss()
+        window?.navigation.presenting = false
+        window?.orderOut(nil)
+        model.flush()
+    }
 
-    private func makeWindow() -> NSWindow {
+    func applicationVisibilityChanged(hidden: Bool) {
+        guard let window, !window.isMiniaturized, window.attachedSheet == nil else { return }
+        if hidden { window.navigation.presenting = false }
+        else if window.isVisible { window.navigation.presenting = true }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) { window?.navigation.presenting = false }
+    func windowDidDeminiaturize(_ notification: Notification) { window?.navigation.presenting = true }
+
+    private func makeWindow() -> SettingsWindow {
         let frame = NSScreen.main?.visibleFrame ?? .init(x: 0, y: 0, width: 1100, height: 800)
         let size = CGSize(width: min(914, frame.width - 40), height: min(706, frame.height - 46))
         let target = SettingsWindow(contentRect: CGRect(origin: .zero, size: size),
@@ -72,6 +88,7 @@ import Observation
         if model.page == .plugin(.wechat) { model.sharing.maintain() }
     }
     func windowWillClose(_ notification: Notification) {
+        window?.navigation.presenting = false
         permissionDrag.dismiss()
         model.settingsOrigin = nil
         model.settingsBack = nil
@@ -125,7 +142,13 @@ struct SettingsRoot: View {
     @State private var recoverRequested = false
     @State private var query = ""
     @State private var filter = PluginFilter.all
+    @State private var candidate: PluginCandidate?
+    @State private var preparing = false
     @State private var hovered: SettingsPage?
+    // Keep editor state outside the live pages so hiding the window does not
+    // discard a partially configured pair or reset the user's zoom.
+    @State private var zoom = 1.0
+    @State private var draft: PairDraft?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -146,13 +169,19 @@ struct SettingsRoot: View {
                     }.padding(.horizontal, 23).padding(.bottom, 10)
                 }
                 Group {
-                    switch model.page {
-                    case .menu: MenuSettings(model: model)
-                    case .plugins: PluginList(model: model, query: $query, filter: $filter)
-                    case .plugin(let id): SettingsScroll { PluginDetail(model: model, id: id) }.id(id)
-                    case .general: SettingsScroll { GeneralSettings(model: model) }
-                    case .island: SettingsScroll { IslandSettings(model: model) }
-                    case .about: SettingsScroll { AboutSettings(updates: model.updates) }
+                    if navigation.presenting {
+                        switch model.page {
+                        case .menu: MenuSettings(model: model, zoom: $zoom, draft: $draft)
+                        case .plugins:
+                            PluginList(model: model, query: $query, filter: $filter,
+                                       candidate: $candidate, preparing: $preparing)
+                        case .plugin(let id): SettingsScroll { PluginDetail(model: model, id: id) }.id(id)
+                        case .general: SettingsScroll { GeneralSettings(model: model) }
+                        case .island: SettingsScroll { IslandSettings(model: model) }
+                        case .about: SettingsScroll { AboutSettings(updates: model.updates) }
+                        }
+                    } else {
+                        Color.clear
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -160,9 +189,11 @@ struct SettingsRoot: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: model.page, initial: true) {
+            if model.page != .menu { zoom = 1; draft = nil }
             model.refreshStatus()
             if model.page == .plugin(.wechat) { model.sharing.maintain() }
         }
+        .onChange(of: model.prefs.pairs) { draft = nil }
         .alert(L10n.text("Settings.window.resetTitle"), isPresented: $resetRequested) {
             Button(L10n.text("Settings.cancel"), role: .cancel) {}
             Button(L10n.text("Settings.window.reset"), role: .destructive) { model.change { $0.resetMenu() }; model.editMetric = .cpu }
@@ -199,7 +230,7 @@ struct SettingsRoot: View {
                                 .accessibilityLabel(L10n.format("Settings.update.available", version))
                         }
                         if section == .plugins {
-                            Text("\(PluginID.allCases.filter(model.prefs.isEnabled).count)")
+                            Text("\(PluginID.allCases.filter(model.prefs.isEnabled).count + model.community.installed.filter(\.enabled).count)")
                                 .monospacedDigit().font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(selected ? Color.white.opacity(0.8) : .caption)
                                 .help(L10n.text("Settings.window.enabledCount"))

@@ -1,0 +1,14 @@
+{
+  "apiVersion": 1,
+  "id": "example.barspace.world-clock",
+  "name": "World Clock",
+  "author": "507",
+  "version": "1.0.0",
+  "entry": "index.js",
+  "locations": ["menu"],
+  "permissions": [],
+  "keywords": {
+    "zh-Hans": ["世界时钟", "时区", "东京", "时间"],
+    "en": ["time zone", "Tokyo", "time"]
+  }
+}

@@ -10,14 +10,21 @@ struct BarDrawing {
     private let columns: [ColumnArt]
     let awakeState: AwakeController.State
     let geometry: MenuGeometry
+    let community: [PluginReading]
 
-    init(_ prefs: Preferences, _ readings: Readings, _ history: History, awakeState: AwakeController.State = .idle) {
+    init(_ prefs: Preferences, _ readings: Readings, _ history: History, awakeState: AwakeController.State = .idle,
+         community: [PluginReading] = []) {
         self.prefs = prefs
         self.awakeState = awakeState
         self.readings = readings
         self.history = history
-        let models = prefs.menuColumns
-        let entries = models.map { ColumnArt($0, prefs, readings) }
+        self.community = community
+        var models = prefs.menuColumns
+        if !community.isEmpty {
+            if models == [.fallback] { models.removeAll() }
+            models += community.map { .community($0.id) }
+        }
+        let entries = models.map { ColumnArt($0, prefs, readings, community) }
         columns = entries
         let fallback = models == [.fallback]
         geometry = MenuGeometry(columns: models, widths: entries.map(\.width),
@@ -25,18 +32,28 @@ struct BarDrawing {
                                 edgeInset: fallback ? 0 : 1)
     }
 
-    mutating func refresh(_ readings: Readings, _ history: History) {
-        let changedRuntime = (self.readings[.runtime] == nil) != (readings[.runtime] == nil)
-        if changedRuntime || (prefs.networkWidth == .fitted && prefs.isShown(.network, at: .menu)) {
-            self = BarDrawing(prefs, readings, history, awakeState: awakeState)
-            return
+    /// Return whether any pixels can change. Accessibility still reads the
+    /// unrounded snapshot, including when compact text stays the same.
+    @discardableResult
+    mutating func refresh(_ readings: Readings, _ history: History) -> Bool {
+        let runtimeChanged = (self.readings[.runtime] == nil) != (readings[.runtime] == nil)
+        let fitChanged = prefs.networkWidth == .fitted && columns.contains { column in
+            column.rows.contains { $0.id == .network && $0.textChanged(from: self.readings, to: readings) }
+        }
+        if runtimeChanged || fitChanged {
+            self = BarDrawing(prefs, readings, history, awakeState: awakeState, community: community)
+            return true
+        }
+        let changed = columns.contains { column in
+            column.rows.contains { $0.changed(from: self.readings, self.history, to: readings, history) }
         }
         self.readings = readings
         self.history = history
+        return changed
     }
 
     var description: String {
-        columns.flatMap(\.rows).map { row in
+        let native = columns.flatMap(\.rows).map { row in
             var values = row.accessibleFields.compactMap { key -> String? in
                 if key.isRuntime && readings[key] == nil { return nil }
                 return "\(key.title) \(readings.menuAccessibilityValue(key))"
@@ -45,7 +62,9 @@ struct BarDrawing {
             if row.id == .awake { values.append(awakeState.label) }
             return ([row.id?.title ?? L10n.text("UI.overview.title")] + values)
                 .joined(separator: L10n.text("UI.accessibility.itemSeparator"))
-        }.joined(separator: L10n.text("UI.accessibility.rowSeparator"))
+        }
+        return (native + community.map { $0.name + " " + $0.text })
+            .joined(separator: L10n.text("UI.accessibility.rowSeparator"))
     }
 
     func image(selected: PluginID? = nil, preview: Bool = false, zoom: CGFloat = 1) -> NSImage {
@@ -65,6 +84,13 @@ struct BarDrawing {
                                            yRadius: rect.height > 12 ? 5 : 3)
                     ink.withAlphaComponent(0.24).setFill()
                     path.fill()
+                }
+                if let text = value.text {
+                    let font = ColumnArt.font
+                    let size = text.size(withAttributes: [.font: font])
+                    text.draw(at: CGPoint(x: (cell.frame.midX - size.width / 2).halfPixel,
+                                          y: (cell.frame.midY - size.height / 2).halfPixel),
+                              withAttributes: [.font: font, .foregroundColor: ink])
                 }
                 for row in value.rows {
                     let frame = cell.rect(of: row.id)
@@ -93,10 +119,18 @@ private extension CGFloat {
 private struct ColumnArt {
     let rows: [StripRow]
     let width: CGFloat
-    init(_ column: MenuColumn, _ prefs: Preferences, _ readings: Readings) {
+    static var font: NSFont { .monospacedDigitSystemFont(ofSize: 12, weight: .medium) }
+    private(set) var text: NSString?
+    init(_ column: MenuColumn, _ prefs: Preferences, _ readings: Readings, _ community: [PluginReading]) {
         switch column {
         case .single(let id): rows = [StripRow(id: id, prefs: prefs, combined: false, readings: readings)]
         case .pair(let pair): rows = pair.members.map { StripRow(id: $0, prefs: prefs, combined: true, readings: readings) }
+        case .community(let id):
+            rows = []
+            let line = (community.first { $0.id == id }?.text ?? "") as NSString
+            text = line
+            width = ceil(line.size(withAttributes: [.font: Self.font]).width) + 4
+            return
         case .fallback: rows = [StripRow(id: nil, prefs: prefs, combined: false, readings: readings)]
         }
         width = column == .fallback ? 21 : ceil(rows.map(\.width).max() ?? 17)
@@ -255,6 +289,33 @@ private struct StripRow {
         }
     }
 
+    private var format: ValueFormat { unit == .compact ? .compact : .full }
+
+    func textChanged(from old: Readings, to new: Readings) -> Bool {
+        fields.contains { key in
+            if key == .supply { return old.menuSupply != new.menuSupply }
+            return old[key] != new[key] && old.string(key, mode: format) != new.string(key, mode: format)
+        }
+    }
+
+    func changed(from old: Readings, _ past: History, to new: Readings, _ recent: History) -> Bool {
+        if textChanged(from: old, to: new) { return true }
+        switch mark {
+        case .power: return old.menuSupply != new.menuSupply
+        case .sparkline: return past[sparkField].suffix(22) != recent[sparkField].suffix(22)
+        case .rings:
+            for part in [style.dial.outer, style.dial.inner] {
+                if case .field(let field) = part, old.fraction(field) != new.fraction(field) { return true }
+            }
+            switch style.dial.center {
+            case .field(let field): return old.string(field, mode: .dial) != new.string(field, mode: .dial)
+            case .icon: return id == .battery && old.menuSupply != new.menuSupply
+            case .hidden: return false
+            }
+        default: return false
+        }
+    }
+
     func paint(in frame: CGRect, ink: NSColor, readings: Readings, history: History, awakeState: AwakeController.State) {
         let markFrame = CGRect(x: frame.minX, y: frame.minY, width: markWidth, height: frame.height)
         if markWidth > 0 {
@@ -272,15 +333,15 @@ private struct StripRow {
             }
         }
         var x = frame.minX + markWidth + (markWidth > 0 ? gap : 0)
-        let mode: ValueFormat = unit == .compact ? .compact : .full
-        let sharedTextWidth = vertical && id == .network ? fields.map {
-            Self.width(of: readings.string($0, mode: mode), size: typeSize)
+        let labels = fields.map { readings.string($0, mode: format) }
+        let sharedTextWidth = vertical && id == .network ? labels.map {
+            Self.width(of: $0, size: typeSize)
         }.max() : nil
         for (index, field) in fields.enumerated() {
             let height = vertical ? frame.height / 2 : frame.height
             let y = vertical ? frame.minY + height * CGFloat(index) : frame.minY
             let area = CGRect(x: x, y: y, width: vertical ? frame.maxX - x : fieldWidths[index], height: height)
-            let text = readings.string(field, mode: mode)
+            let text = labels[index]
             let prefix = Self.direction(field, mark)
             if prefix.isEmpty {
                 Self.text(text, frame: area, size: typeSize, ink: ink)

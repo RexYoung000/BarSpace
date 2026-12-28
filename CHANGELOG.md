@@ -1,5 +1,14 @@
 # BarSpace · 栏间
 
+## 0.1.4 (5) · 2026-12-29
+
+- 关闭或最小化设置后，菜单栏预览停止绘制，监测继续刷新。[#1](https://github.com/ssdiwu/BarSpace/issues/1)
+- 在插件页搜「网速」「剪贴板」「防休眠」就能找到对应插件。原有筛选条件仍然生效。「待处理」为空时，提示在筛选栏下方居中。[#2](https://github.com/ssdiwu/BarSpace/issues/2)
+- 可以导入本地 JavaScript 插件，在菜单栏显示一行文字。试试[世界时钟](doc/PLUGIN_DEVELOPMENT-zh.md)。
+- 系统报告正在充电时，短暂的电流反向不再让菜单栏闪电来回切换。
+
+Closing or minimizing Settings stops rendering the preview while monitoring continues. Plugin search understands “network speed”, “clipboard” and “keep awake” and respects the current filter. Empty results are centered below the filters. Install local JavaScript menu bar plugins starting with [World Clock](doc/PLUGIN_DEVELOPMENT.md). Brief current reversals no longer make the charging icon flicker while macOS reports charging.
+
 ## 0.1.3 (4) · 2026-12-28
 
 栏间换上了「拼图猫」图标。一只抱着蓝色拼图的小黑猫，代表每个人都能按自己的习惯组合插件。这次只更换应用图标，功能和设置不变。

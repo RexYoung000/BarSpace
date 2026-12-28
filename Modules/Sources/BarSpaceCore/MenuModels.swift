@@ -242,19 +242,21 @@ public enum MenuColumn: Hashable, Identifiable, Sendable {
     case single(PluginID)
     case pair(Pair)
     case fallback
+    case community(String)
 
     public var id: String {
         switch self {
         case .single(let plugin): plugin.rawValue
         case .pair(let pair): pair.id
         case .fallback: "overview"
+        case .community(let id): "community." + id
         }
     }
     public var members: [PluginID] {
         switch self {
         case .single(let plugin): [plugin]
         case .pair(let pair): pair.members
-        case .fallback: []
+        case .fallback, .community: []
         }
     }
 }

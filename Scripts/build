@@ -56,12 +56,24 @@ echo "本机构建 $config · $mode"
 product="$out/Build/Products/$config/BarSpace.app"
 /usr/bin/codesign --verify --strict --deep "$product"
 test -x "$product/Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare"
+runner="$product/Contents/MacOS/BarSpacePluginRunner"
+/usr/bin/python3 -B - "$product" <<'PYTHON'
+from pathlib import Path
+import sys
+sys.path.insert(0, "Scripts")
+from stage_local import check_runner
+check_runner(Path(sys.argv[1]))
+PYTHON
+for file in index.js plugin.json; do
+    cmp "Examples/WorldClock/$file" "$product/Contents/Resources/WorldClock/$file"
+done
 helper="$product/Contents/MacOS/栏间网络统计"
 agent="$product/Contents/Library/LaunchAgents/app.barspace.mac.usage.plist"
 test -x "$helper"
 /usr/bin/codesign --verify --strict "$helper"
 if [[ $mode != standalone ]]; then
     /usr/bin/codesign --verify -R "=certificate leaf = H\"$identity\"" "$helper"
+    /usr/bin/codesign --verify -R "=certificate leaf = H\"$identity\"" "$runner"
 fi
 [[ $(/usr/bin/plutil -extract Label raw "$agent") == app.barspace.mac.usage ]]
 [[ $(/usr/bin/plutil -extract BundleProgram raw "$agent") == Contents/MacOS/栏间网络统计 ]]
@@ -76,7 +88,7 @@ done
 test -f "$product/Contents/Frameworks/Sparkle.framework/Sparkle"
 plist="$product/Contents/Info.plist"
 if [[ $mode == github ]]; then
-    for executable in "$product/Contents/MacOS/BarSpace" "$helper" "$product/Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare"; do
+    for executable in "$product/Contents/MacOS/BarSpace" "$helper" "$runner" "$product/Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare"; do
         if LC_ALL=C /usr/bin/grep -aEq '/Users/|/private/var/folders/' "$executable"; then
             echo "发行程序包含本机路径 $(basename "$executable")" >&2
             exit 1
@@ -97,7 +109,7 @@ PYTHON
     [[ -n $pub && $(plutil -extract SUPublicEDKey raw "$plist") == "$pub" ]]
     [[ $(plutil -extract BarSpaceUpdateChannel raw "$plist") == github ]]
     [[ $(plutil -extract SUFeedURL raw "$plist") == "https://github.com/ssdiwu/BarSpace/releases/latest/download/appcast.xml" ]]
-    for binary in "$product/Contents/MacOS/BarSpace" "$helper" "$product/Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare" "$product/Contents/Frameworks/Sparkle.framework/Sparkle"; do
+    for binary in "$product/Contents/MacOS/BarSpace" "$helper" "$runner" "$product/Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare" "$product/Contents/Frameworks/Sparkle.framework/Sparkle"; do
         arches=" $(/usr/bin/lipo -archs "$binary") "
         [[ $arches == *" arm64 "* && $arches == *" x86_64 "* ]] || { echo "缺少通用架构 $binary" >&2; exit 1; }
     done

@@ -43,6 +43,107 @@ import BarSpaceTransfer
         #expect(bytes.count > 1_000)
     }
 
+    @Test func localPluginViews() async throws {
+        let app = NSApplication.shared
+        let original = app.applicationIconImage
+        let icon: NSImage = try #require(NSImage(contentsOf: project.appendingPathComponent("App/Resources/BarSpace.icns")))
+        app.applicationIconImage = icon
+        defer { app.applicationIconImage = original }
+        let model = AppModel()
+        try #require(model.testing)
+        model.change { $0.setEnabled(.wechat, false); $0.setEnabled(.wipe, false) }
+        model.community.start()
+        defer { model.stop() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = try PluginExample.export(to: root)
+        let clock = try await model.community.prepare(folder, replacing: nil)
+        let candidate = PluginCandidate(plugin: clock, folder: URL(fileURLWithPath: "/Examples/WorldClock"), replacing: nil)
+        try await draw(PluginConfirmation(candidate: candidate) {}.background(Color(nsColor: .windowBackgroundColor)), as: "PluginReview",
+                       size: CGSize(width: 410, height: 340), dark: false)
+        model.community.confirm(clock, replacing: nil)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !model.community.pending.isEmpty && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try #require(model.community.menu.first?.text.hasPrefix("TYO ") == true)
+        model.page = .plugins
+        for size in [CGSize(width: 768, height: 536), CGSize(width: 914, height: 706), CGSize(width: 1140, height: 760)] {
+            try await draw(SettingsRoot(model: model), as: "Community-\(Int(size.width))", size: size, dark: size.width == 768)
+        }
+        model.page = .menu
+        try await draw(SettingsRoot(model: model), as: "WorldClockMenu", size: .init(width: 914, height: 706), dark: false)
+    }
+
+    @Test func emptyPluginResults() async throws {
+        let app = NSApplication.shared
+        let original = app.applicationIconImage
+        let icon: NSImage = try #require(NSImage(contentsOf: project.appendingPathComponent("App/Resources/BarSpace.icns")))
+        app.applicationIconImage = icon
+        defer { app.applicationIconImage = original }
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        model.change { prefs in
+            prefs.setEnabled(.wipe, false)
+            prefs.setEnabled(.wechat, false)
+        }
+        model.page = .plugins
+        let root = project.appendingPathComponent(".build/NativeViews")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for size in [CGSize(width: 768, height: 536), CGSize(width: 914, height: 706), CGSize(width: 1140, height: 760)] {
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.contentView = nil; window.close() }
+            let dark = size.width == 768
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let view = NSHostingView(rootView: SettingsRoot(model: model)
+                .environment(\.accessibilityEnabled, true)
+                .environment(\.colorScheme, dark ? .dark : .light))
+            view.sizingOptions = []
+            window.contentView = view
+            func render() async throws -> NSBitmapImageRep {
+                view.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+                let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: image)
+                return image
+            }
+            func subviews(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap { subviews($0) } }
+            _ = try await render()
+            let picker = try #require(subviews(view).compactMap { $0 as? NSSegmentedControl }.first)
+            #expect(window.makeFirstResponder(picker))
+            let controls = (view.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
+            let groupControl = try #require(controls.first { $0.accessibilityRole() == .radioGroup })
+            let segments = (groupControl.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
+            let setup = try #require(segments.first {
+                $0.accessibilityTitle() == PluginFilter.setup.title || $0.accessibilityLabel() == PluginFilter.setup.title
+            })
+            _ = setup.accessibilityPerformPress()
+            let image = try await render()
+            let data = try #require(image.representation(using: .png, properties: [:]))
+            try data.write(to: root.appendingPathComponent("PluginsEmpty-\(Int(size.width)).png"), options: .atomic)
+
+            // AppKit reports screen coordinates. Exclude the sidebar, divider and 12 pt gap below the filter.
+            let top = window.convertToScreen(picker.convert(picker.bounds, to: nil)).minY - 12
+            let nodes = (view.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            let title = L10n.text("Settings.plugins.showAll")
+            let show = try #require(nodes.first { $0.accessibilityRole?() == .button && $0.accessibilityLabel?() == title })
+            let button = try #require(show.accessibilityFrame?())
+            let label = try #require(nodes.filter { $0.accessibilityRole?() == .staticText }
+                .compactMap { $0.accessibilityFrame?() }.first { $0.maxY < top })
+            let group = label.union(button)
+            #expect(abs(group.midX - (window.frame.minX + 175 + window.frame.maxX) / 2) < 2)
+            #expect(abs(group.midY - (window.frame.minY + top) / 2) < 4)
+            _ = show.accessibilityPerformPress?()
+            _ = try await render()
+            #expect(picker.selectedSegment == PluginFilter.allCases.firstIndex(of: .all))
+            #expect(subviews(view).contains { $0 is NSScrollView })
+            #expect(!window.isVisible)
+        }
+    }
+
     @Test func networkPeriodsAndDetails() async throws {
         let app = NSApplication.shared
         let original = app.applicationIconImage

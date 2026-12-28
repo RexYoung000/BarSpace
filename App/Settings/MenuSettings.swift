@@ -15,8 +15,8 @@ enum MenuEditor: String, Identifiable, CaseIterable {
 
 struct MenuSettings: View {
     @Bindable var model: AppModel
-    @State private var zoom: Double = 1
-    @State private var draft: PairDraft?
+    @Binding var zoom: Double
+    @Binding var draft: PairDraft?
 
     var body: some View {
         VStack(spacing: 11) {
@@ -44,7 +44,6 @@ struct MenuSettings: View {
                 }
             }.id(model.menuEditor)
         }
-        .onChange(of: model.prefs.pairs) { _, _ in draft = nil }
     }
 }
 
@@ -74,7 +73,7 @@ struct MenuPreview: View {
     let model: AppModel
     @Binding var zoom: Double
     var body: some View {
-        let art = BarDrawing(model.prefs, model.readings, model.history, awakeState: model.awake.state)
+        let art = BarDrawing(model.prefs, model.readings, model.history, awakeState: model.awake.state, community: model.community.menu)
         let size = art.geometry.size
         let showing = model.menuEditor == .individual
         let width = art.geometry.cell(for: model.editMetric)?.frame.width
@@ -111,7 +110,14 @@ struct MenuPreview: View {
                         Image(nsImage: art.image(selected: showing ? model.editMetric : nil, preview: true, zoom: zoom))
                             .interpolation(.high).accessibilityHidden(true)
                         ForEach(art.geometry.cells, id: \.column.id) { cell in
-                            if cell.column.members.isEmpty {
+                            if case .community(let id) = cell.column,
+                               let item = art.community.first(where: { $0.id == id }) {
+                                Button { model.openCommunity(id) } label: {
+                                    Color.clear.frame(width: cell.frame.width * zoom, height: cell.frame.height * zoom)
+                                        .contentShape(Rectangle())
+                                }.buttonStyle(QuietPress()).offset(x: cell.frame.minX * zoom)
+                                    .accessibilityLabel(item.name + " " + item.text)
+                            } else if cell.column.members.isEmpty {
                                 hit(L10n.text("Settings.overview"), cell.frame, route: .overview)
                             } else {
                                 ForEach(cell.column.members) { id in
@@ -168,8 +174,8 @@ private struct MenuOrder: View {
     @Bindable var model: AppModel
     var body: some View {
         let prefs = model.prefs
-        let geometry = BarDrawing(prefs, model.readings, model.history).geometry
-        let minimumOnly = prefs.menuColumns == [.fallback]
+        let geometry = BarDrawing(prefs, model.readings, model.history, community: model.community.menu).geometry
+        let minimumOnly = prefs.menuColumns == [.fallback] && model.community.menu.isEmpty
         SettingSection(L10n.text("Settings.menu.items"), note: L10n.text("Settings.menu.itemsNote")) {
             ForEach(prefs.blocks, id: \.self) { block in
                 if block != prefs.blocks.first { Divider() }

@@ -57,3 +57,18 @@ BARSPACE_SHARE_PERMISSIONS = Config/Share.entitlements
 | `Scripts/icon` | 重新生成正式图标。运行前保留已有资源改动。 |
 
 构建可能使系统登记调试副本。可用 `pluginkit -m -A -D -v -i app.barspace.mac.share` 核对扩展来源，勿直接发布含个人路径的输出。其他说明见[贡献指南](../CONTRIBUTING.md)、[验证边界](VERIFICATION.md)和[工程边界](ARCHITECTURE.md)。
+
+## 本地插件试验
+
+按[中文指南](PLUGIN_DEVELOPMENT-zh.md)或[英文指南](PLUGIN_DEVELOPMENT.md)导出示例。用 `Scripts/build --standalone` 核对执行器签名与权限、两个示例文件和应用包。宿主开发构建与测试目标都嵌入 BarSpacePluginRunner。Xcode 可能在测试构建时注入额外访问权限，测试目标仅对自己的执行器副本重新施加与应用相同的沙盒配置。不要放宽宿主的校验。
+
+```sh
+Scripts/check-native '-only-testing:BarSpaceNativeTests/CommunityPluginTests'
+TEST_RUNNER_BARSPACE_CLOCK_MINUTE=1 Scripts/check-native '-only-testing:BarSpaceNativeTests/CommunityPluginTests/worldClockLifecycle()'
+```
+
+第二条会在实际分钟边界前后核验隐藏时仍在刷新。测试只在临时目录写副本。正式签名及更新包须另验。开发版试验不代表商店渠道已批准脚本执行。
+
+## 设置关闭后的性能复测
+
+在项目根目录运行 `Scripts/check-performance`。使用隔离的 Release 进程，保持同样的供电与菜单栏布局，交替从「菜单栏」和「通用」关闭设置。对比 CPU、预览生成次数与含网络读数的采样，另查隐藏、最小化、恢复和重复开合。

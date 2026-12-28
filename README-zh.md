@@ -38,7 +38,7 @@
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
 
-**我能装自己写的插件吗？** 设置里可以管理随栏间提供的插件。要接入自己写的插件，需要修改源码并重新编译栏间。应用内暂时没有导入插件的入口。
+**我能装自己写的插件吗？** 从 0.1.4 起可以。在「设置 → 插件 → 添加插件」导入本地 JavaScript 文件夹，或导出[世界时钟示例](Examples/WorldClock)。改好城市后重新加载即可。[从第一个插件开始](doc/PLUGIN_DEVELOPMENT-zh.md) · [English](doc/PLUGIN_DEVELOPMENT.md)。
 
 ## 构建与参与开发
 

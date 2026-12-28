@@ -9,6 +9,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Scripts"))
 import stage_local as stage
 
 
+class PluginRunnerTests(unittest.TestCase):
+    def test_runner_is_required_for_new_packages_only(self):
+        with tempfile.TemporaryDirectory() as box:
+            bundle = Path(box)
+            stage.check_runner(bundle, previous=True)
+            with self.assertRaises(ValueError):
+                stage.check_runner(bundle)
+            runner = bundle / stage.RUNNER_PROGRAM
+            runner.parent.mkdir(parents=True)
+            runner.symlink_to("/usr/bin/true")
+            with self.assertRaises(ValueError):
+                stage.check_runner(bundle, previous=True)
+            runner.unlink()
+            runner.touch(mode=0o600)
+            with self.assertRaises(ValueError):
+                stage.check_runner(bundle)
+            runner.chmod(0o700)
+            with patch.object(stage.subprocess, "run") as verify, patch.object(stage, "entitlements") as rights:
+                for bad in [{}, {"com.apple.security.app-sandbox": True, "com.apple.security.network.client": True}]:
+                    rights.return_value = bad
+                    with self.assertRaises(ValueError):
+                        stage.check_runner(bundle)
+                rights.return_value = {"com.apple.security.app-sandbox": True}
+                stage.check_runner(bundle)
+                verify.side_effect = stage.subprocess.CalledProcessError(1, "codesign")
+                with self.assertRaises(stage.subprocess.CalledProcessError):
+                    stage.check_runner(bundle)
+            with patch.object(stage.subprocess, "check_output", return_value=str(runner)):
+                self.assertTrue(stage.in_use(bundle))
+
+
 class BackgroundTests(unittest.TestCase):
     def test_relative_agent_command_checks_executable(self):
         with tempfile.TemporaryDirectory() as box:

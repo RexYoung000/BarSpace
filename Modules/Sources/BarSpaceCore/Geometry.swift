@@ -16,7 +16,7 @@ public struct MenuGeometry: Equatable, Sendable {
             switch column {
             case .pair(let pair): y < frame.midY ? pair.top : pair.bottom
             case .single(let id): id
-            case .fallback: nil
+            case .fallback, .community: nil
             }
         }
     }

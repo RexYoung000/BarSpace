@@ -23,14 +23,29 @@ def entitlements(path: Path):
     return plistlib.loads(encoded) if encoded else {}
 
 
+RUNNER_PROGRAM = "Contents/MacOS/BarSpacePluginRunner"
 AGENT_PROGRAM = "Contents/MacOS/栏间网络统计"
 PREVIOUS_PROGRAM = "Contents/MacOS/BarSpaceUsage"
 AGENT_PATHS = (AGENT_PROGRAM, PREVIOUS_PROGRAM)
 
 
+def check_runner(bundle: Path, previous=False):
+    runner = bundle / RUNNER_PROGRAM
+    if previous and not os.path.lexists(runner):
+        return
+    if runner.is_symlink() or not runner.is_file() or not os.access(runner, os.X_OK):
+        raise ValueError("插件执行器缺失或无效")
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "-R",
+                    '=identifier "app.barspace.mac.pluginrunner"', str(runner)], check=True)
+    rights = entitlements(runner)
+    if rights != {"com.apple.security.app-sandbox": True}:
+        raise ValueError("插件执行器必须只有沙盒权限")
+
+
 def check_bundle(bundle: Path, *, signed=False, previous=False):
     if bundle.is_symlink() or not bundle.is_dir():
         raise ValueError("目标不是有效的栏间应用包")
+    check_runner(bundle, previous)
     agent = bundle / AGENT_PROGRAM
     config = bundle / "Contents/Library/LaunchAgents/app.barspace.mac.usage.plist"
     if not previous or any(os.path.lexists(bundle / n) for n in AGENT_PATHS) or os.path.lexists(config):
@@ -55,6 +70,9 @@ def check_bundle(bundle: Path, *, signed=False, previous=False):
                                      str(agent)], capture_output=True)
             if result.returncode:
                 raise ValueError("后台服务未使用本机指定签名")
+            if not previous or (bundle / RUNNER_PROGRAM).exists():
+                subprocess.run(["/usr/bin/codesign", "--verify", "-R", f'=certificate leaf = H"{selected[1]}"',
+                                str(bundle / RUNNER_PROGRAM)], check=True)
     group = None
     for folder, identifier in [(bundle, "app.barspace.mac"),
                                (bundle / "Contents/PlugIns/BarSpaceShare.appex", "app.barspace.mac.share")]:
@@ -107,7 +125,7 @@ def background_registered():
 
 
 def in_use(bundle: Path):
-    commands = {str(bundle / "Contents/MacOS/BarSpace"),
+    commands = {str(bundle / "Contents/MacOS/BarSpace"), str(bundle / RUNNER_PROGRAM),
                 *(str(bundle / program) for program in AGENT_PATHS),
                 str(bundle / "Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare")}
     listing = subprocess.check_output(["/bin/ps", "-axww", "-o", "comm="], text=True, errors="replace")

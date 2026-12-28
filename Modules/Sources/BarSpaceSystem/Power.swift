@@ -113,8 +113,16 @@ struct LivePower {
 
     static func read(_ sensors: BSReadOnlySensors?) -> Self {
         guard let sensors else { return Self() }
-        return Self(input: sensors.adapterInput(), load: sensors.systemLoad(),
-                    battery: sensors.signedBatteryWatts(), fromCurrent: sensors.batteryCurrentWatts())
+        let input = sensors.adapterInput(), load = sensors.systemLoad()
+        let direct = sensors.signedBatteryWatts()
+        return Self(input: input, load: load, battery: direct,
+                    fromCurrent: corroboratingCurrent(direct, read: sensors.batteryCurrentWatts))
+    }
+
+    // Voltage and current are only used as a fallback or to confirm a net draw.
+    static func corroboratingCurrent(_ direct: Double, read: () -> Double) -> Double? {
+        if direct.isFinite && abs(direct) < 300 && direct > -0.05 { return nil }
+        return read()
     }
 }
 
@@ -124,6 +132,12 @@ public struct PowerFlow: Equatable, Sendable {
     public let confirmedLoadDeficit: Bool
     public init(connected: Bool, charging: Bool, signedWatts: Double?, batteryMagnitude: Double?,
                 input: Double?, load: Double? = nil, currentWatts: Double? = nil) {
+        self.init(connected: connected, charging: charging, signedWatts: signedWatts,
+                  readMagnitude: { batteryMagnitude }, input: input, load: load, currentWatts: currentWatts)
+    }
+
+    init(connected: Bool, charging: Bool, signedWatts: Double?, readMagnitude: () -> Double?,
+         input: Double?, load: Double? = nil, currentWatts: Double? = nil) {
         // A positive IsCharging flag can coexist with a net draw from the battery.
         // Retain signed readings. Use a second indication to override the supply flag,
         // not a sign inferred from an unsigned sensor or from input minus load alone.
@@ -131,6 +145,11 @@ public struct PowerFlow: Equatable, Sendable {
         if connected, let load, let input, let signed, signed <= -0.05, load - input >= 0.1 {
             confirmedLoadDeficit = abs(load - input + signed) <= max(1, abs(signed) * 0.3)
         } else { confirmedLoadDeficit = false }
+        // Validate all signed sources (including registry V × A) before deciding
+        // whether the unsigned fallback or low-input corroboration is needed.
+        let needsMagnitude = signed == nil ||
+            (connected && !charging && (signed ?? 0) <= -0.05 && (input ?? .infinity) < 1)
+        let batteryMagnitude = needsMagnitude ? readMagnitude() : nil
         let negativeCurrent = currentWatts.map { $0 <= -0.05 && $0 > -300 } ?? false
         let lowInput = !charging && (input ?? .infinity) < 1 && (batteryMagnitude ?? 0) > 2
         drawingWhileConnected = connected && (signed ?? 0) <= -0.05 && (confirmedLoadDeficit || negativeCurrent || lowInput)
@@ -182,8 +201,8 @@ extension Readings {
         if let connected = info.plugged {
             let signed = gauge ?? telemetry ?? calculated
             // A power deficit is supporting evidence only within the same data source.
-            let flow = PowerFlow(connected: connected, charging: charging,
-                                 signedWatts: signed, batteryMagnitude: sensors?.batteryPower().magnitude,
+            let flow = PowerFlow(connected: connected, charging: charging, signedWatts: signed,
+                                 readMagnitude: { sensors?.batteryPower().magnitude },
                                  input: gauge != nil ? input : recordedInput,
                                  load: gauge != nil ? load : recordedLoad,
                                  currentWatts: gauge != nil ? (direct == nil ? nil : current) : (telemetry == nil ? nil : calculated))

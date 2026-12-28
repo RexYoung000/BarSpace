@@ -38,7 +38,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
 
-**Can I install my own plugin?** The app manages plugins bundled with it. Adding your own requires changing the source and rebuilding BarSpace. There is no plugin importer in Settings.
+**Can I install my own plugin?** In 0.1.4 or later, choose **Settings → Plugins → Add Plugin** to install a local JavaScript folder or export the [World Clock example](Examples/WorldClock). Change a city and reload without rebuilding BarSpace. [Build your first plugin](doc/PLUGIN_DEVELOPMENT.md) · [简体中文](doc/PLUGIN_DEVELOPMENT-zh.md).
 
 ## Build and contribute
 

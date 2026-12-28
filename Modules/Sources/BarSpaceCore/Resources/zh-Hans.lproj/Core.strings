@@ -164,3 +164,12 @@
 "Core.wipe.sourceDisabled" = "过滤器未处于启用状态";
 "Core.wipe.sourceMissing" = "输入事件源已失效";
 "Core.wipe.unresponsive" = "界面未能及时响应";
+"Core.search.cpu" = "CPU 温度 CPU温度 中央处理器 处理器使用率";
+"Core.search.memory" = "RAM 运行内存 内存压力 虚拟内存";
+"Core.search.disk" = "硬盘 存储空间 剩余空间 读写速度";
+"Core.search.network" = "网速 网速宽度 流量 带宽 上行 下行";
+"Core.search.battery" = "充电 电源 功率 瓦数 电池健康";
+"Core.search.wipe" = "清洁 清屏 擦屏 键盘清洁 锁键盘";
+"Core.search.wechat" = "微信 聊天记录 分享 聊天压缩包 会话";
+"Core.search.shelf" = "剪贴板 收下剪贴板 暂存 文件暂存";
+"Core.search.awake" = "防休眠 开始防休眠 保持唤醒 防睡眠 熄屏运行 常亮";

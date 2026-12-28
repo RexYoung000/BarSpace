@@ -97,9 +97,7 @@ public struct PluginManifest: Identifiable, Sendable {
     public func entry(at surface: PluginSurface) -> PluginEntry? {
         entries.first { $0.surface == surface }
     }
-    public var searchText: String {
-        ([id.rawValue, title, subtitle, kind.title, origin.title] + fields.map(\.title)).joined(separator: " ")
-    }
+    public let searchText: String
 
     init(_ id: PluginID, _ title: String, _ subtitle: String, _ symbol: String,
          _ fields: [Field] = [], kind: PluginKind = .metric,
@@ -121,6 +119,9 @@ public struct PluginManifest: Identifiable, Sendable {
         self.locations = entries.compactMap(\.visibility).filter { seen.insert($0).inserted }
         self.defaultLocations = seen.subtracting(hidden)
         self.fields = fields
+        let aliases = L10n.text("Core.search.\(id.rawValue)")
+        self.searchText = ([id.rawValue, title, subtitle, kind.title, id.origin.title, aliases] +
+                           fields.map(\.title)).joined(separator: " ")
     }
 }
 

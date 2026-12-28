@@ -1,0 +1,191 @@
+#!/usr/bin/python3 -B
+"""Measure a real AppKit Release host without signing in, replacing or activating the daily app."""
+import ctypes as C
+import csv
+import plistlib
+import selectors
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / '.build'
+REGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+
+
+def instrument(folder):
+    # No hooks or switches in production. Fail if a measurement point moves.
+    def patch(name, anchor, code):
+        path = folder / 'App' / name
+        source = path.read_text()
+        if source.count(anchor) != 1:
+            raise RuntimeError(f'Check instrumentation in {name}: {anchor}')
+        path.write_text(source.replace(anchor, code))
+
+    patch('Host/AppModel.swift', '#if BARSPACE_NATIVE_TESTS\n        true', '#if true\n        true')
+    patch('Host/AppModel.swift', '        readings = snapshot\n        history.add',
+          '''        PerformanceCounts.samples.withLock { $0 += 1 }
+        if snapshot.networkSample != nil { PerformanceCounts.network.withLock { $0 += 1 } }
+        readings = snapshot
+        history.add''')
+    patch('Host/AppDelegate.swift', '        model.start()', '''        model.start()
+        Task { do { try await self.measureSettings() } catch { fatalError(String(describing: error)) } }''')
+    with (folder / 'App/Host/AppDelegate.swift').open('a') as f:
+        f.write('\n' + (ROOT / 'Verification/SettingsPerformance.swift').read_text())
+    patch('Settings/SettingsWindow.swift', '        NSApp.activate()\n        target.makeKeyAndOrderFront(nil)',
+          '        target.orderBack(nil)')
+    with (folder / 'App/Settings/SettingsWindow.swift').open('a') as f:
+        f.write('\nextension SettingsController { var measuredWindow: NSWindow { window! } }\n')
+    patch('Menu/MenuDrawing.swift', '        let size = CGSize(width: geometry.size.width * zoom,',
+          '''        if preview { PerformanceCounts.previews.withLock { $0 += 1 } }
+        else { PerformanceCounts.updates.withLock { $0 += 1 } }
+        let size = CGSize(width: geometry.size.width * zoom,''')
+    patch('Community/PluginRenderer.swift', '        do { try process.run() }',
+          '        PerformanceCounts.runners.withLock { $0 += 1 }\n        do { try process.run() }')
+    ident = 'app.barspace.rehearsal.' + folder.name.lower().replace('_', '-')
+    project = folder / 'BarSpace.xcodeproj/project.pbxproj'
+    project.write_text(project.read_text().replace('app.barspace.mac;', ident + ';')
+                       .replace('app.barspace.mac.share;', ident + '.share;')
+                       .replace('app.barspace.mac.usage;', ident + '.usage;'))
+    for name in ['UsageAgent/UsageAgent.swift', 'Config/app.barspace.mac.usage.plist']:
+        path = folder / name
+        path.write_text(path.read_text().replace('app.barspace.mac', ident))
+    return ident
+
+
+def build(folder):
+    for name in ['App', 'BarSpace.xcodeproj', 'Config', 'Modules', 'PluginRunner', 'Examples',
+                 'Share', 'UsageAgent', 'LICENSE', 'THIRD_PARTY_NOTICES.md']:
+        src = ROOT / name
+        if src.is_file():
+            shutil.copyfile(src, folder / name)
+        else:
+            shutil.copytree(src, folder / name, ignore=shutil.ignore_patterns(
+                'Local.xcconfig', '.build', 'xcuserdata', '.swiftpm', '.DS_Store'))
+    ident = instrument(folder)
+    out = folder / 'Derived'
+    team, identity = subprocess.check_output(
+        [sys.executable, '-B', ROOT / 'Scripts/local_identity.py'], text=True).split()
+    cmd = ['xcodebuild', '-project', 'BarSpace.xcodeproj', '-scheme', 'BarSpace', '-configuration', 'Release',
+           '-derivedDataPath', str(out), '-clonedSourcePackagesDirPath', str(CACHE / 'Xcode/SourcePackages'),
+           '-destination', 'platform=macOS,arch=' + os.uname().machine, '-jobs', '3',
+           '-disableAutomaticPackageResolution', '-skipPackageUpdates', 'DEVELOPMENT_TEAM=' + team,
+           'BARSPACE_SIGNING_IDENTITY=' + identity, 'BARSPACE_GROUP=', 'BARSPACE_HOST_PERMISSIONS=',
+           'BARSPACE_SHARE_PERMISSIONS=Config/ShareStandalone.entitlements', 'BARSPACE_UPDATE_CHANNEL=', 'build']
+    with (folder / 'compile.log').open('w') as log:
+        subprocess.run(cmd, cwd=folder, stdout=log, stderr=subprocess.STDOUT, check=True)
+    return ident, out / 'Build/Products/Release/BarSpace.app'
+
+
+def run(app, ident, clocks=False):
+    info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+    if (not ident.startswith('app.barspace.rehearsal.') or info['CFBundleIdentifier'] != ident
+            or info.get('BarSpaceGroup') or info.get('BarSpaceUpdateChannel')):
+        raise ValueError('Expected an isolated development build')
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', app], check=True)
+    lib = C.CDLL('/usr/lib/libSystem.B.dylib')
+    tb = (C.c_uint32 * 2)()
+    if lib.mach_timebase_info(C.byref(tb)):
+        raise RuntimeError('mach_timebase_info')
+    scale = tb[0] / tb[1] / 1e9
+    process = subprocess.Popen([app / 'Contents/MacOS/BarSpace', '-AppleLanguages', '(zh-Hans)'] + (['--clocks'] if clocks else []),
+                               stdout=subprocess.PIPE, bufsize=0)
+    start = {}
+    rows = []
+    finished = False
+    normal = False
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while selector.select(40):
+                line = process.stdout.readline()
+                if not line:
+                    break
+                name, *numbers = line.decode().strip().split(',')
+                if name in ('normal', 'constrained'):
+                    normal = name == 'normal'
+                if name.startswith('finish-'):
+                    if not clocks and (not normal or name != 'finish-normal'):
+                        raise RuntimeError('Status item constrained: comparison requires a visible menu bar')
+                    finished = True
+                    break
+                now = time.monotonic()
+                values = (C.c_uint64 * 64)()
+                if lib.proc_pid_rusage(process.pid, 4, C.byref(values)):
+                    raise RuntimeError('proc_pid_rusage')
+                counters = [int(n) for n in numbers[:-1]]
+                footprint = values[9] / 1048576
+                print(line.decode().strip(), round(footprint, 2), file=sys.stderr, flush=True)
+                if name.startswith('start-'):
+                    start[name[6:]] = (now, values, counters, float(numbers[-1]))
+                if name.startswith('end-'):
+                    key = name[4:]
+                    then, old, base, children = start.pop(key)
+                    seconds = now - then
+                    cpu = (values[2] + values[3] - old[2] - old[3]) * scale
+                    rows.append([key, round(seconds, 3), round(cpu * 100 / seconds, 4),
+                                 round(footprint, 2), round((values[5]-old[5])/seconds, 3),
+                                 round((values[4]-old[4])/seconds, 3), values[29]-old[29],
+                                 *[a-b for a,b in zip(counters, base)], round((float(numbers[-1])-children)*1000, 3)])
+            if not finished or process.wait(timeout=5) != 0 or len(rows) != (3 if clocks else 12) or start:
+                raise RuntimeError('Incomplete run')
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+    return rows
+
+
+HEADER = 'phase seconds cpu_pct footprint_mib interrupts_s idle_s writes samples network previews status runners child_cpu_ms'.split()
+
+
+def check(rows):
+    data = {row[0]: dict(zip(HEADER, row)) for row in rows}
+    hidden = ['menu1', 'menu2', 'menu3', 'general1', 'general2', 'general3', 'hidden', 'closed', 'mini']
+    for phase in hidden + ['idle', 'visible', 'restored']:
+        row = data[phase]
+        # Allow one boundary sample and the sampler's 90 ms scheduling tolerance.
+        if row['samples'] < (row['seconds'] - 1) / 1.10 or row['samples'] != row['network']:
+            raise ValueError(f'{phase}: incomplete live monitoring')
+        if phase in hidden and row['previews']:
+            raise ValueError(f'{phase}: preview kept rendering')
+    if min(data['visible']['previews'], data['restored']['previews']) < 2 or data['disabled']['runners']:
+        raise ValueError('Preview did not resume or disabled worker started')
+    for count in [1, 4]:
+        if data[f'clock{count}']['runners'] < 3 * count:
+            raise ValueError('Missing clock runs')
+
+
+def report(rows):
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow(HEADER)
+    writer.writerows(rows)
+
+
+if __name__ == '__main__':
+    CACHE.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='settings-', dir=CACHE) as folder:
+        app = Path(folder) / 'Derived/Build/Products/Release/BarSpace.app'
+        try:
+            ident, app = build(Path(folder))
+            rows = run(app, ident) + run(app, ident, clocks=True)
+            check(rows)
+            report(rows)
+        except subprocess.CalledProcessError:
+            log = Path(folder) / 'compile.log'
+            if log.exists():
+                for line in log.read_text(errors='replace').splitlines():
+                    if ': error:' in line:
+                        print(line[:250], file=sys.stderr)
+            raise
+        finally:
+            if app.exists():
+                subprocess.run([REGISTER, '-u', app], check=True)

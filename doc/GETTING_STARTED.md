@@ -34,9 +34,10 @@ Open **Settings → Plugins → All**. Scroll down to **Official Plugins**. The 
 
 ![Plugins settings with system monitors and official plugins in separate groups](images/Plugins.png)
 
+- **Only remember the action?** In 0.1.4 or later, search for “network speed”, “clipboard” or “keep awake”. Select **All** or **Disabled** to find a disabled tool.
 - **No matches?** Clear the search field and select **All**. **Needs Setup** shows items that need attention. An empty result there can be normal.
 - **Enabled but missing?** Check the tool’s location settings. Hiding an entry keeps the tool enabled.
-- **Looking for an installer?** BarSpace can manage the plugins shipped with the app. It cannot load a plugin file from your Mac. Developers can [add a plugin in source](PLUGINS.md) and rebuild the app.
+- **Writing a plugin?** In 0.1.4 or later, open **Add Plugin → Export World Clock Example…** or **Add from Folder…**. [Change the city and reload](PLUGIN_DEVELOPMENT.md).
 
 Hover over the notch to expand the island. On displays without a notch, turn on the floating panel in **Settings → Dynamic Island** and click the handle below the menu bar.
 

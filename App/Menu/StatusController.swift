@@ -90,9 +90,15 @@ struct MenuAnchor {
     func update() {
         guard hasStarted else { return }
         let previous = art.geometry
-        let changedPrefs = art.prefs != model.prefs || lastSize < 0 || art.awakeState != model.awake.state
-        if changedPrefs { art = BarDrawing(model.prefs, model.readings, model.history, awakeState: model.awake.state) }
-        else { art.refresh(model.readings, model.history) }
+        let community = model.community.menu
+        let changedPrefs = community != art.community || art.prefs != model.prefs || lastSize < 0 || art.awakeState != model.awake.state
+        let pixelsChanged: Bool
+        if changedPrefs {
+            art = BarDrawing(model.prefs, model.readings, model.history, awakeState: model.awake.state, community: community)
+            pixelsChanged = true
+        } else {
+            pixelsChanged = art.refresh(model.readings, model.history)
+        }
         let resized = previous != art.geometry
         let changed = changedPrefs || resized
         if let window = item.button?.window, window !== observedWindow {
@@ -106,11 +112,18 @@ struct MenuAnchor {
         if changed { redraw() }
         checkLocation()
         if resized { onLocationChanged?() }
-        if !changed && model.statusConstrained {
+        guard !changed else { return }
+        if model.statusConstrained {
             delayedRedraw = true
-            return
+        } else if delayedRedraw || pixelsChanged {
+            redraw()
+        } else if !model.prefs.visibleMetrics.isEmpty {
+            let value = art.description
+            if item.button?.image?.accessibilityDescription != value {
+                item.button?.image?.accessibilityDescription = value
+                item.button?.setAccessibilityValue(value)
+            }
         }
-        if !changed && (delayedRedraw || !model.prefs.visibleMetrics.isEmpty) { redraw() }
     }
 
     @objc private func relocated() {
@@ -178,6 +191,7 @@ struct MenuAnchor {
         let x = max(0, min(width - 0.01, pointer.x - area.minX))
         let y = max(0, min(area.height - 0.01, area.maxY - pointer.y))
         guard let cell = art.geometry.hit(CGPoint(x: x, y: y)) else { return }
+        if case .community(let id) = cell.column { model.openCommunity(id); return }
         let target = cell.plugin(at: y)
         let anchor = CGRect(x: area.minX + cell.frame.minX, y: area.minY, width: cell.frame.width, height: area.height)
         onClick?(target.map(PanelRoute.detail) ?? .overview, MenuAnchor(screen: screen, column: anchor))

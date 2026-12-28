@@ -48,6 +48,7 @@ def inspect_image(image, mount, rehearsal):
                     "The distribution team and App Group must match the local signing configuration")
             helpers = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
             for component in (app, app / "Contents/PlugIns/BarSpaceShare.appex", app / stage_local.AGENT_PROGRAM,
+                              app / stage_local.RUNNER_PROGRAM,
                               helpers / "Updater.app", helpers / "Autoupdate", helpers / "XPCServices/Downloader.xpc",
                               helpers / "XPCServices/Installer.xpc"):
                 run("codesign", "--verify", "--strict", "-R",

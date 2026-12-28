@@ -97,6 +97,39 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         }
     }
 
+    @Test func menuLightningMatchesPreviewDuringShortReversals() throws {
+        _ = NSApplication.shared
+        var trend = MenuChargeTrend()
+        var charge = Readings()
+        charge.battery.present = true
+        charge.battery.plugged = true
+        charge.battery.state = .charging
+        charge.battery.charge = .init(value: 80)
+        charge[.level] = 79
+        charge[.watts] = 3.81
+        trend.apply(to: &charge, charging: true, at: 0)
+        var reverse = charge
+        reverse.battery.state = .drawingWhileConnected
+        reverse[.watts] = -12.49
+        trend.apply(to: &reverse, charging: true, at: 1)
+        for pair in [false, true] {
+            var prefs = Preferences()
+            prefs.pairs.removeAll()
+            if pair {
+                let paired = prefs.pair(.battery, .cpu)
+                try #require(paired)
+            }
+            var art = BarDrawing(prefs, charge, History())
+            let original = try #require(art.image().tiffRepresentation)
+            let preview = try #require(art.image(preview: true).tiffRepresentation)
+            art.refresh(reverse, History())
+            #expect(art.image().tiffRepresentation == original)
+            #expect(art.image(preview: true).tiffRepresentation == preview)
+            #expect(art.description.contains(Supply.charging.title))
+            #expect(reverse.string(.supply) == Supply.drawingWhileConnected.title)
+        }
+    }
+
     @Test func menuStatusStaysStableInBothRingsAndStackedRowsAtTheLimit() throws {
         _ = NSApplication.shared
         var stable = Readings()

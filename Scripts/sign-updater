@@ -22,7 +22,8 @@ sign() {
         echo "缺少 Developer ID、时间戳或强化运行时 $target" >&2; exit 1;
     }
 }
-# The local Xcode build can omit secure timestamps on these two targets.
+# The local Xcode build can omit secure timestamps on these targets.
+sign "$app/Contents/MacOS/BarSpacePluginRunner" --preserve-metadata=entitlements
 sign "$app/Contents/MacOS/栏间网络统计" --preserve-metadata=entitlements
 sign "$app/Contents/PlugIns/BarSpaceShare.appex" --preserve-metadata=entitlements
 sign "$base/XPCServices/Installer.xpc"

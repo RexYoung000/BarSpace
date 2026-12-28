@@ -13,6 +13,19 @@ enum PluginFilter: String, CaseIterable, Identifiable {
         }
     }
     var id: Self { self }
+    @MainActor func bundled(in model: AppModel, query: String) -> [PluginManifest] {
+        PluginCatalog.all.filter {
+            (query.isEmpty || $0.searchText.localizedStandardContains(query)) &&
+                (self == .all || includes(model.status($0.id)))
+        }
+    }
+
+    @MainActor func community(in store: CommunityPlugins, query: String) -> [InstalledPlugin] {
+        store.installed.filter {
+            $0.plugin.manifest.matches(query) && (self == .all || includes(store.status($0)))
+        }
+    }
+
     func includes(_ state: PluginStatus) -> Bool {
         switch self {
         case .all: return true
@@ -28,13 +41,33 @@ struct PluginList: View {
     @Binding var query: String
     @Binding var filter: PluginFilter
 
-    private var matching: [PluginManifest] {
-        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return PluginCatalog.all.filter {
-            filter.includes(model.status($0.id)) && (key.isEmpty || $0.searchText.localizedStandardContains(key))
+    @Binding var candidate: PluginCandidate?
+    @Binding var preparing: Bool
+
+    private func choose(replacing id: String? = nil, export: Bool = false) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = export
+        panel.message = export ? L10n.text("Community.saveIn") : L10n.text("Community.choose")
+        panel.prompt = export ? L10n.text("Community.save") : L10n.text("Community.review")
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        preparing = true
+        Task { @MainActor in
+            defer { preparing = false }
+            do {
+                let source = export ? try PluginExample.export(to: folder) : folder
+                let plugin = try await model.community.prepare(source, replacing: id)
+                candidate = PluginCandidate(plugin: plugin, folder: source, replacing: id)
+            } catch { model.community.message = error.localizedDescription }
         }
     }
+
     var body: some View {
+        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let store = model.community
+        let matching = filter.bundled(in: model, query: key)
+        let local = filter.community(in: store, query: key)
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 Picker(L10n.text("Settings.filter.label"), selection: $filter) {
@@ -43,16 +76,37 @@ struct PluginList: View {
                     }
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 325)
                 Spacer()
-                Text(L10n.format("Settings.plugins.count", matching.count)).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(L10n.format("Settings.plugins.count", matching.count + local.count)).font(.system(size: 12)).foregroundStyle(.secondary)
+                if preparing || !store.pending.isEmpty {
+                    ProgressView().controlSize(.small).accessibilityLabel(L10n.text("Community.checking"))
+                }
+                Menu {
+                    Button(L10n.text("Community.folder")) { choose() }
+                    Button(L10n.text("Community.example")) { choose(export: true) }
+                } label: {
+                    Label(L10n.text("Community.add"), systemImage: "plus")
+                }.fixedSize().disabled(preparing || store.storageFailed || !store.pending.isEmpty)
             }.padding(.horizontal, 25)
-            SettingsScroll {
-                if matching.isEmpty {
-                    ContentUnavailableView {
-                        Label(L10n.text("Settings.plugins.noMatch"), systemImage: "magnifyingglass")
-                    } actions: {
-                        Button(L10n.text("Settings.plugins.showAll")) { query = ""; filter = .all }
-                    }.frame(minHeight: 290)
-                } else {
+            if store.storageFailed {
+                Hint(LocalPluginError.storage.localizedDescription, icon: "exclamationmark.triangle", warning: true)
+                    .padding(.horizontal, 25)
+            }
+            if matching.isEmpty && local.isEmpty {
+                ContentUnavailableView {
+                    Label(L10n.text("Settings.plugins.noMatch"), systemImage: "magnifyingglass")
+                } actions: {
+                    Button(L10n.text("Settings.plugins.showAll")) { query = ""; filter = .all }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                SettingsScroll {
+                    if !local.isEmpty {
+                        SettingSection(L10n.text("Community.title"), note: L10n.text("Community.note")) {
+                            ForEach(local) { item in
+                                if item.id != local.first?.id { Divider() }
+                                CommunityPluginRow(store: store, item: item) { choose(replacing: item.id) }
+                            }
+                        }
+                    }
                     ForEach(PluginOrigin.allCases) { category in
                         let group = matching.filter { $0.origin == category }
                         if !group.isEmpty {
@@ -68,6 +122,24 @@ struct PluginList: View {
                 }
             }
         }
+        .onChange(of: model.focusCommunity, initial: true) {
+            if let id = model.focusCommunity {
+                filter = .all
+                query = id
+                model.focusCommunity = nil
+            }
+        }
+        .sheet(item: $candidate) { value in
+            PluginConfirmation(candidate: value) {
+                query = ""
+                filter = .all
+                store.confirm(value.plugin, replacing: value.replacing)
+            }
+        }
+        .alert(L10n.text("Community.problem"), isPresented: Binding(
+            get: { store.message != nil }, set: { if !$0 { store.message = nil } }
+        )) { Button(L10n.text("Community.ok")) { store.message = nil } }
+          message: { Text(verbatim: store.message ?? "") }
     }
 }
 

@@ -5,6 +5,32 @@ import BarSpaceCore
 
 @Suite("状态计数与真机读数")
 struct SamplingTests {
+    @Test func invalidSignedPowerStillUsesUnsignedFallback() {
+        var calls = 0
+        func read() -> Double? { calls += 1; return 12 }
+        let invalid = PowerFlow(connected: false, charging: false, signedWatts: 360, readMagnitude: read, input: nil)
+        #expect(invalid.watts == -12 && calls == 1)
+        let low = PowerFlow(connected: true, charging: false, signedWatts: -12, readMagnitude: read, input: 0)
+        #expect(low.drawingWhileConnected && calls == 2)
+        let valid = PowerFlow(connected: true, charging: true, signedWatts: 1.25, readMagnitude: read, input: 80)
+        #expect(valid.watts == 1.25 && calls == 2)
+        let zero = PowerFlow(connected: true, charging: false, signedWatts: .nan, readMagnitude: { 0 }, input: 12)
+        #expect(zero.watts == 0)
+    }
+
+    @Test func skipRedundantCurrentReadsButConfirmNegativeOrUnavailablePower() {
+        var count = 0
+        func read() -> Double { count += 1; return -4.25 }
+        for value in [0.0, 1.0, 299.99, -0.049] {
+            #expect(LivePower.corroboratingCurrent(value, read: read) == nil)
+        }
+        #expect(count == 0)
+        for value in [-0.05, -25.0, Double.nan, Double.infinity, 300, -300] {
+            #expect(LivePower.corroboratingCurrent(value, read: read) == -4.25)
+        }
+        #expect(count == 6)
+    }
+
     @Test func differential() {
         var counter = CounterSampler()
         #expect(counter.update(["en0": .init(10, 30)], at: 1) == nil)
@@ -176,6 +202,62 @@ struct SamplingTests {
         #expect(sample[.watts] == nil)
         let reversed = PowerFlow(connected: false, charging: false, signedWatts: 5, batteryMagnitude: 5, input: nil)
         #expect(reversed.watts == nil)
+    }
+
+    @Test func chargingMenuReplaysBriefReversalsWithoutLosingDetail() {
+        // One-second samples at 79%, still connected and reported charging, limit 80%.
+        let watts = [1.34, 9.73, 7.07, 3.81, 0, -12.49, 6.29, 4.57, 2.65, -1.11, -3.08, -7.71,
+                     1.78, 11.14, 2.88, -7.95, 9.10, -6.54, 4.03, 3.31, -5.20, 4.25, 2.63, 5.37]
+        var history = History()
+        var trend = MenuChargeTrend()
+        for (second, power) in watts.enumerated() {
+            var sample = Readings()
+            sample.fillBattery(["level": 79, "external": 1, "charging": 1], sensors: nil,
+                               limit: .init(value: 80), health: nil, adapter: nil,
+                               live: LivePower(battery: power, fromCurrent: power))
+            trend.apply(to: &sample, charging: true, at: Double(second))
+            #expect(sample.menuSupply.symbol == "bolt.fill")
+            #expect(sample.menuAccessibilityValue(.supply) == Supply.charging.title)
+            #expect(sample.string(.supply, mode: .compact) == Supply.charging.compact)
+            #expect(sample.battery.state == (power < 0 ? Supply.drawingWhileConnected : Supply.charging))
+            history.add(sample, at: Double(second), enabled: [.battery])
+        }
+        #expect(history[.watts].compactMap(\.value) == watts)
+    }
+
+    @Test func chargingTrendOnlyMasksBriefChangesDuringAChargingSession() {
+        var trend = MenuChargeTrend()
+        func feed(_ watts: Double?, at time: Double, charging: Bool? = true, connected: Bool = true,
+                  level: Double = 79) -> Supply {
+            var r = Readings()
+            r.battery.present = true
+            r.battery.plugged = connected
+            r.battery.charge = .init(value: 80)
+            r[.watts] = watts
+            r[.level] = level
+            if !connected { r.battery.state = .onBattery }
+            else if let watts, watts < 0 { r.battery.state = .drawingWhileConnected }
+            else if charging == false { r.battery.state = .paused }
+            else { r.battery.state = watts == nil ? .reportedCharging : .charging }
+            trend.apply(to: &r, charging: charging, at: time)
+            return r.menuSupply
+        }
+        for t in 0..<8 { #expect(feed(-12, at: Double(t)) == .charging) }
+        #expect(feed(-12, at: 8) == .drawingWhileConnected)
+        #expect(feed(1, at: 9) == .drawingWhileConnected)
+        for t in 10...18 { _ = feed(8, at: Double(t)) }
+        #expect(feed(8, at: 19) == .charging)
+        #expect(feed(-2, at: 20, connected: false) == .onBattery)
+        #expect(feed(-8, at: 21, level: 80) == .limited)
+        #expect(feed(0, at: 22, charging: false) == .paused)
+        #expect(feed(-8, at: 23, charging: false) == .drawingWhileConnected)
+        #expect(feed(-8, at: 24, charging: nil) == .drawingWhileConnected)
+        for t in 25...35 { #expect(feed(-0.4, at: Double(t)) == .charging) }
+        for t in 36...46 { _ = feed(-10, at: Double(t)) }
+        #expect(feed(-10, at: 47) == .drawingWhileConnected)
+        #expect(feed(-10, at: 51) == .charging)
+        #expect(feed(nil, at: 52) == .reportedCharging)
+        #expect(feed(-10, at: 53) == .charging)
     }
 
     @Test func atTheDisplayedLimitTheIconDoesNotFollowTheDirectionOfEachSample() {

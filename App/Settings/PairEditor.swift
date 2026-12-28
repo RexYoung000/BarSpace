@@ -68,7 +68,7 @@ struct PairEditor: View {
                 Image(systemName: "rectangle.split.1x2").foregroundStyle(Color.accentColor)
                 Text(pair == nil ? L10n.text("Settings.pair.new") : label).font(.system(size: 13, weight: .semibold))
                 if let pair, hidden.isEmpty {
-                    let geometry = BarDrawing(model.prefs, model.readings, model.history).geometry
+                    let geometry = BarDrawing(model.prefs, model.readings, model.history, community: model.community.menu).geometry
                     if let width = geometry.cell(for: pair.top)?.frame.width {
                         Text(L10n.format("Settings.points", Int(width))).font(.system(size: 11)).foregroundStyle(.secondary)
                     }

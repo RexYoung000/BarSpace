@@ -18,6 +18,7 @@
 		6B035BFD7AFB816CC0E072A0 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8BCD2AFE07D79FFFF0B8A0E1 /* Cocoa.framework */; };
 		7E055E19CEAEAE2D67C40663 /* BarSpaceTransfer in Frameworks */ = {isa = PBXBuildFile; productRef = 201FE74916BF3E154F544FF9 /* BarSpaceTransfer */; };
 		842EB85B9A0873C3E24C26CD /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8693E25162036EB6B2432A7 /* Cocoa.framework */; };
+		91C4EF929A9EA8F885E4EE55 /* BarSpacePluginRunner in Embed Plugin Runner */ = {isa = PBXBuildFile; fileRef = 04FA5E940771A04CF52A0A67 /* BarSpacePluginRunner */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		967960CD633246988AD206F4 /* BarSpaceSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 1A4D7E911C1771187100144D /* BarSpaceSystem */; };
 		975F120F77C266E3DAAB5BA9 /* BarSpaceUsage in Embed Usage Agent */ = {isa = PBXBuildFile; fileRef = 5B59E7546564C1A5FF535E3C /* BarSpaceUsage */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		C3AE2181F053DF54041D7B00 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = C3AE2181F053DF54041D7A01 /* LICENSE */; };
@@ -25,20 +26,37 @@
 		C3AE2181F053DF54041D7B10 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = C3AE2181F053DF54041D7A01 /* LICENSE */; };
 		C3AE2181F053DF54041D7B11 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = C3AE2181F053DF54041D7A02 /* THIRD_PARTY_NOTICES.md */; };
 		C5EC81DC91CDFC2F7093306F /* BarSpaceTransfer in Frameworks */ = {isa = PBXBuildFile; productRef = BBA417D9BB04795E05ADFB9D /* BarSpaceTransfer */; };
+		C75D2510AC0F1A91A664E1BE /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71AEDD6142FEF6F8431A0E9C /* main.swift */; };
 		D1CF8CFA8C127C2EA13822B1 /* BarSpaceCore in Frameworks */ = {isa = PBXBuildFile; productRef = B5188AD30C52C05D73B7700B /* BarSpaceCore */; };
 		DD3C27832DD4C81D7B3D84CB /* BarSpaceSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 9EACD8C5AB0663AC1AD6B390 /* BarSpaceSystem */; };
 		E520294B0E3C4CC83F86EAD9 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 49F0B52EFF37BABD4C35B6AB /* Cocoa.framework */; };
 		5A701EFA124BAF09952AE101 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A701EFA124BAF09952AE102 /* Sparkle */; };
 		5A701EFA124BAF09952AE111 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A701EFA124BAF09952AE112 /* Sparkle */; };
+		CE20B101F177627947188F01 /* WorldClock in Resources */ = {isa = PBXBuildFile; fileRef = CE20B101F177627947188F00 /* WorldClock */; };
+		CE20B101F177627947188F02 /* WorldClock in Resources */ = {isa = PBXBuildFile; fileRef = CE20B101F177627947188F00 /* WorldClock */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		22D6C47046D108779C8F5045 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 639E222D985E8FFB7E41A3D9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2DDDBCF8DB420B06F5F933AB;
+			remoteInfo = BarSpacePluginRunner;
+		};
 		738C9A681F4FF8652F05F251 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 639E222D985E8FFB7E41A3D9 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 76D0F2E055F3B11779A37480;
 			remoteInfo = BarSpaceUsage;
+		};
+		AAF1FEED1BC242310EF3711B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 639E222D985E8FFB7E41A3D9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2DDDBCF8DB420B06F5F933AB;
+			remoteInfo = BarSpacePluginRunner;
 		};
 		F9A0B67D5C83ED9C5EF4B683 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -50,6 +68,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		3F3836B748F1582B1C7087B0 /* Embed Plugin Runner */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				91C4EF929A9EA8F885E4EE55 /* BarSpacePluginRunner in Embed Plugin Runner */,
+			);
+			name = "Embed Plugin Runner";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9E7096A9E88892A796EFC413 /* Embed Usage Agent */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -88,10 +117,14 @@
 /* Begin PBXFileReference section */
 		047EE4967334A00E0380F185 /* Share.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
 		04F88CD97ECB128C9ED514C7 /* App.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = App.plist; sourceTree = "<group>"; };
+		04FA5E940771A04CF52A0A67 /* BarSpacePluginRunner */ = {isa = PBXFileReference; includeInIndex = 0; path = BarSpacePluginRunner; sourceTree = BUILT_PRODUCTS_DIR; };
 		305D00B98DF3AB19B1B18C29 /* BarSpace.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BarSpace.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		49F0B52EFF37BABD4C35B6AB /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 		4BF31DE4533223E48864A23C /* BarSpaceNativeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BarSpaceNativeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		50010A0D6A60951AB92A98DD /* PluginRunnerInfo.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = PluginRunnerInfo.plist; sourceTree = "<group>"; };
 		5B59E7546564C1A5FF535E3C /* BarSpaceUsage */ = {isa = PBXFileReference; includeInIndex = 0; path = "栏间网络统计"; sourceTree = BUILT_PRODUCTS_DIR; };
+		669837C66F50CE99DCE3627A /* PluginRunner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = PluginRunner.entitlements; sourceTree = "<group>"; };
+		71AEDD6142FEF6F8431A0E9C /* main.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		7EA2A50E72C09C3EEA5FD7EB /* App.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		83147AF0D6FD1FE5FD1A6642 /* Project.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Project.xcconfig; sourceTree = "<group>"; };
 		89544B2F154F54A1FC57D7E6 /* UsageAgent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UsageAgent.swift; sourceTree = "<group>"; };
@@ -103,6 +136,7 @@
 		E0F38B40CC38ADFC9CCBCD6D /* BarSpaceShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BarSpaceShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAE480BF47AF1B8E1349BF8D /* Share.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Share.plist; sourceTree = "<group>"; };
 		EE2E92C307DBACD9D9993068 /* app.barspace.mac.usage.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = app.barspace.mac.usage.plist; sourceTree = "<group>"; };
+		CE20B101F177627947188F00 /* WorldClock */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WorldClock; path = Examples/WorldClock; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -154,6 +188,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9F826954CEA12F8727738F41 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A61B18E2856454108C072428 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -186,6 +227,15 @@
 			name = "OS X";
 			sourceTree = "<group>";
 		};
+		657E02CE752255E9C3D2E339 /* PluginRunner */ = {
+			isa = PBXGroup;
+			children = (
+				71AEDD6142FEF6F8431A0E9C /* main.swift */,
+			);
+			name = PluginRunner;
+			path = PluginRunner;
+			sourceTree = "<group>";
+		};
 		8802D984CE2B36A4F267D849 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -201,6 +251,7 @@
 				E0F38B40CC38ADFC9CCBCD6D /* BarSpaceShare.appex */,
 				4BF31DE4533223E48864A23C /* BarSpaceNativeTests.xctest */,
 				5B59E7546564C1A5FF535E3C /* BarSpaceUsage */,
+				04FA5E940771A04CF52A0A67 /* BarSpacePluginRunner */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -226,6 +277,8 @@
 				84236B018B29139FA39FD90B /* Share */,
 				FDEF97F058F518D33D5F6E73 /* Verification/NativeTests */,
 				A7A3FC0F930B692AC4F4037C /* UsageAgent */,
+				657E02CE752255E9C3D2E339 /* PluginRunner */,
+				CE20B101F177627947188F00 /* WorldClock */,
 			);
 			sourceTree = "<group>";
 		};
@@ -239,6 +292,8 @@
 				EAE480BF47AF1B8E1349BF8D /* Share.plist */,
 				C759596C83E07AF9208308D2 /* ShareStandalone.entitlements */,
 				EE2E92C307DBACD9D9993068 /* app.barspace.mac.usage.plist */,
+				669837C66F50CE99DCE3627A /* PluginRunner.entitlements */,
+				50010A0D6A60951AB92A98DD /* PluginRunnerInfo.plist */,
 			);
 			name = Config;
 			path = Config;
@@ -257,12 +312,14 @@
 				9FE45C00D2CFB0B7F745D868 /* Embed App Extensions */,
 				9E7096A9E88892A796EFC413 /* Embed Usage Agent */,
 				FCA757C32ACA1F5E0E63A84A /* Embed Usage Agent Configuration */,
+				3F3836B748F1582B1C7087B0 /* Embed Plugin Runner */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				AF9EC163FF50643B91EB4000 /* PBXTargetDependency */,
 				BC64E01A3B8B06E22543592D /* PBXTargetDependency */,
+				7159C070120882296D538C5E /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AD360B66673EDAFE9B93C448 /* App */,
@@ -278,6 +335,22 @@
 			productReference = 305D00B98DF3AB19B1B18C29 /* BarSpace.app */;
 			productType = "com.apple.product-type.application";
 		};
+		2DDDBCF8DB420B06F5F933AB /* BarSpacePluginRunner */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 817F54EB26B8C75C9525B809 /* Build configuration list for PBXNativeTarget "BarSpacePluginRunner" */;
+			buildPhases = (
+				13FEA92FA8E4336E39D6EFC8 /* Sources */,
+				9F826954CEA12F8727738F41 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BarSpacePluginRunner;
+			productName = BarSpacePluginRunner;
+			productReference = 04FA5E940771A04CF52A0A67 /* BarSpacePluginRunner */;
+			productType = "com.apple.product-type.tool";
+		};
 		3A140EFD51498B15B4005C35 /* BarSpaceNativeTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 4F6E6701C7085F13295C0725 /* Build configuration list for PBXNativeTarget "BarSpaceNativeTests" */;
@@ -285,10 +358,12 @@
 				4FEA270DDC42F4D463B8B4F6 /* Sources */,
 				360796E0502F5E1864DA7D8B /* Frameworks */,
 				5652417B19DA5080B466C563 /* Resources */,
+				D966072C7F0B28ED9737CF95 /* Embed Plugin Runner */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4CB82F6E2AE4D75B318D2000 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AD360B66673EDAFE9B93C448 /* App */,
@@ -383,6 +458,7 @@
 				9B5067AD3D1C9E235DEC664F /* BarSpaceShare */,
 				3A140EFD51498B15B4005C35 /* BarSpaceNativeTests */,
 				76D0F2E055F3B11779A37480 /* BarSpaceUsage */,
+				2DDDBCF8DB420B06F5F933AB /* BarSpacePluginRunner */,
 			);
 		};
 /* End PBXProject section */
@@ -392,6 +468,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE20B101F177627947188F01 /* WorldClock in Resources */,
 				C3AE2181F053DF54041D7B01 /* THIRD_PARTY_NOTICES.md in Resources */,
 				C3AE2181F053DF54041D7B00 /* LICENSE in Resources */,
 			);
@@ -410,12 +487,35 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE20B101F177627947188F02 /* WorldClock in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		D966072C7F0B28ED9737CF95 /* Embed Plugin Runner */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(BUILT_PRODUCTS_DIR)/BarSpacePluginRunner", "$(SRCROOT)/Config/PluginRunner.entitlements");
+			name = "Embed Plugin Runner";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/BarSpacePluginRunner", "$(TARGET_TEMP_DIR)/RestrictedRunner");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n# Xcode adds testmanagerd and absolute filesystem exceptions during test builds.\n# Sign only the test bundle's private copy with the production sandbox profile.\nmkdir -p \"$SCRIPT_OUTPUT_FILE_1\" \"$(dirname \"$SCRIPT_OUTPUT_FILE_0\")\"\ncopy=\"$SCRIPT_OUTPUT_FILE_1/BarSpacePluginRunner\"\ncp -f \"$SCRIPT_INPUT_FILE_0\" \"$copy\"\n/usr/bin/codesign --force --sign - --options runtime --entitlements \"$SCRIPT_INPUT_FILE_1\" \"$copy\"\ncp -f \"$copy\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
+		13FEA92FA8E4336E39D6EFC8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C75D2510AC0F1A91A664E1BE /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		4FEA270DDC42F4D463B8B4F6 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -448,6 +548,18 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		4CB82F6E2AE4D75B318D2000 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = BarSpacePluginRunner;
+			target = 2DDDBCF8DB420B06F5F933AB /* BarSpacePluginRunner */;
+			targetProxy = AAF1FEED1BC242310EF3711B /* PBXContainerItemProxy */;
+		};
+		7159C070120882296D538C5E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = BarSpacePluginRunner;
+			target = 2DDDBCF8DB420B06F5F933AB /* BarSpacePluginRunner */;
+			targetProxy = 22D6C47046D108779C8F5045 /* PBXContainerItemProxy */;
+		};
 		AF9EC163FF50643B91EB4000 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = BarSpaceShare;
@@ -752,6 +864,32 @@
 			};
 			name = Debug;
 		};
+		F5471E797B16DC9E1D0B38D7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/PluginRunner.entitlements;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				INFOPLIST_FILE = Config/PluginRunnerInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.barspace.mac.pluginrunner;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		F56A40E059DF1C2E2AF0CAA5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/PluginRunner.entitlements;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				INFOPLIST_FILE = Config/PluginRunnerInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.barspace.mac.pluginrunner;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -769,6 +907,15 @@
 			buildConfigurations = (
 				4324C302F31C38090E7FA5EF /* Release */,
 				5F743F2F2B71A0B1A11C7388 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		817F54EB26B8C75C9525B809 /* Build configuration list for PBXNativeTarget "BarSpacePluginRunner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F56A40E059DF1C2E2AF0CAA5 /* Release */,
+				F5471E797B16DC9E1D0B38D7 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

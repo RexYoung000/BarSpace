@@ -164,3 +164,12 @@
 "Core.wipe.sourceDisabled" = "The input filter is disabled";
 "Core.wipe.sourceMissing" = "The input event source is no longer available";
 "Core.wipe.unresponsive" = "The app didn’t respond in time";
+"Core.search.cpu" = "processor temperature CPU temperature CPU usage";
+"Core.search.memory" = "RAM memory pressure virtual memory";
+"Core.search.disk" = "hard drive storage free space disk speed";
+"Core.search.network" = "network speed internet speed bandwidth data usage traffic";
+"Core.search.battery" = "power charging charge limit wattage battery health";
+"Core.search.wipe" = "clean screen screen cleaning keyboard lock";
+"Core.search.wechat" = "WeChat chat history sharing archive";
+"Core.search.shelf" = "clipboard save clipboard stash temporary files";
+"Core.search.awake" = "keep awake stay awake prevent sleep caffeine";

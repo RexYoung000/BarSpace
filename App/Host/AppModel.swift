@@ -77,6 +77,13 @@ enum SettingsLink: CaseIterable {
     var errorMessage: String?
     var wipeMessage: String?
     var page: SettingsPage = .menu
+    var focusCommunity: String?
+
+    func openCommunity(_ id: String) {
+        guard community.menu.contains(where: { $0.id == id }) else { return }
+        focusCommunity = id
+        go(.plugins)
+    }
     var settingsOrigin: PanelRoute?
     var settingsBack: SettingsPage?
     var editMetric = PluginID.cpu
@@ -93,6 +100,7 @@ enum SettingsLink: CaseIterable {
     /// A draft belongs to all entry points but never to the saved preferences.
     private(set) var awakeDraft: String?
     let testing: Bool
+    let community: CommunityPlugins
 
     @ObservationIgnored weak var actions: AppActions?
     @ObservationIgnored private let repository: PreferencesRepository?
@@ -140,6 +148,7 @@ enum SettingsLink: CaseIterable {
         self.awake = awake ?? AwakeController(power: testing ? nil : NativeAwakePower())
         self.sharing = sharing
         repository = storage
+        community = CommunityPlugins(directory: storage?.directory)
         usage = NetworkUsage(directory: storage?.directory)
         usageProblem = usage.problem
         var initial = Preferences()
@@ -151,6 +160,7 @@ enum SettingsLink: CaseIterable {
         sharing.open(preferences: &initial)
         prefs = initial
         sharing.onNotice = { [weak self] in self?.announce($0) }
+        community.onChange = { [weak self] in self?.actions?.didSample() }
         self.awake.onStateChange = { [weak self] in self?.actions?.didSample() }
         self.awake.validateDuration(initial.hasValidAwakeDuration)
     }
@@ -158,6 +168,7 @@ enum SettingsLink: CaseIterable {
     func start() {
         guard phase == .idle else { return }
         phase = .running
+        community.start()
         requestHistory()
         refreshStatus()
         restartSampling()
@@ -167,6 +178,7 @@ enum SettingsLink: CaseIterable {
         awake.stop()
         guard phase != .stopped else { return }
         phase = .stopped
+        community.stop()
         handoff?.cancel()
         revision &+= 1
         task?.cancel()
@@ -181,6 +193,7 @@ enum SettingsLink: CaseIterable {
     func suspend(displayOnly: Bool = false) {
         guard phase == .running || (phase == .suspended && self.displayOnly != displayOnly) else { return }
         phase = .suspended
+        community.stop()
         self.displayOnly = displayOnly
         chargeTask?.cancel()
         baseline = nil
@@ -193,6 +206,7 @@ enum SettingsLink: CaseIterable {
     func resume() {
         guard phase == .suspended else { return }
         phase = .running
+        community.start()
         displayOnly = false
         usageProblem = usage.problem
         usageAsOf = nil
