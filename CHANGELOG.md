@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.3 (4) · 2026-12-28
+
+栏间换上了「拼图猫」图标。一只抱着蓝色拼图的小黑猫，代表每个人都能按自己的习惯组合插件。这次只更换应用图标，功能和设置不变。
+
+Meet Puzzle Cat, the new BarSpace app icon. The blue puzzle piece represents the plugins you can combine to suit your workflow. This update changes only the icon. Features and settings stay the same.
+
 ## 0.1.2 (3) · 2026-12-28
 
 - 擦拭模式下，长按 Esc 的退出进度条改用连续匀速动画。倒计时变化不重新起步，提前松开立即归零。仍需连续长按 3 秒才会提前退出。

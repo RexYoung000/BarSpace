@@ -11,7 +11,7 @@
 - MacWake、腾讯柠檬清理 Lite 和 iPhone Duo 用于交互研究。MacWake 保留所有权利。请勿复制这些产品的源码、图形、商标或二进制。
 - 渡口和微信流用于核对系统分享入口与文件交付。Magpie 用于插件管理和用量时段设计。CleanMyScreen 用于输入过滤和退出行为对照。
 - 硬件字段与读数参考 Stats。充电上限实现参考 Battery Limit。batt、Amphetamine、LidOn 和 Sleepless 用于了解电源功能及其边界。未捆绑这些项目的应用或高权限助手。
-- ZIP 处理链接 macOS 提供的系统 libarchive。工程使用 Apple 平台框架和系统符号，未随附 SDK、字体或符号库。栏猫由项目内的 [AppKit 源码](../design/Icon.swift)绘制。
+- ZIP 处理链接 macOS 提供的系统 libarchive。工程使用 Apple 平台框架和系统符号，未随附 SDK、字体或符号库。[拼图猫](../design/PuzzleCat.png)由图像生成工具根据项目角色制作，经作者选定，由 [AppKit 生成器](../design/Icon.swift)导出图标。
 
 核查范围、固定上游版本与传感器键表的来源见[许可说明](LICENSING_AUDIT.md)。新材料应逐文件核对出处和授权，不能用仓库首页的许可替代所有子目录条款。
 
