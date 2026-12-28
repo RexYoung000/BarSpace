@@ -1,96 +1,60 @@
-# 栏间 · BarSpace
+<p align="center">
+  <img src="doc/images/BarSpace.png" width="116" height="116" alt="栏间的黑猫抱着一块蓝色拼图">
+</p>
 
-[English](README.md) · [上手指南](doc/GETTING_STARTED.md) · [原生界面](design/DESIGN.md) · [验证范围](doc/VERIFICATION.md) · [参与贡献](CONTRIBUTING.md)
+<h1 align="center">栏间 · BarSpace</h1>
 
-栏间是一款常驻 macOS 菜单栏的个人工具。把常看的系统读数放在屏幕顶部，点哪一行就看哪一项。CPU、内存、磁盘、网络和电池是五项内置监测。微信复制、复制存放栏、擦拭模式和睡眠模式是作者提供的官方可选插件，在设置里按需启用。
+<p align="center">
+  <strong>在 Mac 菜单栏看系统状态，按需启用常用工具。</strong><br>
+  任意两项读数可以上下合排，点哪一行就看哪一项的详情。
+</p>
 
-## 下载与更新
+<p align="center">
+  <a href="https://github.com/ssdiwu/BarSpace/releases/latest"><strong>下载 macOS 版</strong></a> ·
+  <a href="doc/GETTING_STARTED-zh.md">上手指南</a> ·
+  <a href="README.md">English</a>
+</p>
 
-[下载栏间 0.1.3 安装包](https://github.com/ssdiwu/BarSpace/releases/download/v0.1.3/BarSpace-0.1.3.dmg) · [查看发行说明与校验文件](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.3)
+<p align="center">
+  <img src="doc/images/IslandShelf-zh.png" width="430" alt="灵动岛展示五项系统读数、三个快捷操作和两个暂存条目">
+</p>
 
-支持 macOS 14 及以上的 Apple 芯片和 Intel Mac。打开 DMG，将「栏间」拖入「应用程序」。已安装 0.1.0 的用户请先取回存放栏条目、结束运行中的工具和分享，若开启后台统计，先关闭该选项。退出旧版后手动替换一次，再按需开启后台统计。
+## 设置你的菜单栏
 
-从 0.1.1 起，可右键点菜单栏读数或打开「设置 → 关于」检查更新。默认每天检查一次，可关闭。确认后才下载和安装。关于页也可以打开作者 507 的 GitHub 和小红书主页。
+1. 在[下载页](https://github.com/ssdiwu/BarSpace/releases/latest)的 **Assets** 中下载 DMG。打开后把「栏间」拖进「应用程序」，从那里启动。支持 macOS 14 及以上的 Apple 芯片和 Intel Mac。
+2. 右键点菜单栏里的读数，进入「设置 → 菜单栏」。从 CPU、内存、磁盘、网络和电池中勾选你想常看的项目。
+3. 试试把网速放在上行，磁盘剩余空间放在下行。点上行看网络用量，点下行看磁盘详情。指针移到屏幕刘海处可以展开灵动岛。没有刘海的显示器也能用浮层。
 
-## 从源码构建
+[调整布局](doc/GETTING_STARTED-zh.md#layout) · [查看网络用量](doc/GETTING_STARTED-zh.md#network-usage) · [看懂电池功率](doc/GETTING_STARTED-zh.md#battery)
 
-首次构建需要下载锁定的 Sparkle 依赖，自行编译的开发版不连接发行通道。使用安装完整 Xcode 和 Swift 6 的 Mac。在项目根目录运行以下命令，无需开发者账号。已有栏间运行时，请先取回存放栏内容并阅读[开发手册](doc/DEVELOPMENT.md)，避免多个副本影响系统扩展登记。
+## 选择插件
+
+栏间内置五项系统监测。进入「设置 → 插件 → 全部」，可以分别启停四个官方可选插件。
+
+| 插件 | 怎么用 |
+| --- | --- |
+| [复制存放栏](doc/GETTING_STARTED-zh.md#shelf) | 把文件拖到灵动岛，或点「收下剪贴板」暂存刚复制的内容。退出栏间时清空。 |
+| [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
+| [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
+| [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
+
+**我能装自己写的插件吗？** 设置里可以管理随栏间提供的插件。要接入自己写的插件，需要修改源码并重新编译栏间。应用内暂时没有导入插件的入口。
+
+## 构建与参与开发
+
+在装有 Xcode 和 Swift 6 的 Mac 上进入项目根目录。首次构建会下载锁定的 Sparkle 依赖。如果已经在用栏间，打开另一份应用前请先读[开发手册](doc/DEVELOPMENT.md)，两份应用可能共用标识和网络用量数据。
 
 ```sh
 Scripts/build --standalone
 open .build/Xcode/Build/Products/Debug/BarSpace.app
 ```
 
-独立构建不启用微信复制所需的签名共享容器。首次运行只出现菜单栏项目，再次打开应用或右键点读数可进入设置。
+独立构建不启用微信复制所需的签名共享容器。开发构建不连接正式更新源。运行 `Scripts/test` 可检查核心模块、打包和原生界面。
 
-![灵动岛展示五项监测和两个示例条目](design/preview/IslandShelf.png)
+想贡献插件，可以先描述使用场景、入口和所需权限，再看[插件清单](Modules/Sources/BarSpaceCore/Plugins.swift)、[插件接入](doc/PLUGINS.md)和[贡献指南](CONTRIBUTING.md)。另有[工程架构](doc/ARCHITECTURE.md)、[界面设计](design/DESIGN.md)和[验证记录](doc/VERIFICATION.md)。
 
-## 从菜单栏开始
+## 许可
 
-1. 在「菜单栏 → 显示与排序」勾选 CPU、内存、磁盘、网络和电池。上方预览与真实菜单栏使用相同尺寸。项目间距控制相邻列，图文间距控制标识与读数。
-2. 在「上下合排」任选两个不同的状态项目，分别设定上、下行。两行独立点击。面板箭头指向所属列，弹出面板宽度不占常驻宽度。
-3. 网速默认「预留三位」，也可选「随读数收窄」。紧凑单位按千进位，999 K 再增加到 1,000 K 时显示 1 M。没有可靠续航估值时，电池隐藏对应文字，估值恢复后按原设置显示。
-4. 在「灵动岛」配置两翼读数、悬停展开和提醒。插件页可以停用整个插件，也可以只隐藏一个入口。
+栏间的源代码公开可读。[源码许可](LICENSE)允许个人非商业自用、本地编译、修改与社区协作。商业使用、公开分发完整应用或衍生构建均需另获授权，免费分发也适用。以中文许可正文为准。
 
-点网速看最近 60 秒的曲线和[网络用量](doc/GETTING_STARTED.md#network-usage)。可选今天、滚动 24 小时、7 天或 30 天，点「查看明细」按小时或按天核对。用量只在本机按分钟汇总，停用和退出都保留已有记录。在「设置 → 插件 → 网络」可选择退出后继续统计。退出即结束防休眠，关闭该开关或停用网络即可移除后台服务。
-
-## 日常工具
-
-| 工具 | 怎么用 | 需要知道 |
-| --- | --- | --- |
-| 微信复制 | 在微信中主动多选，依次点「合并转发 → 转发到其他应用 → 复制聊天压缩包」，再到支持文件的应用按 ⌘V。 | 一次交付一个 ZIP。已有有效包保留原字节。只处理主动分享的内容，不读聊天数据库，不自动发送。 |
-| 擦拭模式 | 选择 60、90 或 120 秒立即开始。连续按住 Esc 3 秒退出，或等到期自动恢复。 | 需辅助功能和输入监控。系统列表里没有栏间时可拖入应用，再由本人确认。系统保留操作和部分手势须实测，擦拭不能代替锁屏。 |
-| 电池 | 查看电量、供电状态、温度、健康度和功率。支持时拖动系统上限滑块，松开后提交。 | 上限为 100% 代表解除限制，实际充电由系统决定。图中虚线表示显示为 0.0 W 的连续时段，实线表示充放电，断开表示缺测。首版不主动放电。 |
-| 复制存放栏 | 把本地文件拖到灵动岛中央，或展开灵动岛，直接点「收下剪贴板」。条目会出现在监测卡的下方。需要时点复制或将条目拖出。 | 手动接收纯文本、PNG、JPEG、TIFF 和本地文件。隐藏入口保留条目。停用插件或退出清空暂存，不动原件。 |
-
-### 让本机任务继续运行
-
-在「设置 → 插件 → 官方插件 → 睡眠模式」启用插件。选模式和时长，点「开始防休眠」。启用插件本身不会开始计时。下次可以从灵动岛点「防休眠」使用上次选择，再点一次停止。
-
-- **熄屏运行**适合跑本地 Agent。屏幕可以按原设置变暗和关闭，也可在启动后点「立即熄屏」。Mac 继续防止空闲睡眠，唤醒屏幕时系统可能要求解锁。
-- **屏幕常亮**同时阻止空闲导致的屏幕和整机睡眠。可手动锁屏。两种模式都支持「直到手动停止」、常用时长和 1 至 1440 分钟的自定时长。到期、停用插件或退出栏间后，恢复原有策略，不强制立即睡眠。
-
-**运行任务时请保持开盖。** 两种模式都只管理空闲休眠，不保证合盖后继续运行。
-
-[模式选择](design/preview/SleepReady.png)
-
-### 存放栏与普通复制
-
-普通 ⌘C 不会在存放栏留下历史。文件和文件夹只保存本地引用。移动、删除或替换原件后可能无法取用，存放微信 ZIP 也不会延长它原来的保留期。存放栏内容只在内存中，当前最多 20 项，单条文字最多 1 MiB，文字及图片合计最多 16 MiB。存满时会提示，不会自动挤掉旧条目。灵动岛关闭时可在「设置 → 插件 → 复制存放栏」使用。
-
-微信复制会在本机单独暂存 ZIP。若仍有已发布的临时包，清理时会核对剪贴板的变更编号与是否提供文件类型，防止刚复制的 ZIP 失效。这一步不会读取其他复制内容的正文、图片或文件路径。
-
-### 怎样看外接功率
-
-[充电示例](design/preview/BatteryPowerCharging.png)中，右上角的 **82.0 / 100 W** 表示外接输入约 82 W，协商档位上限为 100 W。鼠标停在数字上可以看电压和电流。只有适配器功率时，标签明确写「适配器」。整机也要用电，外接输入与电池充入的功率通常不同。接着电源仍读到负值，表示此刻电池在向电脑供电。单凭输入比上限低，无法断定握手失败或 macOS 主动限速。
-
-电量保持在读回的充电上限时，菜单栏保持 ✓。瞬时的负功率仍在详情展示。曲线左侧按瓦数标出刻度，移到曲线上可查看具体时点的读数。
-
-## 开发与语言
-
-项目使用 Swift、SwiftUI、AppKit 和本地 Swift 包。部署目标为 macOS 14，开发与真机验证环境见[开发手册](doc/DEVELOPMENT.md)。本机已验证环境不能代表全部机型和系统版本。
-
-| 命令 | 作用 |
-| --- | --- |
-| 代码目录下执行 `Scripts/test` | 运行核心、打包保护和原生界面测试，不开启全局擦拭。 |
-| `Scripts/check-wipe --worker --duration` | 用独立测试进程验证退出、时限、卡顿和释放顺序。 |
-| `Scripts/check-awake` | 只读合盖报告。可显式加 `--assertions` 做短时防空闲检查，不合盖、不关屏。 |
-| `Scripts/check-share` | 使用自制文件与隔离剪贴板检查跨进程接收，需要本地开发签名。 |
-| `Scripts/stage` | 使用已有开发签名生成本机试用包。更新前关闭后台统计，取回暂存条目，结束分享、擦拭和防休眠会话，再退出栏间。 |
-
-本机包静态注册系统监测和官方插件。插件是否随包提供、是否启用及显示位置是不同选项。新增功能应先定义稳定标识、入口、操作、权限、启停和清理行为，再接入界面。简体中文和英文随 macOS 的应用语言选择，显示名与存储值分开。参阅[插件接入](doc/PLUGINS.md)和[工程边界](doc/ARCHITECTURE.md)。
-
-## 参考与商业分发
-
-- **产品使用方式**参考 [MacWake](https://github.com/Jarvis322/MacWake) 的电池、顶部交互与暂存场景，参考腾讯柠檬 Lite 的概览密度及 iPhone Duo 的信息组合。栏间自行设计和实现。MacWake [保留所有权利](https://github.com/Jarvis322/MacWake/blob/main/LICENSE)，没有提供任意商用或按价自动取得许可的条款。
-- **实现路径**参考 [渡口](https://github.com/qzz0518/Dukou)、[微信流](https://github.com/freestylefly/WeChatBridge) 的分享与文件剪贴板，[Magpie](https://github.com/yetone/magpie) 的插件声明与管理，[Stats](https://github.com/exelban/stats) 的读数，[Battery Limit](https://github.com/ldubs9/battery-limit-macos27) 的系统原生上限接口及 [CleanMyScreen](https://github.com/opensource-works/CleanMyScreen) 的擦拭退出方式。[batt](https://github.com/charlie0129/batt) 只用于能力边界对照。
-- **防休眠**由栏间用 IOKit 独立实现。对照 [Amphetamine](https://github.com/x74353/Amphetamine) 的使用方式、[LidOn](https://github.com/jayden0903/LidOn) 的合盖研究和 [Sleepless](https://github.com/Aboudjem/Sleepless) 的系统级做法。未打包这些项目的源码、服务或合盖策略写入工具。
-- **代码与依赖**的核对范围、上下游许可和上架前检查见[来源与分发记录](doc/SOURCES_AND_DISTRIBUTION.md)。上面的项目没有作为可下载插件或第三方 Swift 包随栏间安装。旧工程无完整逐行来源历史，发布前仍需复核。
-
-栏间的源码许可允许个人非商业自用、修改、自行编译和社区协作。完整应用及其衍生版的公开分发（含免费发布）和商业利用须另获授权。官方应用将以系统监测与插件平台为付费内容，收录的第三方插件免费使用。详见[源码许可协议 1.0](LICENSE)。本项目采用带有非商业限制的源码公开许可。
-
-提交改动前请阅读[社区贡献规范](CONTRIBUTING.md)和[贡献者许可协议](CLA.md)。贡献者保留著作权，明确同意后，官方可将贡献用于付费发行。外部材料另见[第三方声明](THIRD_PARTY_NOTICES.md)及[授权审计](doc/LICENSING_AUDIT.md)。
-
-当前本机版使用系统私有接口，主应用未开启 App Sandbox。面向 Mac App Store 的构建需要单独处理这些问题，详见 [Apple 审核指南](https://developer.apple.com/app-store/review/guidelines/)。
-
-[产品规格](spec/PRODUCT.md) · [界面设计](design/DESIGN.md) · [试用指南](doc/GETTING_STARTED.md) · [验收路径](spec/ACCEPTANCE.md)
+贡献者保留著作权，并按[贡献者协议](CLA.md)授权栏间用于付费发行。另见[第三方声明](THIRD_PARTY_NOTICES.md)、[参考来源与分发](doc/SOURCES_AND_DISTRIBUTION.md)和[许可核查](doc/LICENSING_AUDIT.md)。
