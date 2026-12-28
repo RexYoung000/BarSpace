@@ -1,5 +1,13 @@
 # BarSpace · 栏间
 
+## 0.1.2 (3) · 2026-12-28
+
+- 擦拭模式下，长按 Esc 的退出进度条改用连续匀速动画。倒计时变化不重新起步，提前松开立即归零。仍需连续长按 3 秒才会提前退出。
+- 0.1.1 用户可在「设置 → 关于」检查更新。0.1.0 用户仍需手动升级一次。
+
+- Cleaning Mode now animates the Esc hold indicator continuously across countdown ticks. Releasing early clears the bar. Hold Esc for three seconds to exit.
+- Check for updates from Settings → About in 0.1.1. If you use 0.1.0, install this release manually once.
+
 ## 0.1.1 (2) · 2026-12-28
 
 - 在菜单栏右键菜单和「设置 → 关于」检查更新。默认每天检查一次，用户确认后才下载安装。0.1.0 用户需手动升级一次。

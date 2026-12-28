@@ -144,29 +144,6 @@ import BarSpaceSystem
     var pressedAt: TimeInterval?
 }
 
-/// Only this small region redraws on display frames, and only while Esc is held.
-/// The worker owns the deadline. A delayed frame cannot shorten the hold.
-private struct EscapeProgress: View {
-    let pressedAt: TimeInterval?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: reduceMotion ? 0.1 : nil, paused: pressedAt == nil)) { _ in
-            let fraction = WipeSession.holdFraction(pressedAt: pressedAt, now: ProcessInfo.processInfo.systemUptime)
-            Capsule().fill(.white.opacity(0.16))
-                .overlay {
-                    Rectangle().fill(.white).scaleEffect(x: fraction, y: 1, anchor: .leading)
-                }
-                .clipShape(Capsule())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L10n.text("UI.wipe.exitProgress"))
-                .accessibilityValue("\(Int(100 * fraction))%")
-        }
-        .frame(width: 136, height: 3)
-        .transaction { $0.animation = nil }
-    }
-}
-
 struct WipeCountdown: View {
     let display: WipeDisplay
     var body: some View {
@@ -184,6 +161,7 @@ struct WipeCountdown: View {
                     Text(L10n.text("UI.wipe.exit"))
                 }
                 EscapeProgress(pressedAt: display.pressedAt)
+                    .frame(width: 136, height: 3)
             }
             .font(.system(size: 15)).foregroundStyle(.white.opacity(0.76))
         }

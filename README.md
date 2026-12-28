@@ -6,7 +6,7 @@ BarSpace is a menu bar utility for macOS. Choose the numbers you want to see, st
 
 ## Download and update
 
-[Download BarSpace 0.1.1 for macOS](https://github.com/ssdiwu/BarSpace/releases/download/v0.1.1/BarSpace-0.1.1.dmg) · [Release notes and checksums](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.1)
+[Download BarSpace 0.1.2 for macOS](https://github.com/ssdiwu/BarSpace/releases/download/v0.1.2/BarSpace-0.1.2.dmg) · [Release notes and checksums](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.2)
 
 Requires macOS 14 or later on Apple silicon or Intel. Open the DMG and drag 栏间 into Applications. For the one-time manual upgrade from 0.1.0, retrieve items from the Shelf, finish sharing and any active tasks, turn off background tracking if enabled, then quit and replace the old copy. Restore background tracking if needed.
 

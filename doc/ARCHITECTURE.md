@@ -31,7 +31,7 @@
 | 停用插件 | `AppModel.change` | 先核对业务设置，再发布布局变更。先串行执行停用，新的采样要等待旧状态清理。只取消一个位置时不会重启采样。 |
 | 修改上限 | `ChargeLimitView` | `ChargeDraft` 管理手势。一次提交交给 `ChargeTransaction`，检查支持档位、原值、取消，再由本机适配读取并核对。 |
 | 复制聊天包 | `ShareViewController` | `ShareImport` 为每个提供者选一份原件，`TransferStore` 管理临时目录、顺序、校验和发布。扩展不依赖主应用当时运行。 |
-| 擦拭 | `WipeController` | 只响应明确时长。驱动在工作线程检查时限、按住进度、权限和界面心跳。收到释放确认后结束。 |
+| 擦拭 | `WipeController` | 只响应明确时长。驱动在工作线程检查时限、连续按住时长、权限和界面心跳。按下时间驱动独立的 Core Animation 线性填充，松开清空。动画不触发退出，收到过滤器释放确认后结束。 |
 | 开始防休眠 | `AppModel.toggleAwake` → `AwakeController` | 共享时长草稿经校验后才启动。手动停止和到期释放本次请求，不保存运行状态。 |
 | 把文件拖入灵动岛 | `IslandTrackingView` → `ShelfDrop` | 接受外部复制操作，按批次核对文件 URL、卷及身份。松开时重查入口仍启用，完成后固定存放栏。 |
 | 复制存放栏中的一项 | `ShelfView` → `ShelfStore.copy` | 先校验来源和条目仍在，准备单一类型，再检查剪贴板代次并在本机发布。 |

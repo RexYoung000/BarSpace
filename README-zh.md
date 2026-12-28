@@ -6,7 +6,7 @@
 
 ## 下载与更新
 
-[下载栏间 0.1.1 安装包](https://github.com/ssdiwu/BarSpace/releases/download/v0.1.1/BarSpace-0.1.1.dmg) · [查看发行说明与校验文件](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.1)
+[下载栏间 0.1.2 安装包](https://github.com/ssdiwu/BarSpace/releases/download/v0.1.2/BarSpace-0.1.2.dmg) · [查看发行说明与校验文件](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.2)
 
 支持 macOS 14 及以上的 Apple 芯片和 Intel Mac。打开 DMG，将「栏间」拖入「应用程序」。已安装 0.1.0 的用户请先取回存放栏条目、结束运行中的工具和分享，若开启后台统计，先关闭该选项。退出旧版后手动替换一次，再按需开启后台统计。
 
