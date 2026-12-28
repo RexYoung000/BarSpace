@@ -192,6 +192,8 @@ private final class PendingAttachment: @unchecked Sendable {
     @discardableResult
     public static func copy(_ items: [NSExtensionItem], store: TransferStore, pasteboard: NSPasteboard,
                             intent previous: TransferIntent? = nil) async throws -> URL {
+        let lease = try store.reserveCopy()
+        defer { withExtendedLifetime(lease) {} }
         let intent = previous ?? TransferIntent(clipboardChange: pasteboard.changeCount)
         let ticket = try await whenAvailable(pasteboard, intent: intent) { try store.begin(intent: intent) }
         do {

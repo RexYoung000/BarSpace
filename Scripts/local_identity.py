@@ -1,4 +1,4 @@
-"""Select an existing local Apple Development identity. No key export, creation, or portal access."""
+"""Select an existing local signing identity. No key export, creation, or portal access."""
 from datetime import datetime
 from pathlib import Path
 import os
@@ -29,9 +29,10 @@ def output(*args, **kwargs):
     return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, **kwargs)
 
 
-def find_identity(team_hint):
+def find_identity(team_hint, *, distribution=False):
+    kind = "Developer ID Application" if distribution else "Apple Development"
     available = output("/usr/bin/security", "find-identity", "-v", "-p", "codesigning")
-    candidates = output("/usr/bin/security", "find-certificate", "-a", "-c", "Apple Development:", "-p")
+    candidates = output("/usr/bin/security", "find-certificate", "-a", "-c", kind + ":", "-p")
     valid = []
     for pem in re.findall("-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", candidates, re.S):
         info = output("/usr/bin/openssl", "x509", "-noout", "-subject", "-enddate",
@@ -44,12 +45,12 @@ def find_identity(team_hint):
         if team_hint and team[1] != team_hint:
             continue
         sha1 = fingerprint[1].replace(":", "").upper()
-        if not re.search(rf'{sha1}\s+"Apple Development: ', available):
+        if not re.search(rf'{sha1}\s+"{re.escape(kind)}: ', available):
             continue
         expires = datetime.strptime(expiration[1], "%b %d %H:%M:%S %Y GMT")
         valid.append((expires, team[1], sha1))
     if not valid:
-        raise ValueError("未找到匹配团队的有效 Apple Development 身份，请检查团队、证书和私钥")
+        raise ValueError(f"未找到匹配团队的有效 {kind} 身份，请检查团队、证书和私钥")
     if len({team for _, team, _ in valid}) > 1:
         raise ValueError("存在多个开发团队，请在 Config/Local.xcconfig 或 BARSPACE_TEAM 中指定团队")
     return max(valid)[1:]
@@ -57,7 +58,12 @@ def find_identity(team_hint):
 
 if __name__ == "__main__":
     try:
-        print(*find_identity(configured_team(LOCAL_CONFIG, os.environ.get("BARSPACE_TEAM"))))
+        if sys.argv[1:] not in ([], ["--github"]):
+            raise ValueError("未知签名参数")
+        team = configured_team(LOCAL_CONFIG, os.environ.get("BARSPACE_TEAM"))
+        if sys.argv[1:] and not team:
+            raise ValueError("发行构建必须指定签名团队")
+        print(*find_identity(team, distribution=bool(sys.argv[1:])))
     except ValueError as exc:
         sys.exit(str(exc) + "。可用 Scripts/build --standalone 构建不带共享存储的版本。")
     except (OSError, subprocess.CalledProcessError):

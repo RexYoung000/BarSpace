@@ -298,6 +298,9 @@ import BarSpaceTransfer
 
         let normal = CGSize(width: 914, height: 706)
         try await draw(SettingsRoot(model: model), as: "Menu", size: normal)
+        model.page = .about
+        try await draw(SettingsRoot(model: model), as: "About", size: normal, dark: false)
+        try await draw(SettingsRoot(model: model), as: "AboutNarrow", size: CGSize(width: 768, height: 536))
         model.page = .plugins
         try await draw(SettingsRoot(model: model), as: "Plugins", size: normal)
         model.page = .plugin(.wechat)

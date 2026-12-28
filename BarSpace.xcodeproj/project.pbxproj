@@ -28,6 +28,8 @@
 		D1CF8CFA8C127C2EA13822B1 /* BarSpaceCore in Frameworks */ = {isa = PBXBuildFile; productRef = B5188AD30C52C05D73B7700B /* BarSpaceCore */; };
 		DD3C27832DD4C81D7B3D84CB /* BarSpaceSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 9EACD8C5AB0663AC1AD6B390 /* BarSpaceSystem */; };
 		E520294B0E3C4CC83F86EAD9 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 49F0B52EFF37BABD4C35B6AB /* Cocoa.framework */; };
+		5A701EFA124BAF09952AE101 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A701EFA124BAF09952AE102 /* Sparkle */; };
+		5A701EFA124BAF09952AE111 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A701EFA124BAF09952AE112 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -135,6 +137,7 @@
 				E520294B0E3C4CC83F86EAD9 /* Cocoa.framework in Frameworks */,
 				0C2730BA13BD1E9FC07F6AF5 /* BarSpaceCore in Frameworks */,
 				4DAECFEFD523AA8F143E607F /* BarSpaceSystem in Frameworks */,
+				5A701EFA124BAF09952AE101 /* Sparkle in Frameworks */,
 				7E055E19CEAEAE2D67C40663 /* BarSpaceTransfer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -146,6 +149,7 @@
 				6B035BFD7AFB816CC0E072A0 /* Cocoa.framework in Frameworks */,
 				66C42DFD1A384E6268D6C656 /* BarSpaceCore in Frameworks */,
 				DD3C27832DD4C81D7B3D84CB /* BarSpaceSystem in Frameworks */,
+				5A701EFA124BAF09952AE111 /* Sparkle in Frameworks */,
 				2D2185BE7EFB5B51078032C9 /* BarSpaceTransfer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -267,6 +271,7 @@
 			packageProductDependencies = (
 				28F17AB72088E978A8437EEF /* BarSpaceCore */,
 				33325F951B2A07C02F9CE92F /* BarSpaceSystem */,
+				5A701EFA124BAF09952AE102 /* Sparkle */,
 				201FE74916BF3E154F544FF9 /* BarSpaceTransfer */,
 			);
 			productName = BarSpace;
@@ -294,6 +299,7 @@
 			packageProductDependencies = (
 				1B5A2EEA62A450BFC2240BF6 /* BarSpaceCore */,
 				9EACD8C5AB0663AC1AD6B390 /* BarSpaceSystem */,
+				5A701EFA124BAF09952AE112 /* Sparkle */,
 				44D99B2552FF6D1F767CDC33 /* BarSpaceTransfer */,
 			);
 			productName = BarSpaceNativeTests;
@@ -365,6 +371,7 @@
 			mainGroup = AFB6D7AA66872B2DD7558B16;
 			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
+				5A701EFA124BAF09952AE100 /* Sparkle */,
 				81C5EAA001C13BBCD80850A7 /* XCLocalSwiftPackageReference "Modules" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -802,6 +809,14 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		5A701EFA124BAF09952AE100 /* Sparkle */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {kind = exactVersion; version = 2.11.1; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		1A4D7E911C1771187100144D /* BarSpaceSystem */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -848,6 +863,8 @@
 			package = 81C5EAA001C13BBCD80850A7 /* XCLocalSwiftPackageReference "Modules" */;
 			productName = BarSpaceTransfer;
 		};
+		5A701EFA124BAF09952AE102 /* Sparkle */ = {isa = XCSwiftPackageProductDependency; package = 5A701EFA124BAF09952AE100 /* Sparkle */; productName = Sparkle; };
+		5A701EFA124BAF09952AE112 /* Sparkle */ = {isa = XCSwiftPackageProductDependency; package = 5A701EFA124BAF09952AE100 /* Sparkle */; productName = Sparkle; };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 639E222D985E8FFB7E41A3D9 /* Project object */;

@@ -22,6 +22,32 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>BarSpaceUpdateChannel</key>
+	<string>$(BARSPACE_UPDATE_CHANNEL)</string>
+	<key>SUFeedURL</key>
+	<string>$(BARSPACE_UPDATE_FEED)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(BARSPACE_UPDATE_KEY)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SUAllowsKeyRotationBeforeExtraction</key>
+	<false/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
 	<key>BarSpaceGroup</key>
 	<string>$(BARSPACE_GROUP)</string>
 	<key>CFBundleIconFile</key>

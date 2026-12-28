@@ -77,6 +77,13 @@ import Observation
         }
     }
 
+    func reserveUpdate() throws -> TransferLease? {
+        if let store { return try store.reserveUpdate() }
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "BarSpaceGroup") as? String,
+              !group.isEmpty else { return nil }
+        return try loadStore().reserveUpdate()
+    }
+
     func configure(_ prefs: Preferences) throws {
         guard !testing else { return }
         guard let store else { throw TransferError.unavailable }

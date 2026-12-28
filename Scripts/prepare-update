@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""Generate a single signed Sparkle feed beside a final DMG. Never publish."""
+import argparse
+import sys
+sys.dont_write_bytecode = True
+import stage_local
+import local_identity
+import base64
+import hashlib
+import html
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / ".build/Xcode/SourcePackages/artifacts/sparkle/Sparkle/bin"
+RELEASES = "https://github.com/ssdiwu/BarSpace/releases/"
+ACCOUNT = "app.barspace.mac.sparkle"
+NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def run(*args):
+    return subprocess.check_output([str(x) for x in args], text=True).strip()
+
+
+def inspect_image(image, mount, rehearsal):
+    run("hdiutil", "attach", image, "-nobrowse", "-readonly", "-mountpoint", mount)
+    try:
+        apps = list(mount.glob("*.app"))
+        require(len(apps) == 1 and not apps[0].is_symlink(), "Expected one application")
+        app = apps[0]
+        run("codesign", "--verify", "--deep", "--strict", app)
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        require((app / "Contents/Frameworks/Sparkle.framework/Sparkle").is_file(), "Missing Sparkle")
+        if not rehearsal:
+            stage_local.check_bundle(app)
+            team = local_identity.configured_team(local_identity.LOCAL_CONFIG, None)
+            require(team and info.get("BarSpaceGroup") == team + ".app.barspace.shared",
+                    "The distribution team and App Group must match the local signing configuration")
+            helpers = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
+            for component in (app, app / "Contents/PlugIns/BarSpaceShare.appex", app / stage_local.AGENT_PROGRAM,
+                              helpers / "Updater.app", helpers / "Autoupdate", helpers / "XPCServices/Downloader.xpc",
+                              helpers / "XPCServices/Installer.xpc"):
+                run("codesign", "--verify", "--strict", "-R",
+                    f'=anchor apple generic and certificate leaf[subject.OU] = "{team}" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists', component)
+            run("spctl", "-a", "-t", "execute", app)
+            run("xcrun", "stapler", "validate", app)
+        return info
+    finally:
+        run("hdiutil", "detach", mount)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("notes", type=Path, help="plain UTF-8 release notes")
+    parser.add_argument("--rehearsal-key", type=Path, help="local QA images and loopback URLs only")
+    args = parser.parse_args()
+    image = args.image.resolve(strict=True)
+    final = image.parent / "appcast.xml"
+    require(not final.exists(), "An appcast already exists. Use a new release directory.")
+    notes = args.notes.read_text(encoding="utf-8").strip()
+    require(notes, "Missing release notes")
+    key = args.rehearsal_key
+    require((TOOLS / "generate_appcast").is_file(), "Resolve the pinned Sparkle package first.")
+    if not key:
+        run("codesign", "--verify", "--strict", image)
+        run("xcrun", "stapler", "validate", image)
+    with tempfile.TemporaryDirectory(dir=ROOT / ".build", prefix="feed-") as work:
+        work = Path(work)
+        info = inspect_image(image, work / "mount", bool(key))
+        version = info["CFBundleShortVersionString"]
+        build = info["CFBundleVersion"]
+        identifier = info["CFBundleIdentifier"]
+        url = info["SUFeedURL"]
+        channel = info.get("BarSpaceUpdateChannel")
+        require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) and
+                re.fullmatch(r"[1-9][0-9]*", build) and image.name == f"BarSpace-{version}.dmg",
+                "DMG filename, version or build is invalid")
+        require(all(info.get(k) is True for k in ("SUVerifyUpdateBeforeExtraction",
+                "SURequireSignedFeed", "SURequireFeedBundleIdentifier")), "Missing signature checks")
+        require(all(info.get(k) is False for k in ("SUAutomaticallyUpdate", "SUAllowsAutomaticUpdates",
+                "SUAllowsKeyRotationBeforeExtraction", "SUAllowsPackageUpdates")), "Unsafe update options")
+        pub = info["SUPublicEDKey"]
+        require(len(base64.b64decode(pub, validate=True)) == 32, "Missing public key")
+        if key:
+            require(channel == "rehearsal" and identifier.startswith("app.barspace.rehearsal.") and
+                    re.fullmatch(r"http://127\.0\.0\.1:[0-9]+/appcast\.xml", url), "Not an isolated rehearsal")
+            signer = ["--ed-key-file", key.resolve(strict=True)]
+            prefix = url.rsplit("/", 1)[0] + "/"
+        else:
+            require(channel == "github" and identifier == "app.barspace.mac" and
+                    url == RELEASES + "latest/download/appcast.xml", "Not a GitHub distribution build")
+            require(pub == run(TOOLS / "generate_keys", "--account", ACCOUNT, "-p"), "Wrong signing key")
+            signer = ["--account", ACCOUNT]
+            prefix = RELEASES + f"download/v{version}/"
+        archive = work / image.name
+        shutil.copyfile(image, archive)
+        archive.with_suffix(".html").write_text("<p>" + html.escape(notes).replace("\n","<br>") + "</p>",encoding="utf-8")
+        run(TOOLS / "generate_appcast", *signer, "--download-url-prefix", prefix,
+            "--embed-release-notes", "--maximum-deltas", "0", work)
+        feed = work / "appcast.xml"
+        run(TOOLS / "sign_update", *signer, "--verify", feed)
+        channel = ET.parse(feed).getroot().find("channel")
+        require(channel is not None and channel.findtext(NS+"bundleIdentifier") == identifier and
+                len(channel.findall("item")) == 1, "Wrong appcast identity")
+        item = channel.find("item")
+        require(item.findtext(NS+"version") == build and item.findtext(NS+"shortVersionString") == version
+                and item.findtext("description"), "Wrong build or missing release notes")
+        entry = item.find("enclosure")
+        require(entry is not None and entry.get("url") == prefix + image.name
+                and int(entry.get("length")) == image.stat().st_size, "Wrong enclosure")
+        run(TOOLS / "sign_update", *signer, "--verify", image, entry.attrib[NS+"edSignature"])
+        with final.open("xb") as output:
+            output.write(feed.read_bytes())
+        print(f"Verified {identifier} {version} ({build}) · {prefix}{image.name}")
+        print(f"{hashlib.sha256(final.read_bytes()).hexdigest()}  {final.name}")
+
+
+if __name__ == "__main__":
+    main()

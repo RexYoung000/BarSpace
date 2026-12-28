@@ -126,6 +126,12 @@ struct PanelView: View {
                     else { model.go(.menu, edit: route.plugin) }
                 } label: {
                     Label(L10n.text("UI.panel.settings"), systemImage: "gearshape").padding(.horizontal, 7).frame(height: 25)
+                        .overlay(alignment: .topTrailing) {
+                            if model.updates.availableVersion != nil {
+                                Circle().fill(.red).frame(width: 6, height: 6).accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityHint(model.updates.availableVersion == nil ? "" : model.updates.actionTitle)
                 }.buttonStyle(QuietPress())
             }.font(.system(size: 12)).foregroundStyle(.secondary)
                 .padding(.horizontal, 10).frame(height: 39)

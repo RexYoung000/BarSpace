@@ -4,9 +4,17 @@
 
 BarSpace is a menu bar utility for macOS. Choose the numbers you want to see, stack any two metrics in a column and click either row to open its own panel. The island at the top of the screen provides an additional place for readings and tools.
 
-## Try it locally
+## Download and update
 
-This is the 0.1.0 (1) source preview for macOS. Look for 栏间 in Applications and 栏间网络统计 for the optional helper. Use a Mac with full Xcode and Swift 6. The deployment target is macOS 14. From the project root, build without a development team and open the app.
+[Download BarSpace 0.1.1 for macOS](https://github.com/ssdiwu/BarSpace/releases/download/v0.1.1/BarSpace-0.1.1.dmg) · [Release notes and checksums](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.1)
+
+Requires macOS 14 or later on Apple silicon or Intel. Open the DMG and drag 栏间 into Applications. For the one-time manual upgrade from 0.1.0, retrieve items from the Shelf, finish sharing and any active tasks, turn off background tracking if enabled, then quit and replace the old copy. Restore background tracking if needed.
+
+Starting with 0.1.1, right-click a reading or open Settings → About to check for updates. Daily checks are optional. Confirm before downloading and installing. About also links to 507 on GitHub and RedNote.
+
+## Build from source
+
+The first build downloads the pinned Sparkle dependency. Local development copies do not check the distribution feed. Look for 栏间 in Applications and 栏间网络统计 for the optional helper. Use a Mac with full Xcode and Swift 6. The deployment target is macOS 14. From the project root, build without a development team and open the app.
 
 ```sh
 Scripts/build --standalone

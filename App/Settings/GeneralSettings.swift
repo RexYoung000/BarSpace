@@ -62,16 +62,10 @@ struct GeneralSettings: View {
 }
 
 struct AboutSettings: View {
-    private let projects = [
-        ("Magpie", L10n.text("Settings.about.magpie"), "yetone/magpie"),
-        ("MacWake", L10n.text("Settings.about.macWake"), "Jarvis322/MacWake"),
-        ("Stats", L10n.text("Settings.about.stats"), "exelban/stats"),
-        ("Battery Limit", L10n.text("Settings.about.batteryLimit"), "ldubs9/battery-limit-macos27"),
-        ("batt", L10n.text("Settings.about.batt"), "charlie0129/batt"),
-        (L10n.text("Settings.about.dukouName"), L10n.text("Settings.about.dukou"), "qzz0518/Dukou"),
-        (L10n.text("Settings.about.weChatBridgeName"), L10n.text("Settings.about.weChatBridge"), "freestylefly/WeChatBridge"),
-        ("CleanMyScreen", L10n.text("Settings.about.cleanMyScreen"), "opensource-works/CleanMyScreen")
-    ]
+    static let github = URL(string: "https://github.com/ssdiwu")!
+    static let rednote = URL(string: "https://www.xiaohongshu.com/user/profile/5f82b0c7000000000101fd4b")!
+
+    let updates: SoftwareUpdates
     var body: some View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "—"
@@ -80,21 +74,42 @@ struct AboutSettings: View {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 83, height: 83)
             Text(L10n.text("Settings.about.heading")).font(.system(size: 20, weight: .semibold))
             Text(L10n.format("Settings.about.version", version, build)).font(.callout).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity).padding(.bottom, 4)
-        SettingSection(L10n.text("Settings.about.references"), note: L10n.format("Settings.about.privacy", L10n.text("App.name"))) {
-            ForEach(projects, id: \.0) { title, purpose, repo in
-                if title != projects.first?.0 { Divider() }
-                if let url = URL(string: "https://github.com/" + repo) {
-                    Link(destination: url) {
-                        HStack {
-                            Text(title).foregroundStyle(.primary)
-                            Spacer()
-                            Text(purpose).foregroundStyle(.secondary)
-                            Image(systemName: "arrow.up.right").font(.caption)
-                        }.contentShape(Rectangle()).frame(minHeight: 37)
-                    }
-                }
+            HStack(spacing: 12) {
+                Text(L10n.text("Settings.about.author")).foregroundStyle(.secondary)
+                Divider().frame(height: 12)
+                authorLink(L10n.text("Settings.about.github"), to: Self.github)
+                authorLink(L10n.text("Settings.about.rednote"), to: Self.rednote)
             }
+            .font(.system(size: 13))
+            .padding(.top, 6)
+        }.frame(maxWidth: .infinity).padding(.bottom, 4)
+        if updates.enabled {
+            SettingSection(L10n.text("Settings.update.title")) {
+                SettingLine(L10n.text("Settings.update.last"),
+                            note: updates.lastCheck?.formatted(date: .abbreviated, time: .shortened)
+                                ?? L10n.text("Settings.update.never")) {
+                    Button(updates.actionTitle) { updates.check() }
+                        .accessibilityIdentifier("BarSpace.CheckForUpdates")
+                }
+                Divider()
+                SwitchLine(L10n.text("Settings.update.auto"), note: L10n.text("Settings.update.note"),
+                           value: Binding(get: { updates.automatic }, set: updates.setAutomatic))
+            }
+        } else if let failure = updates.failure {
+            SettingSection(L10n.text("Settings.update.title")) { Hint(failure) }
         }
+    }
+
+    private func authorLink(_ title: String, to url: URL) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 3) {
+                Text(title)
+                Image(systemName: "arrow.up.right").font(.caption2).accessibilityHidden(true)
+            }
+            .frame(minHeight: 22)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(L10n.format("Settings.about.profile", title))
+        .help(url.absoluteString)
     }
 }

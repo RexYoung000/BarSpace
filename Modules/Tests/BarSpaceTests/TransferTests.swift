@@ -28,6 +28,27 @@ struct TransferTests {
         return try store.prepare(ticket, files: [ticket.stage(data: Data("消息".utf8), name: "聊天.txt")])
     }
 
+    @Test func updateWaitsForAllCopiesWithoutSerializingThem() throws {
+        try sample { store, _ in
+            let other = try TransferStore(root: store.root)
+            do {
+                let first = try store.reserveCopy()
+                let second = try other.reserveCopy()
+                withExtendedLifetime((first, second)) {
+                    _ = #expect(throws: TransferError.storageBusy) { try other.reserveUpdate() }
+                }
+            }
+            do {
+                let installing = try store.reserveUpdate()
+                withExtendedLifetime(installing) {
+                    #expect(throws: TransferError.storageBusy) { try other.reserveCopy() }
+                    #expect(throws: TransferError.storageBusy) { try other.reserveUpdate() }
+                }
+            }
+            _ = try other.reserveCopy()
+        }
+    }
+
     @Test func unicodeLooseFiles() throws {
         try sample { store, base in
             #expect(try !store.hasPublishedItems())

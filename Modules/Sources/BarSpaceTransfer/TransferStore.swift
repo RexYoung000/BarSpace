@@ -348,3 +348,30 @@ public struct TransferStore: Sendable {
         }
     }
 }
+
+/// Independent of publication.lock. Multiple imports may overlap. Installation
+/// needs exclusive access until the host process exits, including after a crash.
+public final class TransferLease: Sendable {
+    private let fd: Int32
+    fileprivate init(root: URL, exclusive: Bool) throws {
+        let fd = Darwin.open(root.appendingPathComponent("upgrade.lock").path,
+                             O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw TransferError.unavailable }
+        guard flock(fd, (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB) == 0 else {
+            close(fd)
+            throw TransferError.storageBusy
+        }
+        self.fd = fd
+    }
+    deinit {
+        // Release immediately even while a concurrently spawned process is
+        // between fork and exec and still has a copy of this file description.
+        _ = flock(fd, LOCK_UN)
+        close(fd)
+    }
+}
+
+extension TransferStore {
+    public func reserveUpdate() throws -> TransferLease { try TransferLease(root: root, exclusive: true) }
+    func reserveCopy() throws -> TransferLease { try TransferLease(root: root, exclusive: false) }
+}

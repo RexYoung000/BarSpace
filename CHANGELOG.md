@@ -1,5 +1,13 @@
 # BarSpace · 栏间
 
+## 0.1.1 (2) · 2026-12-28
+
+- 在菜单栏右键菜单和「设置 → 关于」检查更新。默认每天检查一次，用户确认后才下载安装。0.1.0 用户需手动升级一次。
+- 安装前检查暂存内容与运行中的任务。关于页加入作者 507 的 GitHub 和小红书主页，技术参考移至文档。
+
+- Check for signed updates from the menu bar or Settings → About. Daily checks are optional. Users on 0.1.0 need one manual upgrade.
+- Check active tasks and the shelf before restarting. About now links to the author on GitHub and RedNote. Technical references stay in the docs.
+
 ## 0.1.0 (1) · Source preview
 
 The system app name is 栏间. Its optional background helper is 栏间网络统计. The project name and development build path remain BarSpace.

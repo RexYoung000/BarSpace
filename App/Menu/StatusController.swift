@@ -209,6 +209,9 @@ struct MenuAnchor {
         menu.addItem(.separator())
         append(L10n.text("UI.menu.managePlugins"), "puzzlepiece.extension", #selector(plugins))
         append(L10n.format("UI.menu.appSettings", L10n.text("App.name")), "gearshape", #selector(settings), key: ",")
+        if model.updates.enabled {
+            append(model.updates.actionTitle, "arrow.triangle.2.circlepath", #selector(checkForUpdates))
+        }
         menu.addItem(.separator())
         append(L10n.format("UI.menu.quit", L10n.text("App.name")), "power", #selector(quit), key: "q")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY + 3), in: sender)
@@ -218,6 +221,7 @@ struct MenuAnchor {
     @objc private func island() { onIsland?() }
     @objc private func plugins() { model.go(.plugins) }
     @objc private func settings() { model.directSettings() }
+    @objc private func checkForUpdates() { model.updates.check() }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func detail(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String, let id = PluginID(rawValue: key) else { return }

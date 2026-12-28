@@ -152,7 +152,7 @@ struct SettingsRoot: View {
                     case .plugin(let id): SettingsScroll { PluginDetail(model: model, id: id) }.id(id)
                     case .general: SettingsScroll { GeneralSettings(model: model) }
                     case .island: SettingsScroll { IslandSettings(model: model) }
-                    case .about: SettingsScroll { AboutSettings() }
+                    case .about: SettingsScroll { AboutSettings(updates: model.updates) }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -194,6 +194,10 @@ struct SettingsRoot: View {
                             .frame(width: 20).foregroundStyle(selected ? .white : Color.accentColor)
                         Text(section.title).font(.system(size: 13, weight: selected ? .medium : .regular))
                         Spacer()
+                        if section == .about, let version = model.updates.availableVersion {
+                            Text(version).font(.caption).foregroundStyle(selected ? .white : Color.accentColor)
+                                .accessibilityLabel(L10n.format("Settings.update.available", version))
+                        }
                         if section == .plugins {
                             Text("\(PluginID.allCases.filter(model.prefs.isEnabled).count)")
                                 .monospacedDigit().font(.system(size: 11, weight: .medium))

@@ -87,6 +87,7 @@ enum SettingsLink: CaseIterable {
     var islandExpanded = false
     var islandHasNotch = true
     let sharing: SharingService
+    let updates = SoftwareUpdates()
     let shelf = ShelfStore()
     let awake: AwakeController
     /// A draft belongs to all entry points but never to the saved preferences.
@@ -382,11 +383,80 @@ enum SettingsLink: CaseIterable {
         case .acceptFiles, .notify, .receiveShare, nil: break
         }
     }
+    func updateBlocker(unavailable: Bool) -> String? {
+        if unavailable || busyCharging { return L10n.text("Settings.update.busy") }
+        if awake.needsStop || awake.requestingDisplaySleep { return L10n.text("Settings.update.awake") }
+        if !shelf.items.isEmpty { return L10n.text("Settings.update.shelf") }
+        flush()
+        usage.flush()
+        if pendingSave || recoveryRequired || usage.problem != nil {
+            return L10n.text("Settings.update.save")
+        }
+        return nil
+    }
+
+    enum AgentHandoff { case untouched, pause, blocked }
+
+    static func handoff(status: SMAppService.Status, consent: Bool) -> AgentHandoff {
+        switch status {
+        case .notRegistered, .requiresApproval:
+            // Never register a service the user or the OS has disabled.
+            return .untouched
+        case .notFound:
+            // In particular, macOS can report this for a fresh, unregistered
+            // copy outside Applications. A missing active agent needs attention.
+            return consent ? .blocked : .untouched
+        case .enabled:
+            return consent ? .pause : .blocked
+        @unknown default: return .blocked
+        }
+    }
+
+    // Preserve explicit consent independently of the temporary service stop.
+    // Persist before unregistering so a crash or a failed install can recover.
+    private static let resumeKey = "ResumeUsageAfterSoftwareUpdate"
+
+    func pauseBackgroundForUpdate() -> Bool {
+        guard !testing, let repository else { return false }
+        let service = backgroundService
+        backgroundStatus = service.status
+        switch Self.handoff(status: backgroundStatus, consent: repository.hasBackgroundConsent) {
+        case .untouched: return true
+        case .blocked: return false
+        case .pause: guard prefs.isEnabled(.network) else { return false }
+        }
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: Self.resumeKey)
+        guard defaults.synchronize() else { return false }
+        do { try service.unregister() }
+        catch { return false }
+        backgroundStatus = service.status
+        return backgroundStatus == .notRegistered || backgroundStatus == .notFound
+    }
+
+    func resumeBackgroundAfterUpdate() {
+        let defaults = UserDefaults.standard
+        guard !testing, defaults.bool(forKey: Self.resumeKey), let repository else { return }
+        guard !recoveryRequired, prefs.isEnabled(.network), repository.hasBackgroundConsent else {
+            defaults.removeObject(forKey: Self.resumeKey)
+            return
+        }
+        let service = backgroundService
+        do {
+            if service.status == .notRegistered || service.status == .notFound { try service.register() }
+            backgroundStatus = service.status
+            guard backgroundRequested else { throw CocoaError(.featureUnsupported) }
+            defaults.removeObject(forKey: Self.resumeKey)
+            if backgroundStatus == .requiresApproval { errorMessage = L10n.text("Settings.update.approval") }
+        } catch { errorMessage = L10n.text("Settings.update.service") }
+    }
+
     private var backgroundService: SMAppService {
         .agent(plistName: "app.barspace.mac.usage.plist")
     }
 
     @discardableResult func setBackgroundUsage(_ enabled: Bool) -> Bool {
+        guard !updates.preparing else { return false }
         guard !testing, let repository, !enabled || (prefs.isEnabled(.network) && !recoveryRequired) else { return false }
         let service = backgroundService
         backgroundStatus = service.status
@@ -401,6 +471,7 @@ enum SettingsLink: CaseIterable {
             }
             backgroundStatus = service.status
             guard backgroundRequested == enabled else { throw CocoaError(.featureUnsupported) }
+            UserDefaults.standard.removeObject(forKey: Self.resumeKey)
             if !enabled { requestHistory() }
             return true
         } catch {

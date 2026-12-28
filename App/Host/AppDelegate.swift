@@ -39,6 +39,10 @@ struct HostSuspension {
             NSApp.applicationIconImage = rendered
         }
         model.actions = self
+        model.updates.start(for: model) { [weak self] in
+            guard let self else { return true }
+            return self.asleep || self.exiting || self.wipe.isRunning
+        }
         configureMenu()
         configureConnections()
         configureNotifications()
@@ -130,6 +134,9 @@ struct HostSuspension {
         return true
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model.updates.allowTermination() ? .terminateNow : .terminateCancel
+    }
     func applicationWillTerminate(_ notification: Notification) {
         exiting = true
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -279,6 +286,7 @@ struct HostSuspension {
             file.addItem(withTitle: title, action: selector, keyEquivalent: key).target = self
         }
         add(L10n.format("UI.menu.about", L10n.text("App.name")), #selector(aboutAction))
+        if model.updates.enabled { add(model.updates.actionTitle, #selector(updateAction)) }
         file.addItem(.separator())
         add(L10n.text("UI.menu.settings"), #selector(settingsAction), key: ",")
         add(L10n.text("UI.overview.title"), #selector(overviewAction))
@@ -307,6 +315,7 @@ struct HostSuspension {
         NSApp.windowsMenu = windows
         NSApp.mainMenu = bar
     }
+    @objc private func updateAction() { model.updates.check() }
     @objc private func aboutAction() { model.go(.about) }
     @objc private func settingsAction() { model.directSettings() }
     @objc private func overviewAction() { showPanel(.overview) }
