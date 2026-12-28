@@ -1,0 +1,29 @@
+# BarSpace · 栏间
+
+## 0.1.0 (1) · Source preview
+
+The system app name is 栏间. Its optional background helper is 栏间网络统计. The project name and development build path remain BarSpace.
+
+BarSpace brings five system monitors to the macOS menu bar. Stack two readings in a column and open each panel independently. The island adds a clipboard shelf and shortcuts to optional tools.
+
+- CPU, memory, disk, network and battery readings, including a one-minute power chart.
+- View upload and download totals for today, the last 24 hours, 7 days or 30 days. Physical links count once without adding VPN tunnel counters. Hourly and daily summaries stay on your Mac.
+- Network settings offer an optional per-user background service. Quitting ends Keep Awake. Turning off background tracking or disabling Network removes the service.
+- Optional Clipboard Shelf, WeChat Copy, Cleaning Mode and Sleep Mode, built into the app at compile time.
+- English and Simplified Chinese interfaces, a native AppKit icon and local tests.
+- Personal noncommercial use and community contributions under the [source license](LICENSE). The preview contains no installer or signed binaries.
+
+See [Build and test notes](doc/DEVELOPMENT.md) before running a second copy. Sleep Mode does not guarantee closed-lid operation.
+
+## 0.1.0 (1) · 源码预览
+
+系统应用名称统一为「栏间」，可选的后台程序名为「栏间网络统计」。项目和开发构建路径保留 BarSpace。
+
+- 菜单栏支持五项系统监测，两项可上下合排，分别点击打开各自面板。电池详情可查看最近一分钟的功率。
+- 网络详情可看今天、滚动 24 小时、7 天和 30 天的收发用量，按小时或按天查看。按承载网卡计量，VPN 隧道不另加。历史只在本机保存。
+- 在网络设置中可选退出后继续统计。当前用户的后台服务只记录流量，退出仍结束防休眠。关闭开关或停用网络即可移除服务。
+- 灵动岛提供读数与工具入口。复制存放栏、微信复制、擦拭模式和睡眠模式随包编译，可单独停用。
+- 提供简体中文与英文界面、栏猫图标绘制源、构建脚本和本地测试。主程序与分享扩展均包含许可和第三方声明。
+- 仅提供源码。个人非商业使用、协作和再分发边界见[源码许可](LICENSE)。可按[开发手册](doc/DEVELOPMENT.md)自行编译。
+
+此版本不提供合盖保护。微信复制需要有效的签名共享容器。擦拭模式依赖用户明确授予的系统权限。

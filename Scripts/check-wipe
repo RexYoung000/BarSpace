@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+out="$PWD/.build/Verification/Products"
+mkdir -p .build/log
+args=(--package-path Verification --scratch-path "$out" --jobs "${BARSPACE_JOBS:-3}")
+/usr/bin/swift build "${args[@]}" --product WipeProbe >.build/log/check-wipe-build.log 2>&1 || {
+    grep -E 'error:|warning:' .build/log/check-wipe-build.log | cut -c1-260 >&2
+    exit 1
+}
+binary="$(/usr/bin/swift build "${args[@]}" --show-bin-path)/WipeProbe"
+exec env NSUnbufferedIO=YES "$binary" "$@"

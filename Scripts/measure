@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+if [[ $# != 3 ]]; then
+    echo '用法：Scripts/measure 栏间进程号 总秒数 采样间隔秒数' >&2
+    exit 64
+fi
+mkdir -p .build/Verification
+program="$PWD/.build/Verification/ResourceSample"
+if [[ ! -x "$program" || Verification/ResourceSample.c -nt "$program" ]]; then
+    /usr/bin/xcrun clang -O2 -Wall -Wextra -Werror -o "$program" Verification/ResourceSample.c
+fi
+"$program" --calibrate >&2
+exec "$program" "$1" "$2" "$3"

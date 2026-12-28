@@ -1,0 +1,9 @@
+"App.name" = "栏间";
+"App.permission.drag" = "Drag to the list above";
+"App.permission.title" = "BarSpace · %@";
+"App.permission.close" = "Close drag bar";
+"App.permission.hint" = "Not listed? Drag this app into the permissions list.";
+"App.permission.reveal" = "Show in Finder";
+"App.permission.revealLabel" = "Show BarSpace in Finder";
+"App.permission.dragLabel" = "Drag BarSpace to the %@ list";
+"App.permission.list" = "permissions";

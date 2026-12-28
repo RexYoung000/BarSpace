@@ -1,0 +1,52 @@
+# 系统监测与官方插件接入
+
+栏间只内置 CPU、内存、磁盘、网络和电池五项监测。擦拭模式、微信复制、复制存放栏和睡眠模式由作者作为可选官方插件提供。本机版随包静态注册，用户可分别停用。商店包要按能力和授权决定包含哪些插件。[插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)统一登记能力和入口，[插件页](../App/Settings/PluginSettings.swift)展示启停、显示位置和设置。管理体验与声明方式参考 [Magpie](SOURCES_AND_DISTRIBUTION.md)。没有外部插件目录、运行时下载、脚本解释器或第三方执行权限。微信有单独的系统分享扩展进程，由 macOS 按需启动。
+
+社区插件提案先按[贡献规范](../CONTRIBUTING.md)说明免费使用、代码来源、随收费宿主分发的授权与权限范围。当前没有外部可安装 SDK。
+
+## 来源、功能和开关
+
+`PluginOrigin` 区分系统监测和作者的官方插件。`PluginKind` 区分读数、工具动作、分享。来源决定管理页分组，功能类别决定如何接入。初次使用时前三个官方工具可用，睡眠模式默认停用。升级保留用户原有选择。停用与隐藏分开，启用手动工具不会自动开始执行。
+
+## 三个容易混淆的概念
+
+- **入口** `PluginSurface` 表示实际发生动作的界面或系统事件。例如灵动岛内的按钮和拖入文件是两个不同入口。
+- **动作** `PluginAction` 表示该入口能触发什么。例如点「收下剪贴板」接收当前复制内容，文件拖入则在松开时接收。擦拭入口只能打开时长选择。
+- **位置开关** `Location` 决定哪些入口一起显示或隐藏。两个灵动岛入口共用一个开关。新增入口不一定需要新增开关。所有枚举的存储标识与显示名称分开。
+
+`PluginEntry` 把三者关联。没有位置开关的入口仍需检查插件启用状态。设置管理是例外，停用的插件仍能在管理界面中重新启用。系统分享另由 macOS 管理是否列出，停用本地插件会拒收请求，不能代改系统的列表。
+
+## 当前入口
+
+| 插件 | 入口与动作 | 运行条件和停用结果 |
+| --- | --- | --- |
+| CPU、内存、磁盘、网络、电池 | `menu`、`overview`、`island`、`contextMenu` 打开同一详情。前 3 个位置可以分别隐藏。 | 共用采样。隐藏一处不重置累计量。停用后移除实时曲线、快照并停止采样。[已记录的网络用量](../spec/PRODUCT.md#network-usage)单独保留。电池还要停止健康报告任务，保留系统当前上限。 |
+| 擦拭模式 | `shortcuts`、`island`、`menu`、`contextMenu` 发出 `chooseDuration`。右键与快捷操作共用展示开关。 | 依赖辅助功能、输入监控及安全输入状态。必须再次明确选择时长才能开始。停用撤掉权限拖动条并终止会话。 |
+| 微信复制 | `sharing` 接收当前分享，`island` 只允许反馈结果。 | 依赖系统扩展和同团队应用组。扩展接收和发布时复查共享选项。停用不清除已发布包。 |
+| 复制存放栏 | `island` 在原页直接收下，`islandDrop` 接收本地文件。`shortcuts` 和 `contextMenu` 打开同一工具面板。 | 用户选择「收下剪贴板」时才读当前内容。拖放只读拖放板。隐藏位置保留内容，停用或退出清空内存。 |
+| 睡眠模式 | `island` 按当前选择开始或停止，`menu`、`shortcuts` 和 `contextMenu` 打开详情。常驻入口初始隐藏。 | 依赖系统防空闲请求，开关编辑不执行。时长草稿共享，启动前统一验证。隐藏不断会话，手动停止、到期、停用和退出均释放。释放未获确认时保留重试。 |
+| 官方插件的管理链接 | `generalSettings` 进入设置。可从插件列表重新定位。 | 只导航，不能触发读取剪贴板、接收分享、调整上限或全局屏蔽。 |
+
+## 增加下一项功能
+
+1. 在 [Plugins.swift](../Modules/Sources/BarSpaceCore/Plugins.swift) 新增稳定的 `PluginID`，在 `PluginCatalog.definition` 注册清单。先按产品规格核对来源，再明确功能类别、图标、双语名称和说明、读数、入口、默认隐藏位置、权限依赖。新增动作或入口时扩展相应枚举，保持注册表的穷举检查。不要用显示字符串充当标识。
+2. 在 [Preferences.swift](../Modules/Sources/BarSpaceCore/Preferences.swift) 核对偏好归一化和 `action(_:at:)`、`tools(at:)`。新位置有独立的用户选择才增加 `Location`。为缺字段的旧配置补默认值，保留停用、排序和隐藏选择。损坏的配置不能静默重置。
+3. 沿 [AppModel](../App/Host/AppModel.swift) 和 [AppDelegate](../App/Host/AppDelegate.swift) 接上宿主路由。对新入口同时写明“谁消费这个动作”和“不可用时怎样拒绝”。从入口显示到真正执行间可能发生停用，执行前再核对。设置导航和功能执行分开。声明权限只描述依赖，实际检查仍在相应驱动完成。
+4. 指标由 [SystemSampler](../Modules/Sources/BarSpaceSystem/SystemSampler.swift) 串行采集并发布，明确单位、未知值、零值、间隔、断点和休眠处理。涉及菜单栏时同步核对 [字段和布局](../Modules/Sources/BarSpaceCore/MenuModels.swift)、[几何](../Modules/Sources/BarSpaceCore/Geometry.swift)、[绘制](../App/Menu/MenuDrawing.swift) 与详情。工具使用独立状态，写清关闭入口、停用、退出、失败和恢复各自如何释放资源。
+5. 接入实际显示处。右键和面板快捷工具走已声明路由。灵动岛的悬停和拖放由 [IslandController](../App/Island/IslandController.swift) 管理，页面内容由 [IslandView](../App/Island/IslandView.swift) 生成。需要专有控件时在 [插件设置](../App/Settings/PluginSettings.swift) 与适用面板加入对应视图。新增声明本身不会自动产生新控件或系统权限。
+6. 语言键在 [Resources](../Modules/Sources/BarSpaceCore/Resources) 的 `zh-Hans.lproj` 与 `en.lproj` 成对新增，代码用 [L10n](../Modules/Sources/BarSpaceCore/L10n.swift) 的 `text` 或 `format`。资源文件名对应键前缀。应用和扩展的展示名另见各自的 `InfoPlist.strings`。具体检查命令见[开发手册](DEVELOPMENT.md)。
+7. 补[产品行为](../spec/PRODUCT.md)、[验收路径](../spec/ACCEPTANCE.md)、[参考来源](SOURCES_AND_DISTRIBUTION.md)和[验证记录](VERIFICATION.md)。用实际消费者验证开关、路由、失败提示、资源释放和恢复，单测清单完整不等于系统端已获权限。
+
+## 网络用量
+
+详情和插件设置复用 [NetworkUsageView](../App/Interface/NetworkUsageView.swift)。后台统计由网络设置单独登记。隐藏不影响登记，停用网络时先注销，重新启用不主动登记。时段保存在宿主偏好，停用后仍能查看与清除历史。实时布局可用的累计读数仍按本次启用计，与时段汇总分开。仅显示器休眠时保留网络单独采样，其他暂停原因优先。数据目录和保存时机见[工程边界](ARCHITECTURE.md#本地数据)。
+
+## 睡眠模式示例
+
+[模式与时长](../Modules/Sources/BarSpaceCore/AwakeMode.swift)是下次启动的选择。[AppModel](../App/Host/AppModel.swift) 把面板、设置和灵动岛的草稿与开始条件统一。修改自定输入不写入数字前缀，确定或启动才提交。非法时长必须纠正，不能变成无限期。运行与否由[会话控制器](../App/Awake/AwakeController.swift) 和 [IOKit 适配](../Modules/Sources/BarSpaceSystem/AwakePower.swift)核实。系统不接受或不能确认时显示原因。应用启动不读取上一个运行状态。
+
+[会话测试](../Verification/NativeTests/AwakeControllerTests.swift)覆盖跨入口、释放重试和时限。公开请求用于阻止空闲睡眠。[合盖实验](VERIFICATION.md#lid-open-6)只在本机开盖测试，写入程序与应用隔离。合盖持续运行是独立验收项。
+
+## 存放栏示例
+
+使用 [ShelfStore](../App/Shelf/ShelfStore.swift) 管理条目，[ShelfView](../App/Shelf/ShelfView.swift) 被灵动岛、工具面板和插件设置复用。用户收下、复制回去和外部拖放是三个独立事件。清单对照 [LayoutTests](../Modules/Tests/BarSpaceTests/LayoutTests.swift)，跨入口与停用对照 [HostLifecycleTests](../Verification/NativeTests/HostLifecycleTests.swift)，数据和拖放写出对照 [ShelfStoreTests](../Verification/NativeTests/ShelfStoreTests.swift)。测试使用命名剪贴板和自制文件，手动触发的真实操作另记。

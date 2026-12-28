@@ -1,0 +1,383 @@
+import AppKit
+import BarSpaceCore
+
+/// The status item and both previews use the same text, sizing and hit boxes.
+/// Only missing runtime and explicitly fitted network rates can change column widths.
+struct BarDrawing {
+    let prefs: Preferences
+    private(set) var readings: Readings
+    private(set) var history: History
+    private let columns: [ColumnArt]
+    let awakeState: AwakeController.State
+    let geometry: MenuGeometry
+
+    init(_ prefs: Preferences, _ readings: Readings, _ history: History, awakeState: AwakeController.State = .idle) {
+        self.prefs = prefs
+        self.awakeState = awakeState
+        self.readings = readings
+        self.history = history
+        let models = prefs.menuColumns
+        let entries = models.map { ColumnArt($0, prefs, readings) }
+        columns = entries
+        let fallback = models == [.fallback]
+        geometry = MenuGeometry(columns: models, widths: entries.map(\.width),
+                                gap: CGFloat(prefs.gap), extra: fallback ? 0 : CGFloat(prefs.extraWidth),
+                                edgeInset: fallback ? 0 : 1)
+    }
+
+    mutating func refresh(_ readings: Readings, _ history: History) {
+        let changedRuntime = (self.readings[.runtime] == nil) != (readings[.runtime] == nil)
+        if changedRuntime || (prefs.networkWidth == .fitted && prefs.isShown(.network, at: .menu)) {
+            self = BarDrawing(prefs, readings, history, awakeState: awakeState)
+            return
+        }
+        self.readings = readings
+        self.history = history
+    }
+
+    var description: String {
+        columns.flatMap(\.rows).map { row in
+            var values = row.accessibleFields.compactMap { key -> String? in
+                if key.isRuntime && readings[key] == nil { return nil }
+                return "\(key.title) \(readings.menuAccessibilityValue(key))"
+            }
+            if row.runtimeUnavailable { values.append(L10n.text("UI.menu.noRuntime")) }
+            if row.id == .awake { values.append(awakeState.label) }
+            return ([row.id?.title ?? L10n.text("UI.overview.title")] + values)
+                .joined(separator: L10n.text("UI.accessibility.itemSeparator"))
+        }.joined(separator: L10n.text("UI.accessibility.rowSeparator"))
+    }
+
+    func image(selected: PluginID? = nil, preview: Bool = false, zoom: CGFloat = 1) -> NSImage {
+        let size = CGSize(width: geometry.size.width * zoom, height: geometry.size.height * zoom)
+        let result = NSImage(size: size, flipped: true) { bounds in
+            guard let gc = NSGraphicsContext.current?.cgContext else { return false }
+            gc.saveGState()
+            defer { gc.restoreGState() }
+            gc.scaleBy(x: zoom, y: zoom)
+            let ink = preview ? NSColor.white : NSColor.black
+            for (value, cell) in zip(columns, geometry.cells) {
+                // Local editing feedback belongs to the preview only. AppKit
+                // provides the pressed material for the real status item.
+                if preview, let selected, cell.column.members.contains(selected) {
+                    let rect = cell.rect(of: selected)
+                    let path = NSBezierPath(roundedRect: rect, xRadius: rect.height > 12 ? 5 : 3,
+                                           yRadius: rect.height > 12 ? 5 : 3)
+                    ink.withAlphaComponent(0.24).setFill()
+                    path.fill()
+                }
+                for row in value.rows {
+                    let frame = cell.rect(of: row.id)
+                    let x = (frame.midX - row.width / 2).halfPixel
+                    let rect = CGRect(x: x, y: frame.minY, width: row.width, height: frame.height)
+                    row.paint(in: rect, ink: ink, readings: readings, history: history, awakeState: awakeState)
+                }
+            }
+            return true
+        }
+        result.cacheMode = .always
+        result.isTemplate = !preview
+        result.accessibilityDescription = description
+        return result
+    }
+}
+
+private extension Field {
+    var isRuntime: Bool { self == .hours || self == .minutes || self == .runtime || self == .duration }
+}
+
+private extension CGFloat {
+    var halfPixel: CGFloat { (self * 2).rounded() / 2 }
+}
+
+private struct ColumnArt {
+    let rows: [StripRow]
+    let width: CGFloat
+    init(_ column: MenuColumn, _ prefs: Preferences, _ readings: Readings) {
+        switch column {
+        case .single(let id): rows = [StripRow(id: id, prefs: prefs, combined: false, readings: readings)]
+        case .pair(let pair): rows = pair.members.map { StripRow(id: $0, prefs: prefs, combined: true, readings: readings) }
+        case .fallback: rows = [StripRow(id: nil, prefs: prefs, combined: false, readings: readings)]
+        }
+        width = column == .fallback ? 21 : ceil(rows.map(\.width).max() ?? 17)
+    }
+}
+
+/// NSImage can call a drawing handler more than once for the same frame.
+/// Keep a small set of immutable, configured SF Symbols; never cache user data.
+private final class StripSymbols: @unchecked Sendable {
+    static let shared = StripSymbols()
+    private let images = NSCache<NSString, NSImage>()
+    private init() { images.countLimit = 48 }
+    func icon(_ name: String, pointSize: CGFloat, ink: NSColor) -> NSImage? {
+        let key = "\(name):\(pointSize):\(ink == .white)" as NSString
+        if let existing = images.object(forKey: key) { return existing }
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
+            .applying(.init(paletteColors: [ink]))
+        guard let icon = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return nil }
+        images.setObject(icon, forKey: key)
+        return icon
+    }
+}
+
+private struct StripRow {
+    let id: PluginID?
+    let combined: Bool
+    let mark: Mark
+    let fields: [Field]
+    let vertical: Bool
+    let style: SingleStyle
+    let unit: UnitStyle
+    let markWidth: CGFloat
+    let width: CGFloat
+    let typeSize: CGFloat
+    let fieldWidths: [CGFloat]
+    let gap: CGFloat
+    let runtimeUnavailable: Bool
+
+    init(id: PluginID?, prefs: Preferences, combined: Bool, readings: Readings) {
+        self.id = id
+        self.combined = combined
+        gap = CGFloat(prefs.markGap)
+        let plugin = id ?? .cpu
+        var single = prefs.single(plugin)
+        var missingRuntime = false
+        if id == .battery && !combined && readings[.runtime] == nil {
+            for part in [DialPosition.center, .top, .bottom] {
+                if case .field(let key) = single.dial[part], key.isRuntime {
+                    if !part.isText || !single.dial.hideText { missingRuntime = true }
+                    single.dial[part] = .hidden
+                }
+            }
+            if !single.dial.hasSymbol && single.dial.textFields.isEmpty { single.dial.center = .icon }
+        }
+        style = single
+        unit = combined ? prefs.line(plugin).unit : single.unit
+        if id?.isMetric != true {
+            mark = .icon
+            fields = []
+            vertical = false
+        } else if combined {
+            let row = prefs.line(plugin)
+            missingRuntime = id == .battery && row.field.isRuntime && readings[row.field] == nil
+            mark = missingRuntime && row.mark == .hidden ? .power : row.mark
+            fields = missingRuntime ? [] : [row.field]
+            vertical = false
+        } else if id == .battery {
+            mark = single.dial.hasSymbol ? .rings : .hidden
+            fields = single.dial.textFields
+            vertical = fields.count > 1
+        } else {
+            mark = single.mark
+            fields = single.hideText ? [] : [single.first, single.second].compactMap { $0 }
+            vertical = single.vertically && fields.count > 1
+        }
+        runtimeUnavailable = missingRuntime
+        let small = combined || vertical
+        typeSize = small ? 9.4 : (fields.count > 1 ? 11.3 : 12)
+        markWidth = switch mark {
+        case .icon, .battery, .power: combined ? 11 : 16
+        case .label: Self.width(of: Self.abbreviation(plugin), size: combined ? 8 : 9.5, weight: .semibold)
+        case .sparkline: combined ? 21 : 28
+        case .rings: 20
+        case .arrows, .words, .hidden: 0
+        }
+        var widths: [CGFloat] = []
+        for field in fields {
+            let fit = prefs.networkWidth == .fitted && id == .network && field.isSpeed
+            let v = fit ? readings.string(field, mode: unit == .compact ? .compact : .full)
+                        : Self.placeholder(field, compact: unit == .compact)
+            let prefix = Self.direction(field, mark)
+            widths.append(Self.width(of: prefix + v, size: typeSize) + (prefix.isEmpty ? 0 : gap))
+        }
+        fieldWidths = widths
+        let fieldSpace = vertical ? (widths.max() ?? 0) :
+            widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * 4
+        width = markWidth + (markWidth > 0 && !fields.isEmpty ? gap : 0) + fieldSpace
+    }
+
+    private var sparkField: Field {
+        id == .cpu ? .cpuLoad : id == .disk ? .diskRead : .memoryLoad
+    }
+
+    var accessibleFields: [Field] {
+        var keys = fields
+        if mark == .sparkline { keys.append(sparkField) }
+        if mark == .power { keys.append(.supply) }
+        if mark == .rings {
+            keys += [style.dial.outer, style.dial.inner, style.dial.center].compactMap {
+                if case .field(let value) = $0 { return value }
+                if $0 == .icon && id == .battery { return .supply }
+                return nil
+            }
+        }
+        var used = Set<Field>()
+        return keys.filter { used.insert($0).inserted }
+    }
+
+    private static func width(of text: String, size: CGFloat, weight: NSFont.Weight = .medium) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)]).width)
+    }
+
+    private static func placeholder(_ key: Field, compact: Bool) -> String {
+        if key.isPercentage { return "100%" }
+        if key.isSpeed { return compact ? "888M" : "88.8 MB/s" }
+        switch key {
+        case .batteryTemperature, .cpuTemperature: return "100°"
+        case .memoryPressure, .supply: return MemoryPressure.normal.title
+        case .hours: return "88h"
+        case .minutes: return "88m"
+        case .runtime: return "88h88m"
+        case .duration: return "888m"
+        case .watts: return "+88.8W"
+        case .cycles: return "8888"
+        default: return compact ? "888M" : "88.8 GB"
+        }
+    }
+    private static func direction(_ field: Field, _ mark: Mark) -> String {
+        if let arrow = field.direction {
+            if mark == .arrows { return arrow }
+            if mark == .words { return arrow == "↑" ? L10n.text("UI.menu.upload") : L10n.text("UI.menu.download") }
+        }
+        if field == .diskRead { return "R" }
+        if field == .diskWrite { return "W" }
+        return ""
+    }
+    private static func abbreviation(_ id: PluginID) -> String {
+        switch id {
+        case .cpu: "CPU"
+        case .memory: "MEM"
+        case .disk: "SSD"
+        case .battery: "BAT"
+        case .network: "NET"
+        default: id.title
+        }
+    }
+
+    func paint(in frame: CGRect, ink: NSColor, readings: Readings, history: History, awakeState: AwakeController.State) {
+        let markFrame = CGRect(x: frame.minX, y: frame.minY, width: markWidth, height: frame.height)
+        if markWidth > 0 {
+            let symbol = id == .awake ? awakeState.symbol : (id?.symbol ?? "rectangle.grid.1x2")
+            switch mark {
+            case .icon, .power, .battery:
+                let s = mark == .power ? readings.menuSupply.symbol : symbol
+                Self.icon(s, in: markFrame.insetBy(dx: 0, dy: combined ? 0.6 : 2.5), ink: ink)
+            case .label:
+                Self.text(Self.abbreviation(id ?? .cpu), frame: markFrame, size: combined ? 8 : 9.5,
+                          ink: ink, weight: .semibold)
+            case .sparkline: spark(in: markFrame, ink: ink, history: history)
+            case .rings: dial(in: markFrame, ink: ink, readings: readings)
+            default: break
+            }
+        }
+        var x = frame.minX + markWidth + (markWidth > 0 ? gap : 0)
+        let mode: ValueFormat = unit == .compact ? .compact : .full
+        let sharedTextWidth = vertical && id == .network ? fields.map {
+            Self.width(of: readings.string($0, mode: mode), size: typeSize)
+        }.max() : nil
+        for (index, field) in fields.enumerated() {
+            let height = vertical ? frame.height / 2 : frame.height
+            let y = vertical ? frame.minY + height * CGFloat(index) : frame.minY
+            let area = CGRect(x: x, y: y, width: vertical ? frame.maxX - x : fieldWidths[index], height: height)
+            let text = readings.string(field, mode: mode)
+            let prefix = Self.direction(field, mark)
+            if prefix.isEmpty {
+                Self.text(text, frame: area, size: typeSize, ink: ink)
+            } else {
+                let prefixWidth = Self.width(of: prefix, size: typeSize)
+                let available = max(0, area.width - prefixWidth - gap)
+                let textWidth = min(available, sharedTextWidth ?? Self.width(of: text, size: typeSize))
+                let start = (area.minX + (available - textWidth) / 2).halfPixel
+                Self.text(prefix, frame: CGRect(x: start, y: y, width: prefixWidth, height: height),
+                          size: typeSize, ink: ink)
+                Self.text(text, frame: CGRect(x: start + prefixWidth + gap, y: y, width: textWidth, height: height),
+                          size: typeSize, ink: ink, alignment: .right)
+            }
+            if !vertical { x += area.width + 4 }
+        }
+    }
+
+    private static func text(_ text: String, frame: CGRect, size: CGFloat, ink: NSColor,
+                             weight: NSFont.Weight = .medium, alignment: NSTextAlignment = .center) {
+        guard frame.width > 0 else { return }
+        let label = text as NSString
+        var font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+        var length = label.size(withAttributes: [.font: font]).width
+        if length > frame.width && length > 0 {
+            font = .monospacedDigitSystemFont(ofSize: max(4.8, size * frame.width / length), weight: weight)
+            length = label.size(withAttributes: [.font: font]).width
+        }
+        let x = alignment == .right ? frame.maxX - length : frame.midX - length / 2
+        let y = frame.midY - (font.ascender - font.descender) / 2
+        label.draw(at: CGPoint(x: x.halfPixel, y: y.halfPixel), withAttributes: [.font: font, .foregroundColor: ink])
+    }
+    private static func icon(_ name: String, in rect: CGRect, ink: NSColor) {
+        guard let icon = StripSymbols.shared.icon(name, pointSize: min(15, rect.height), ink: ink),
+              icon.size.width > 0 && icon.size.height > 0 else { return }
+        let scale = min(rect.width / icon.size.width, rect.height / icon.size.height)
+        let size = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
+        let dest = CGRect(x: (rect.midX - size.width / 2).halfPixel, y: (rect.midY - size.height / 2).halfPixel,
+                          width: size.width, height: size.height)
+        icon.draw(in: dest, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    private func dial(in rect: CGRect, ink: NSColor, readings: Readings) {
+        let center = NSPoint(x: rect.midX, y: rect.midY)
+        let model = style.dial
+        let nested = model.outer != .hidden && model.inner != .hidden
+        for pos: DialPosition in [.outer, .inner] {
+            guard case .field(let key) = model[pos] else { continue }
+            let inner = pos == .inner && nested
+            let radius: CGFloat = inner ? 6.7 : 9.1
+            let ring = NSBezierPath(ovalIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                                   width: radius * 2, height: radius * 2))
+            ring.lineWidth = inner ? 1.2 : 1.65
+            ink.withAlphaComponent(0.25).setStroke()
+            ring.stroke()
+            guard let fraction = readings.fraction(key), fraction > 0 else { continue }
+            let front = NSBezierPath()
+            front.appendArc(withCenter: center, radius: radius, startAngle: -90,
+                            endAngle: -90 + 360 * fraction, clockwise: false)
+            front.lineWidth = ring.lineWidth
+            front.lineCapStyle = .round
+            ink.setStroke()
+            front.stroke()
+        }
+        let inside = nested ? 10.6 : (model.outer == .hidden && model.inner == .hidden ? 19 : 14)
+        let frame = CGRect(x: center.x - inside / 2, y: center.y - inside / 2, width: inside, height: inside)
+        switch model.center {
+        case .hidden: break
+        case .field(let key): Self.text(readings.string(key, mode: .dial), frame: frame,
+                                         size: min(11, inside * 0.76), ink: ink, weight: .semibold)
+        case .icon: Self.icon(id == .battery ? readings.menuSupply.symbol : id?.symbol ?? "cpu",
+                              in: frame.insetBy(dx: 0.4, dy: 0.4), ink: ink)
+        }
+    }
+
+    private func spark(in rect: CGRect, ink: NSColor, history: History) {
+        let field = sparkField
+        let entries = history[field].suffix(22)
+        let area = rect.insetBy(dx: 0.5, dy: combined ? 1.25 : 3.5)
+        guard let latest = entries.last, let prior = entries.dropLast().last, latest.connects(to: prior) else {
+            Self.text("—", frame: rect, size: 9, ink: ink)
+            return
+        }
+        let maxValue = field.isPercentage ? 100 : max(1, entries.compactMap(\.value).max() ?? 1)
+        let path = NSBezierPath()
+        var previous: History.Sample?
+        for (i, sample) in entries.enumerated() {
+            guard let value = sample.value else { previous = nil; continue }
+            let point = CGPoint(x: area.minX + area.width * CGFloat(i + 22 - entries.count) / 21,
+                                y: area.maxY - area.height * min(1, max(0, value / maxValue)))
+            if let previous, sample.connects(to: previous) { path.line(to: point) }
+            else { path.move(to: point) }
+            previous = sample
+        }
+        path.lineWidth = 1.15
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        ink.setStroke()
+        path.stroke()
+    }
+}

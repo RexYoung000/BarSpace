@@ -1,0 +1,175 @@
+import SwiftUI
+import BarSpaceCore
+import BarSpaceSystem
+
+struct PanelBackdrop: Shape {
+    var tip: CGFloat?
+    func path(in rect: CGRect) -> Path {
+        let y = rect.minY + 7, xmax = rect.maxX, ymax = rect.maxY
+        let radius: CGFloat = 13
+        guard let tip else {
+            let body = CGRect(x: rect.minX, y: y, width: rect.width, height: max(0, ymax - y))
+            return Path(roundedRect: body, cornerRadius: radius)
+        }
+        let x = min(rect.maxX - 16, max(16, tip))
+        var path = Path()
+        path.move(to: CGPoint(x: radius, y: y))
+        path.addLine(to: CGPoint(x: x - 8, y: y))
+        path.addCurve(to: CGPoint(x: x - 1, y: 0.9), control1: CGPoint(x: x - 5.5, y: y),
+                      control2: CGPoint(x: x - 2, y: 1.2))
+        path.addQuadCurve(to: CGPoint(x: x + 1, y: 0.9), control: CGPoint(x: x, y: 0.1))
+        path.addCurve(to: CGPoint(x: x + 8, y: y), control1: CGPoint(x: x + 2, y: 1.2),
+                      control2: CGPoint(x: x + 5.5, y: y))
+        path.addLine(to: CGPoint(x: xmax - radius, y: y))
+        path.addQuadCurve(to: CGPoint(x: xmax, y: y + radius), control: CGPoint(x: xmax, y: y))
+        path.addLine(to: CGPoint(x: xmax, y: ymax - radius))
+        path.addQuadCurve(to: CGPoint(x: xmax - radius, y: ymax), control: CGPoint(x: xmax, y: ymax))
+        path.addLine(to: CGPoint(x: radius, y: ymax))
+        path.addQuadCurve(to: CGPoint(x: 0, y: ymax - radius), control: CGPoint(x: 0, y: ymax))
+        path.addLine(to: CGPoint(x: 0, y: y + radius))
+        path.addQuadCurve(to: CGPoint(x: radius, y: y), control: CGPoint(x: 0, y: y))
+        path.closeSubpath()
+        return path
+    }
+}
+
+@MainActor @Observable final class PanelSize {
+    var tip: CGFloat? = 200
+    var maximum: CGFloat = 790
+    var height: CGFloat = 365
+}
+
+struct PanelSeparator: View {
+    @Environment(\.pixelLength) private var pixelLength
+
+    var body: some View {
+        Color.separator.opacity(0.65)
+            .frame(height: pixelLength)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct PanelView: View {
+    let model: AppModel
+    let size: PanelSize
+    let route: PanelRoute
+    var navigation = SettingsNavigation()
+    let resize: (CGFloat) -> Void
+
+    var body: some View {
+        let shape = PanelBackdrop(tip: size.tip)
+        ScrollView(.vertical) {
+            contents
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resize(ceil($0) + 7) }
+        }
+        .scrollDisabled(route != .detail(.shelf) && size.height <= size.maximum)
+        .padding(.top, 7)
+        .background(.thickMaterial, in: shape)
+        .clipShape(shape)
+        .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(route.title)
+    }
+
+    var contents: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                if let plugin = route.plugin {
+                    SmallIcon(L10n.text("UI.panel.back"), "chevron.left", size: 13) { model.reveal(.overview) }
+                        .focusEffectDisabled(!navigation.usingKeyboard)
+                    Image(systemName: plugin.symbol).foregroundStyle(plugin.tint)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .foregroundStyle(.secondary).padding(.leading, 6).accessibilityHidden(true)
+                }
+                Text(route.title).font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let plugin = route.plugin {
+                    SmallIcon(L10n.format("UI.panel.pluginSettings", plugin.title), "slider.horizontal.3") { model.go(.plugin(plugin)) }
+                } else {
+                    SmallIcon(L10n.text("UI.panel.plugins"), "puzzlepiece.extension") { model.go(.plugins) }
+                }
+                SmallIcon(L10n.text("UI.panel.close"), "xmark", size: 11) { model.actions?.hidePanel() }
+            }.frame(height: 40).padding(.horizontal, 11).padding(.top, 4)
+            Group {
+                switch route {
+                case .overview: OverviewView(model: model)
+                case .detail(.wipe): WipePicker(model: model)
+                case .detail(.shelf): ShelfView(model: model)
+                case .detail(.awake): AwakeControls(model: model)
+                case .detail(.wechat):
+                    JumpRow(text: L10n.format("UI.panel.pluginSettings", PluginID.wechat.title), symbol: "doc.on.clipboard") { model.go(.plugin(.wechat)) }
+                case .detail(let id): StatusDetails(model: model, id: id)
+                }
+            }
+            .padding(.horizontal, route == .overview ? 14 : 18)
+            .padding(.top, route == .overview ? 1 : 7)
+            .padding(.bottom, 14)
+            PanelSeparator().padding(.horizontal, 18)
+            HStack(spacing: 5) {
+                ForEach(model.prefs.tools(at: .shortcuts).filter { $0 != route.plugin }) { id in
+                    Button { model.openTool(id, at: .shortcuts) } label: {
+                        let active = id == .awake && model.awake.running
+                        Label(id == .awake ? L10n.text("Awake.short") : (id == .shelf ? L10n.text("Shelf.short") : id.title),
+                              systemImage: id == .awake ? model.awake.state.symbol : id.symbol)
+                            .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 5).frame(height: 25)
+                            .foregroundStyle(active ? Color.accentColor : .secondary)
+                            .accessibilityLabel(id == .awake ? id.title + " · " + model.awake.state.label : id.title)
+                    }.buttonStyle(QuietPress())
+                }
+                Spacer()
+                Button {
+                    if let id = route.plugin, id == .battery || !id.isMetric { model.go(.plugin(id)) }
+                    else { model.go(.menu, edit: route.plugin) }
+                } label: {
+                    Label(L10n.text("UI.panel.settings"), systemImage: "gearshape").padding(.horizontal, 7).frame(height: 25)
+                }.buttonStyle(QuietPress())
+            }.font(.system(size: 12)).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).frame(height: 39)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+struct WipePicker: View {
+    let model: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text(L10n.text("UI.wipe.choose")).font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 9) {
+                ForEach(WipeDuration.allCases) { duration in
+                    let chosen = duration == model.prefs.wipeDuration
+                    Button { model.actions?.startWipe(duration) } label: {
+                        Text(duration.title)
+                            .foregroundStyle(chosen ? Color.accentColor : .primary)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .frame(maxWidth: .infinity).frame(height: 46)
+                            .background(chosen ? Color.accentColor.opacity(0.13) : Color.subtle,
+                                        in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9)
+                                .strokeBorder(chosen ? Color.accentColor.opacity(0.65) : .clear))
+                    }.buttonStyle(QuietPress())
+                        .disabled(!model.permissions.ready)
+                        .accessibilityLabel(chosen
+                            ? L10n.format("UI.wipe.startDefault", duration.title)
+                            : L10n.format("UI.wipe.start", duration.title))
+                }
+            }
+            Hint(L10n.text("UI.wipe.instructions"), icon: "keyboard")
+            if let reason = model.wipeMessage {
+                Hint(reason, icon: "exclamationmark.circle", warning: true)
+            }
+            if !model.permissions.ready {
+                Divider()
+                Text(model.permissions.explanation).font(.system(size: 12, weight: .medium))
+                HStack {
+                    Button(L10n.text("UI.wipe.permissions")) { model.go(.plugin(.wipe)) }
+                    Button(L10n.text("UI.wipe.recheck")) { model.refreshStatus() }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "栏间";
+"CFBundleName" = "栏间";
+"NSInputMonitoringUsageDescription" = "仅在你主动开始擦拭时暂时屏蔽输入。长按 Esc 可退出，栏间不会保存按键或指针记录。";
+"NSAccessibilityUsageDescription" = "仅在你主动开始擦拭时暂时拦截键盘和指针输入。";

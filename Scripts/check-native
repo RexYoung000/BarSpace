@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p .build/log
+log="$PWD/.build/log/check-native.log"
+/usr/bin/xcodebuild test -project BarSpace.xcodeproj -scheme BarSpaceNativeTests \
+    -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
+    -derivedDataPath "$PWD/.build/Xcode" -jobs "${BARSPACE_JOBS:-3}" \
+    -disableAutomaticPackageResolution -skipPackageUpdates CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+    BARSPACE_GROUP= BARSPACE_HOST_PERMISSIONS= BARSPACE_SHARE_PERMISSIONS=Config/ShareStandalone.entitlements \
+    "$@" >"$log" 2>&1 || {
+    grep -E 'error:|warning:|[Ff]ailed|✘|Expectation|Testing failed|Unable to|Cannot ' "$log" |head -40|cut -c1-260 >&2 || true
+    tail -10 "$log" | cut -c1-240 >&2
+    exit 1
+}
+grep -E '✔ Test run|[Tt]est [Cc]ase|\*\* TEST SUCCEEDED' "$log" |tail -22
+if ! grep -Eq 'Test run with [1-9][0-9]* tests?.*passed|Executed [1-9][0-9]* tests?' "$log"; then
+    echo '没有发现实际执行的测试，请核对测试筛选条件与日志。' >&2
+    exit 1
+fi

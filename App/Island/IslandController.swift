@@ -1,0 +1,454 @@
+import AppKit
+import SwiftUI
+import BarSpaceCore
+
+private final class IslandPanel: NSPanel {
+    var acceptKey = false
+    override var canBecomeKey: Bool { acceptKey }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+private final class IslandTrackingView: NSHostingView<IslandView> {
+    var movement: ((Bool) -> Void)?
+    var offerShelf: (() -> Bool)?
+    var receiveFiles: ((NSDraggingInfo) -> Bool)?
+    var endOffer: (() -> Void)?
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard ShelfDrop.supports(sender), offerShelf?() == true else { return [] }
+        return .copy
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        ShelfDrop.supports(sender) && rootView.state.dropActive ? .copy : []
+    }
+    override func draggingExited(_ sender: NSDraggingInfo?) { endOffer?() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { endOffer?() }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard rootView.state.dropActive, ShelfDrop.supports(sender) else { endOffer?(); return false }
+        return true
+    }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        receiveFiles?(sender) == true
+    }
+    private var area: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        // inVisibleRect adapts as the panel animates. Replacing this area while
+        // the pointer is stationary loses the subsequent mouseExited event.
+        guard area == nil else { return }
+        let region = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                    owner: self, userInfo: nil)
+        addTrackingArea(region)
+        area = region
+    }
+    override func mouseEntered(with event: NSEvent) { movement?(true) }
+    override func mouseExited(with event: NSEvent) { movement?(false) }
+}
+
+@MainActor final class IslandController {
+    var jump: ((PanelRoute, MenuAnchor) -> Void)?
+    private let model: AppModel
+    private let state = IslandPresentation()
+    private var panel: IslandPanel?
+    private var targetFrame: CGRect?
+    private var wings: IslandPanel?
+    private var lastWings: IslandGeometry?
+    private var previousLeft: IslandContent?
+    private var previousRight: IslandContent?
+    private var display: NSScreen?
+    private var waitingForMenu = false
+    var anchor: MenuAnchor? {
+        guard !suppressed, model.prefs.island.enabled, panel?.isVisible == true,
+              let screen = display, let plan = state.geometry, screen.frame == plan.screen,
+              NSScreen.screens.contains(screen) else { return nil }
+        return MenuAnchor(screen: screen, column: plan.anchor)
+    }
+    private var delayed: Task<Void, Never>?
+    private var hoverGuard: Task<Void, Never>?
+    private var relayout: Task<Void, Never>?
+    private var removeNotice: Task<Void, Never>?
+    private var localMonitor: Any?
+    private var globalMonitor: Any?
+    private var suppressUntilExit = false
+    private var wasMouseInside = false
+    var suppressed = false {
+        didSet {
+            guard oldValue != suppressed else { return }
+            if suppressed { hide() } else { layout() }
+        }
+    }
+
+    init(_ model: AppModel) {
+        self.model = model
+        state.trigger = { [weak self] in self?.togglePin() }
+        state.dismiss = { [weak self] in self?.collapse() }
+        state.pinShelf = { [weak self] in
+            guard let self, self.state.phase == .open, !self.state.dropActive else { return }
+            self.setPhase(.pinned)
+        }
+        state.resizeShelf = { [weak self] in
+            guard let self, self.state.phase.isOpen, !self.state.dropActive,
+                  let plan = self.state.geometry else { return }
+            let frame = plan.expandedFrame(shelf: IslandShelfLayout(self.model))
+            if self.targetFrame != frame { self.resize(to: frame, animated: true) }
+        }
+        state.jump = { [weak self] route in
+            guard let self, let anchor = self.anchor else { return }
+            self.jump?(route, anchor)
+        }
+    }
+
+    func scheduleLayout() {
+        relayout?.cancel()
+        relayout = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(230))
+            if !Task.isCancelled { self?.layout() }
+        }
+    }
+
+    func layout() {
+        waitingForMenu = false
+        let settings = model.prefs.island
+        guard settings.enabled else { setStatus(L10n.text("UI.island.off")); hide(); return }
+        guard !suppressed else { hide(); return }
+        let builtIn = NSScreen.screens.first { screen in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            return CGDisplayIsBuiltin(number.uint32Value) != 0
+        }
+        guard let screen = builtIn ?? NSScreen.main else { setStatus(L10n.text("UI.island.noDisplay")); hide(); return }
+        display = screen
+        let options = NSApp.currentSystemPresentationOptions
+        if options.contains(.fullScreen) || options.contains(.hideMenuBar) ||
+            screen.visibleFrame.maxY >= screen.frame.maxY - 1 {
+            waitingForMenu = true
+            setStatus(L10n.text("UI.island.paused"))
+            hide()
+            return
+        }
+        func offered(_ field: IslandContent?) -> IslandContent? {
+            guard let field, model.prefs.isShown(field.plugin, at: .island) else { return nil }
+            return field
+        }
+        let left = offered(settings.left), right = offered(settings.right)
+        let plan = IslandGeometry(screen: screen.frame, topInset: screen.safeAreaInsets.top,
+            leading: screen.auxiliaryTopLeftArea, trailing: screen.auxiliaryTopRightArea,
+            showLeft: left != nil, showRight: right != nil, showMetrics: !model.prefs.islandItems.isEmpty,
+            menuBarBottom: screen.visibleFrame.maxY)
+        if model.islandHasNotch != plan.notched { model.islandHasNotch = plan.notched }
+        guard plan.notched || settings.allowWithoutNotch else {
+            setStatus(L10n.text("UI.island.noNotch"))
+            hide()
+            return
+        }
+        setStatus(plan.notched ? L10n.text("UI.island.notched") : L10n.text("UI.island.overlay"))
+        if panel == nil { makePanel() }
+        let shelfEnabled = model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles
+        if let content = panel?.contentView as? IslandTrackingView {
+            if shelfEnabled { content.registerForDraggedTypes([.fileURL]) }
+            else {
+                content.unregisterDraggedTypes()
+                state.dropActive = false
+            }
+        }
+        if state.left != left { state.left = left }
+        if state.right != right { state.right = right }
+        if state.geometry != plan { state.geometry = plan }
+        if case .notice(let info) = state.phase, !info.allowed(in: model.prefs) { collapse() }
+        if !settings.hover && state.phase == .open { collapse() }
+        position(animated: false)
+    }
+
+    private func setStatus(_ text: String) { if model.islandInfo != text { model.islandInfo = text } }
+
+    private func makePanel() {
+        let window = IslandPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless],
+                                 backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        window.hasShadow = false
+        window.title = L10n.format("UI.window.title", L10n.text("App.name"), L10n.text("UI.island.title"))
+        window.acceptsMouseMovedEvents = true
+        window.animationBehavior = .none
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        let content = IslandTrackingView(rootView: IslandView(model: model, state: state))
+        content.sizingOptions = []
+        content.movement = { [weak self] entered in self?.moved(entered) }
+        content.offerShelf = { [weak self] in
+            guard let self, !self.suppressed,
+                  self.model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles else { return false }
+            self.delayed?.cancel()
+            self.removeNotice?.cancel()
+            self.state.beginFileOffer()
+            self.position(animated: false)
+            return true
+        }
+        content.endOffer = { [weak self] in
+            guard let self, self.state.dropActive else { return }
+            self.state.dropActive = false
+            self.position(animated: false)
+        }
+        content.receiveFiles = { [weak self] info in
+            guard let self, self.state.dropActive else { return false }
+            guard !self.suppressed, self.model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles else {
+                self.state.dropActive = false
+                self.position(animated: false)
+                return false
+            }
+            let success = ShelfDrop.receive(info, in: self.model.shelf)
+            self.state.dropActive = false
+            // Stay open for the result, including a rejection from the store.
+            if self.state.phase == .pinned { self.position(animated: false) }
+            else { self.setPhase(.pinned) }
+            return success
+        }
+        window.contentView = content
+        panel = window
+    }
+
+    func refresh() {
+        guard !suppressed, model.prefs.island.enabled else { return }
+        let hidden = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
+        if hidden && panel?.isVisible == true { layout(); return }
+        if !hidden && waitingForMenu {
+            layout()
+            return
+        }
+        if wings?.isVisible == true || state.left != nil || state.right != nil { updateWings() }
+    }
+
+    private func moved(_ entered: Bool) {
+        guard !suppressed, !state.dropActive, let panel, panel.isVisible else { return }
+        let inside = panel.frame.contains(NSEvent.mouseLocation)
+        if !entered && inside { return }
+        wasMouseInside = entered
+        if !entered { suppressUntilExit = false }
+        delayed?.cancel()
+        if entered && model.prefs.island.hover && !suppressUntilExit && state.phase == .resting {
+            delayed = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled, let self, self.wasMouseInside,
+                      self.panel?.frame.contains(NSEvent.mouseLocation) == true,
+                      self.state.phase == .resting, self.model.prefs.island.hover else { return }
+                self.setPhase(.open)
+            }
+        } else if !entered && state.phase == .open {
+            delayed = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(330))
+                guard !Task.isCancelled, let self, self.state.phase == .open,
+                      self.panel?.frame.contains(NSEvent.mouseLocation) == false else { return }
+                self.collapse()
+            }
+        }
+    }
+
+    @discardableResult func openPinned() -> Bool {
+        layout()
+        guard panel?.isVisible == true, !suppressed else { return false }
+        setPhase(.pinned)
+        return true
+    }
+    private func togglePin() {
+        if state.phase == .pinned {
+            if model.prefs.island.hover && panel?.frame.contains(NSEvent.mouseLocation) == true {
+                setPhase(.open)
+            } else { collapse() }
+        } else { _ = openPinned() }
+    }
+    func collapse() {
+        delayed?.cancel()
+        removeNotice?.cancel()
+        if state.dropActive {
+            state.dropActive = false
+            position(animated: false)
+        }
+        guard state.phase != .resting else { return }
+        suppressUntilExit = state.geometry?.compact.contains(NSEvent.mouseLocation) == true
+        setPhase(.resting)
+    }
+
+    func present(_ event: IslandNotice) {
+        guard !suppressed, state.acceptsNotice, event.allowed(in: model.prefs),
+              panel?.isVisible == true else { return }
+        setPhase(.notice(event))
+        removeNotice = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(2400))
+            guard !Task.isCancelled, let self, self.state.acceptsNotice,
+                  self.state.phase == .notice(event) else { return }
+            self.collapse()
+        }
+    }
+
+    private func setPhase(_ phase: IslandPhase) {
+        guard !suppressed, panel != nil, state.phase != phase else { return }
+        delayed?.cancel()
+        removeNotice?.cancel()
+        if model.prefs.island.feedback && phase.isOpen && !state.phase.isOpen && !model.testing {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        let wasOpen = state.phase.isOpen
+        state.phase = phase
+        if !phase.isOpen { state.dropActive = false }
+        model.islandExpanded = phase.isOpen
+        hoverGuard?.cancel()
+        if phase == .open { monitorOpenHover() }
+        if !phase.isOpen { state.visible = false }
+        position(animated: true)
+        if phase.isOpen && !wasOpen {
+            let ease = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            withAnimation(ease ? nil : .easeOut(duration: 0.17).delay(0.04)) { state.visible = true }
+        }
+    }
+
+    /// A direct jump from the physical camera to another window can skip an exit
+    /// during a resize. Limit this check to the lifetime of an unpinned expansion.
+    private func monitorOpenHover() {
+        hoverGuard = Task { [weak self] in
+            var outsideSince: TimeInterval?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(115), tolerance: .milliseconds(15))
+                guard !Task.isCancelled, let self, self.state.phase == .open, !self.suppressed,
+                      let window = self.panel, window.isVisible else { return }
+                if self.state.dropActive || window.frame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) {
+                    outsideSince = nil
+                } else {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if let since = outsideSince, now - since >= 0.32 {
+                        self.collapse()
+                        return
+                    }
+                    if outsideSince == nil { outsideSince = now }
+                }
+            }
+        }
+    }
+
+    private func position(animated: Bool) {
+        guard let panel, let plan = state.geometry, !suppressed else { return }
+        let frame: CGRect
+        if state.dropActive && !state.phase.isOpen {
+            let height = plan.headerHeight + 60
+            frame = CGRect(x: plan.expanded.minX, y: plan.expanded.maxY - height,
+                           width: plan.expanded.width, height: height)
+        } else {
+            switch state.phase {
+            case .resting: frame = plan.trigger
+            case .open, .pinned: frame = plan.expandedFrame(shelf: IslandShelfLayout(model))
+            case .notice: frame = plan.message
+            }
+        }
+        resize(to: frame, animated: animated)
+        panel.hasShadow = state.phase.isOpen
+        panel.acceptKey = state.phase == .pinned
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        if panel.acceptKey { panel.makeKey() }
+        else if panel.isKeyWindow { panel.resignKey() }
+        if state.phase.isOpen { observe() } else { removeMonitors() }
+        updateWings()
+    }
+
+    private func resize(to frame: CGRect, animated: Bool) {
+        guard let panel, !suppressed else { return }
+        targetFrame = frame
+        if panel.frame != frame {
+            if animated && panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = state.phase == .resting ? 0.14 : 0.2
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    panel.animator().setFrame(frame, display: true)
+                }
+            } else { panel.setFrame(frame, display: true) }
+        }
+    }
+
+    private func updateWings() {
+        guard let region = state.geometry, !suppressed, !state.dropActive, state.phase == .resting,
+              panel?.isVisible == true, state.left != nil || state.right != nil else {
+            if wings?.isVisible == true { wings?.orderOut(nil) }
+            return
+        }
+        // This check is part of the existing display refresh, only for opt-in wings.
+        // Keep neither coordinates nor input history.
+        let cursor = NSEvent.mouseLocation
+        if region.compact.insetBy(dx: -10, dy: -4).contains(cursor) && !region.trigger.contains(cursor) {
+            if wings?.isVisible == true { wings?.orderOut(nil) }
+            return
+        }
+        if wings == nil {
+            let window = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                                     backing: .buffered, defer: false)
+            window.title = L10n.format("UI.window.title", L10n.text("App.name"), L10n.text("UI.island.readings"))
+            window.isReleasedWhenClosed = false
+            window.hidesOnDeactivate = false
+            window.backgroundColor = .clear
+            window.isOpaque = false
+            window.hasShadow = false
+            window.ignoresMouseEvents = true
+            window.level = .statusBar
+            window.animationBehavior = .none
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            wings = window
+        }
+        guard let window = wings else { return }
+        if lastWings != region || previousLeft != state.left || previousRight != state.right {
+            let v = NSHostingView(rootView: IslandWings(model: model, left: state.left, right: state.right, geometry: region))
+            v.sizingOptions = []
+            window.contentView = v
+            window.setFrame(region.compact, display: true)
+            lastWings = region
+            previousLeft = state.left
+            previousRight = state.right
+        }
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
+
+    private func observe() {
+        guard localMonitor == nil else { return }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) {
+            [weak self] event in
+            guard let self else { return event }
+            if event.type == .keyDown {
+                if event.keyCode == 53 { self.collapse(); return nil }
+            } else if event.window !== self.panel { self.collapse() }
+            return event
+        }
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self] _ in self?.collapse()
+        }
+    }
+    private func removeMonitors() {
+        if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor); self.globalMonitor = nil }
+    }
+
+    private func hide() {
+        hoverGuard?.cancel()
+        delayed?.cancel()
+        removeNotice?.cancel()
+        removeMonitors()
+        state.visible = false
+        state.dropActive = false
+        state.phase = .resting
+        model.islandExpanded = false
+        wasMouseInside = false
+        wings?.orderOut(nil)
+        panel?.orderOut(nil)
+        targetFrame = nil
+        display = nil
+        state.geometry = nil
+        state.left = nil
+        state.right = nil
+        lastWings = nil
+        wings?.contentView = nil
+    }
+    func stop() {
+        relayout?.cancel()
+        hide()
+        wings?.close()
+        wings = nil
+        panel?.close()
+        panel = nil
+    }
+}

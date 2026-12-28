@@ -1,0 +1,8 @@
+#!/bin/bash
+# Assemble a local test copy. Never install, register an extension preference, or distribute it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+/usr/bin/python3 -B Scripts/stage_local.py --preflight
+Scripts/build --release "$@"
+exec /usr/bin/python3 -B Scripts/stage_local.py "$@"

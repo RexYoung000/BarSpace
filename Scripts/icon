@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sourcePath=.build/Icon/BarSpace.iconset
+mkdir -p "$sourcePath" App/Resources
+/usr/bin/swift design/Icon.swift "$sourcePath"
+/usr/bin/iconutil -c icns "$sourcePath" -o App/Resources/BarSpace.icns
+echo "App/Resources/BarSpace.icns"

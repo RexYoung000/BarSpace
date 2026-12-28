@@ -1,0 +1,258 @@
+import SwiftUI
+import BarSpaceCore
+
+/// Keep zero centered. At most three intervals per side leave at least 18 pt between labels.
+struct PowerAxis {
+    let limit: Double
+    let ticks: [Double]
+    private let samples: [History.Sample]
+    let end: TimeInterval
+    let latest: History.Sample
+    static let leading: CGFloat = 50
+    static let trailing: CGFloat = 4
+
+    init?(_ samples: [History.Sample]) {
+        guard let last = samples.last, let latest = samples.last(where: { $0.value != nil }) else { return nil }
+        self.samples = samples
+        end = last.time
+        self.latest = latest
+        let peak = samples.compactMap(\.value).map(abs).max() ?? 0
+        let step = [1.0, 2, 5, 10, 20, 25, 50, 100].first { $0 * 3 >= peak } ?? ceil(peak / 3)
+        let count = peak <= step ? 1 : peak <= 2 * step ? 2 : 3
+        limit = Double(count) * step
+        ticks = (-count...count).map { Double($0) * step }
+    }
+
+    static func label(_ watts: Double) -> String {
+        let sign = watts > 0 ? "+" : watts < 0 ? "−" : ""
+        return sign + Format.whole(abs(watts)) + " W"
+    }
+
+    func timeLabel(_ time: TimeInterval) -> String {
+        if time == end { return L10n.text("UI.trend.now") }
+        return L10n.format("UI.trend.secondsAgo", max(1, Int((end - time).rounded())))
+    }
+
+    static func reading(_ watts: Double?) -> String {
+        var data = Readings()
+        data[.watts] = watts
+        return data.string(.watts)
+    }
+
+    /// Allow sampling jitter along a line, but never snap across a gap.
+    func selection(at age: TimeInterval) -> History.Sample {
+        let target = end - age
+        let gap = History.Sample(target, nil)
+        guard let index = samples.firstIndex(where: { $0.time >= target }) else { return gap }
+        let next = samples[index]
+        guard index > 0 else { return next.time - target <= 0.5 ? next : gap }
+        let prior = samples[index - 1]
+        let nearest = target - prior.time < next.time - target ? prior : next
+        return next.connects(to: prior) || abs(nearest.time - target) <= 0.5 ? nearest : gap
+    }
+}
+
+struct TrendView: View {
+    var history: History
+    let primary: Field
+    let color: Color
+    var secondary: Field?
+    var secondColor = Color.download
+    var small = false
+    @State private var hoverAge: TimeInterval?
+
+    /// Match the displayed precision. Unknown or disconnected samples are gaps.
+    nonisolated static func zeroSegment(from prior: History.Sample, to next: History.Sample) -> Bool {
+        guard next.connects(to: prior), let a = prior.value, let b = next.value else { return false }
+        return abs(a) < 0.05 && abs(b) < 0.05
+    }
+
+    nonisolated static func hasPowerSamples(_ samples: [History.Sample]) -> Bool {
+        samples.contains { $0.value != nil }
+    }
+
+    var body: some View {
+        let series = history[primary]
+        let companion = secondary.map { history[$0] } ?? []
+        let power = primary == .watts
+        let axis = power && !small ? PowerAxis(series) : nil
+        let span = axis?.limit ?? (primary.isPercentage ? 100.0 :
+            max(1, (series + companion).compactMap(\.value).map(abs).max() ?? 0) * 1.12)
+        let end = axis?.end ?? max(series.last?.time ?? 0, companion.last?.time ?? 0)
+        let middle = power || secondary != nil
+        let height: CGFloat = small ? (middle ? 20 : 36) : (power ? 122 : middle ? 112 : 100)
+        let hasSamples = power ? Self.hasPowerSamples(series) : History.hasLine(series) || History.hasLine(companion)
+        let missingPower = power && !series.isEmpty && !hasSamples
+        let selection = hoverAge.flatMap { axis?.selection(at: $0) }
+        VStack(spacing: 5) {
+            if let axis {
+                let point = selection ?? axis.latest
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(L10n.text("UI.trend.powerLegend")).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Text(axis.timeLabel(point.time)).foregroundStyle(.secondary)
+                    Text(PowerAxis.reading(point.value))
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                }
+                .font(.system(size: 11)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+            }
+            Canvas { context, size in
+                let base = middle ? size.height / 2 : size.height - 1
+                let amplitude = max(1, base - (axis == nil ? 2 : 7))
+                let left = axis == nil ? 1.0 : PowerAxis.leading
+                let right = size.width - (axis == nil ? 2 : PowerAxis.trailing)
+                func x(_ time: TimeInterval) -> CGFloat {
+                    left + max(0, 1 - (end - time) / History.length) * (right - left)
+                }
+                func y(_ value: Double, down: Bool = false) -> CGFloat {
+                    let plotted = axis != nil && abs(value) < 0.05 ? 0 : value
+                    return base + (down ? 1 : -1) * amplitude * max(-1, min(1, plotted / span))
+                }
+                if let axis {
+                    for tick in axis.ticks {
+                        let zero = tick == 0
+                        let label = Text(PowerAxis.label(tick))
+                            .font(.system(size: 10.5, weight: zero ? .semibold : .regular))
+                            .monospacedDigit().foregroundColor(.primary.opacity(zero ? 0.9 : 0.7))
+                        context.draw(label, at: CGPoint(x: left - 8, y: y(tick)), anchor: .trailing)
+                        var line = Path()
+                        line.move(to: CGPoint(x: left, y: y(tick)))
+                        line.addLine(to: CGPoint(x: right, y: y(tick)))
+                        context.stroke(line, with: .color(.primary.opacity(zero ? 0.24 : 0.1)),
+                                       style: StrokeStyle(lineWidth: zero ? 1 : 0.7, dash: zero ? [] : [3, 3]))
+                    }
+                } else if !small {
+                    for n in 0...4 where !power || n == 0 || n == 4 {
+                        let y = (size.height - 1) * Double(n) / 4.0 + 0.5
+                        var line = Path()
+                        line.move(to: CGPoint(x: 0, y: y))
+                        line.addLine(to: CGPoint(x: size.width, y: y))
+                        context.stroke(line, with: .color(.primary.opacity(middle && n == 2 ? 0.19 : 0.08)),
+                                       style: StrokeStyle(lineWidth: 0.65, dash: middle && n == 2 ? [] : [3, 3]))
+                    }
+                }
+                func draw(_ data: [History.Sample], _ tint: Color, _ down: Bool) {
+                    var points = [CGPoint]()
+                    var dashed = false
+                    func flush() {
+                        guard let first = points.first, let last = points.last else { return }
+                        defer { points.removeAll(keepingCapacity: true) }
+                        if power && points.count == 1 {
+                            context.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)),
+                                         with: .color(tint))
+                            return
+                        }
+                        var edge = Path()
+                        edge.addLines(points)
+                        if dashed {
+                            context.stroke(edge, with: .color(tint), style: StrokeStyle(
+                                lineWidth: 1.6, lineCap: .round, dash: [5, 4]))
+                            return
+                        }
+                        var fill = edge
+                        fill.addLine(to: CGPoint(x: last.x, y: base))
+                        fill.addLine(to: CGPoint(x: first.x, y: base))
+                        fill.closeSubpath()
+                        let gradient = Gradient(colors: [tint.opacity(0.27), tint.opacity(0.04)])
+                        context.fill(fill, with: .linearGradient(gradient,
+                            startPoint: CGPoint(x: 0, y: down ? size.height : 0),
+                            endPoint: CGPoint(x: 0, y: base)))
+                        context.stroke(edge, with: .color(tint), style: StrokeStyle(
+                            lineWidth: small ? 1.35 : 1.7, lineCap: .round, lineJoin: .round))
+                        if !small && last.x >= right {
+                            context.fill(Path(ellipseIn: CGRect(x: last.x - 2, y: last.y - 2, width: 4, height: 4)),
+                                         with: .color(tint))
+                        }
+                    }
+                    var previous: History.Sample?
+                    for sample in data {
+                        guard let value = sample.value else { flush(); previous = nil; continue }
+                        if let previous, sample.connects(to: previous) {
+                            let zero = power && Self.zeroSegment(from: previous, to: sample)
+                            if zero != dashed, let joint = points.last {
+                                flush()
+                                points.append(joint)
+                            }
+                            dashed = zero
+                        } else {
+                            flush()
+                            dashed = false
+                        }
+                        points.append(CGPoint(x: x(sample.time), y: y(value, down: down)))
+                        previous = sample
+                    }
+                    flush()
+                }
+                if hasSamples {
+                    draw(series, color, false)
+                    draw(companion, secondColor, true)
+                    if let selection {
+                        let cursor = x(selection.time)
+                        var rule = Path()
+                        rule.move(to: CGPoint(x: cursor, y: base - amplitude))
+                        rule.addLine(to: CGPoint(x: cursor, y: base + amplitude))
+                        context.stroke(rule, with: .color(.primary.opacity(0.36)), lineWidth: 0.8)
+                        if let value = selection.value {
+                            let dot = Path(ellipseIn: CGRect(x: cursor - 3, y: y(value) - 3, width: 6, height: 6))
+                            context.fill(dot, with: .color(color))
+                            context.stroke(dot, with: .color(.primary), lineWidth: 1)
+                        }
+                    }
+                }
+            }
+            .frame(height: height).clipped()
+            .overlay {
+                if axis != nil {
+                    GeometryReader { proxy in
+                        Color.clear.contentShape(Rectangle())
+                            .onContinuousHover { phase in
+                                switch phase {
+                                case .active(let location):
+                                    let fraction = location.x / max(1, proxy.size.width)
+                                    hoverAge = (1 - min(1, max(0, fraction))) * History.length
+                                case .ended: hoverAge = nil
+                                }
+                            }
+                            .onDisappear { hoverAge = nil }
+                    }
+                    .padding(.leading, PowerAxis.leading)
+                    .padding(.trailing, PowerAxis.trailing)
+                } else if !small && !hasSamples {
+                    Text(missingPower ? L10n.text("UI.trend.noBatteryPower") : L10n.text("UI.trend.collecting"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !small {
+                HStack {
+                    Text(L10n.text("UI.trend.start"))
+                    Spacer()
+                    Text(L10n.text("UI.trend.now"))
+                }
+                .overlay {
+                    if power { Text(L10n.format("UI.trend.secondsAgo", Int(History.length / 2))) }
+                }
+                .padding(.leading, axis == nil ? 0 : PowerAxis.leading)
+                .padding(.trailing, axis == nil ? 0 : PowerAxis.trailing)
+                .font(.system(size: power ? 10.5 : 10)).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.text("UI.trend.label"))
+        .accessibilityValue(hasSamples ? trendSummary(series, field: primary) +
+            (axis.map { " · " + L10n.text("UI.trend.powerLegend") + " · " +
+                $0.timeLabel($0.latest.time) + " " + PowerAxis.reading($0.latest.value) } ?? "") +
+            (secondary.map { L10n.text("UI.accessibility.itemSeparator") + trendSummary(companion, field: $0) } ?? "")
+            : missingPower ? L10n.text("UI.trend.noBatteryPower") : L10n.text("UI.trend.collectingLabel"))
+    }
+
+    private func trendSummary(_ series: [History.Sample], field: Field) -> String {
+        let values = series.compactMap(\.value)
+        guard let low = values.min(), let high = values.max() else { return L10n.text("UI.trend.empty") }
+        func describe(_ number: Double) -> String {
+            if field.isSpeed { return Format.bytes(number, rate: true) }
+            if field == .watts { return PowerAxis.reading(number) }
+            return Format.whole(number) + "%"
+        }
+        return L10n.format("UI.trend.range", field.title, describe(low), describe(high))
+    }
+}

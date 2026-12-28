@@ -1,0 +1,9 @@
+"App.name" = "栏间";
+"App.permission.drag" = "拖到上方的权限列表中";
+"App.permission.title" = "栏间 · %@";
+"App.permission.close" = "关闭应用拖动条";
+"App.permission.hint" = "列表里找不到栏间？拖入左侧应用。";
+"App.permission.reveal" = "在访达中显示";
+"App.permission.revealLabel" = "在访达中显示栏间应用";
+"App.permission.dragLabel" = "将栏间应用拖入%@列表";
+"App.permission.list" = "系统权限";

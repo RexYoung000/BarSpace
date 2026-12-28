@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+if [[ $# -gt 1 || ($# -eq 1 && "$1" != "--assertions") ]]; then
+    echo 'Usage: Scripts/check-awake [--assertions]' >&2
+    exit 64
+fi
+out="$PWD/.build/Verification/Products"
+mkdir -p .build/log
+args=(--package-path Verification --scratch-path "$out" --jobs "${BARSPACE_JOBS:-3}")
+/usr/bin/swift build "${args[@]}" --product AwakeProbe >.build/log/check-awake-build.log 2>&1 || {
+    tail -35 .build/log/check-awake-build.log |cut -c1-220 >&2
+    exit 1
+}
+binary="$(/usr/bin/swift build "${args[@]}" --show-bin-path)/AwakeProbe"
+exec env NSUnbufferedIO=YES "$binary" "$@"

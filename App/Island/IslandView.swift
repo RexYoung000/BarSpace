@@ -1,0 +1,283 @@
+import SwiftUI
+import BarSpaceCore
+
+enum IslandPhase: Equatable {
+    case resting, open, pinned, notice(IslandNotice)
+    var isOpen: Bool { self == .open || self == .pinned }
+}
+
+/// A separate window paints both wings. It is never a key window, receives no
+/// pointer events and steps aside near native overflow controls.
+struct IslandWings: View {
+    let model: AppModel
+    let left: IslandContent?
+    let right: IslandContent?
+    let geometry: IslandGeometry
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if geometry.notched {
+                reading(left, width: geometry.left)
+                Spacer(minLength: 0)
+                reading(right, width: geometry.right)
+            } else {
+                wing(left).frame(width: geometry.left)
+                Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 3)
+                    .frame(width: geometry.exclusion.width)
+                wing(right).frame(width: geometry.right)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11))
+        .environment(\.colorScheme, .dark)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func wing(_ content: IslandContent?) -> some View {
+        if let content {
+            let field = content.field
+            HStack(spacing: 3) {
+                Image(systemName: field.direction == nil ? content.plugin.symbol : field.direction == "↑" ? "arrow.up" : "arrow.down")
+                    .font(.system(size: 10, weight: .medium)).foregroundStyle(content.plugin.tint)
+                Text(model.readings.string(field, mode: .compact))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+            }
+            .padding(.horizontal, 3)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(L10n.format("UI.island.metric", content.plugin.title, field.title))
+            .accessibilityValue(model.readings.menuAccessibilityValue(field))
+        } else { Color.clear }
+    }
+
+    @ViewBuilder private func reading(_ value: IslandContent?, width: CGFloat) -> some View {
+        if let value {
+            let key = value.field
+            let name = key.direction.map { $0 == "↑" ? "arrow.up" : "arrow.down" } ?? value.plugin.symbol
+            VStack(spacing: 1) {
+                Image(systemName: name).font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(value.plugin.tint).frame(height: 11)
+                Text(model.readings.string(key, mode: .compact))
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.57)
+            }
+            .padding(.horizontal, 2).frame(width: width)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(value.plugin.title + key.title)
+            .accessibilityValue(model.readings.menuAccessibilityValue(key))
+        }
+    }
+}
+
+@MainActor @Observable final class IslandPresentation {
+    var geometry: IslandGeometry?
+    var phase = IslandPhase.resting
+    var left: IslandContent?
+    var right: IslandContent?
+    var visible = false
+    var dropActive = false
+    var acceptsNotice: Bool { !dropActive && !phase.isOpen }
+    func beginFileOffer() {
+        // Replacing a short-lived notice must not leave its expiry attached to the drop.
+        if case .notice = phase { phase = .resting }
+        dropActive = true
+    }
+    @ObservationIgnored var pinShelf: (() -> Void)?
+    @ObservationIgnored var resizeShelf: (() -> Void)?
+    @ObservationIgnored var trigger: (() -> Void)?
+    @ObservationIgnored var dismiss: (() -> Void)?
+    @ObservationIgnored var jump: ((PanelRoute) -> Void)?
+}
+
+extension IslandGeometry {
+    func expandedFrame(shelf: IslandShelfLayout) -> CGRect {
+        var frame = expanded
+        frame.origin.y -= shelf.height
+        frame.size.height += shelf.height
+        return frame
+    }
+}
+
+struct IslandView: View {
+    let model: AppModel
+    let state: IslandPresentation
+    var body: some View {
+        if let geometry = state.geometry {
+            let expanded = state.phase.isOpen
+            let radius: CGFloat = expanded ? 22 : geometry.notched ? 12 : 10
+            ZStack(alignment: .top) {
+                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: radius,
+                                        bottomTrailingRadius: radius, topTrailingRadius: 0, style: .continuous)
+                    .fill(.black)
+                if state.dropActive {
+                    Label(L10n.text("Shelf.release"), systemImage: "tray.and.arrow.down.fill")
+                        .padding(.top, geometry.headerHeight)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .foregroundStyle(.mint)
+                } else if expanded {
+                    let shelf = IslandShelfLayout(model)
+                    VStack(spacing: 0) {
+                        controls(geometry)
+                        if !model.prefs.islandItems.isEmpty { metrics.frame(height: 86) }
+                        if shelf.enabled {
+                            ShelfView(model: model, island: state)
+                        } else {
+                            IslandShortcuts(model: model, state: state)
+                        }
+                    }
+                    .frame(width: geometry.expanded.width)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: shelf.height) {
+                        // Resize outside SwiftUI's update, using the latest store and presentation.
+                        Task { @MainActor in state.resizeShelf?() }
+                    }
+                    .opacity(state.visible ? 1 : 0)
+                    .offset(y: state.visible ? 0 : -5)
+                } else if case .notice(let info) = state.phase {
+                    Button { state.dismiss?() } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: info.symbol)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(info == .copyFailed ? .orange : .mint)
+                            Text(info.title).font(.system(size: 13.5, weight: .medium)).monospacedDigit()
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .padding(.top, geometry.notched ? geometry.headerHeight : 0)
+                        .padding(.bottom, 4)
+                } else {
+                    Button { state.trigger?() } label: {
+                        HStack(spacing: 0) {
+                            if geometry.notched {
+                                Color.clear.frame(width: geometry.exclusion.width)
+                            } else {
+                                Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 3)
+                                    .frame(width: geometry.exclusion.width)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(L10n.format("UI.island.expand", L10n.text("App.name")))
+                }
+            }
+            .foregroundStyle(.white).environment(\.colorScheme, .dark)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+        }
+    }
+
+    private func controls(_ geometry: IslandGeometry) -> some View {
+        HStack(spacing: 0) {
+            Button { state.trigger?() } label: {
+                Label(L10n.text("App.name"), systemImage: "rectangle.grid.1x2.fill").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.83)).padding(.horizontal, 4).frame(minHeight: 23)
+            }.buttonStyle(QuietPress()).accessibilityLabel(L10n.format("UI.island.togglePin", L10n.text("App.name")))
+            Spacer()
+            HStack(spacing: 2) {
+                SmallIcon(state.phase == .pinned ? L10n.text("UI.island.unpin") : L10n.text("UI.island.pin"),
+                          state.phase == .pinned ? "pin.fill" : "pin", size: 11) { state.trigger?() }
+                SmallIcon(L10n.text("UI.island.collapse"), "xmark", size: 11) { state.dismiss?() }
+            }.foregroundStyle(.white.opacity(0.78))
+        }
+        .padding(.horizontal, 13)
+        .frame(height: geometry.headerHeight)
+    }
+
+    private var metrics: some View {
+        HStack(spacing: 4) {
+            ForEach(model.prefs.islandItems) { id in
+                Button { state.jump?(.detail(id)) } label: {
+                    VStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            Image(systemName: id.symbol).foregroundStyle(id.tint)
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text(id == .disk ? L10n.text("UI.island.free") : id.title).font(.system(size: 10.5)).lineLimit(1)
+                                .foregroundStyle(.white.opacity(0.76))
+                        }
+                        let field: Field = id == .disk ? .diskFree : id.primary
+                        Text((id == .network ? "↓" : "") + model.readings.string(field, mode: .compact))
+                            .font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                        if id == .network {
+                            Text("↑" + model.readings.string(.upload, mode: .compact))
+                                .font(.system(size: 10.5, weight: .medium, design: .rounded)).monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.65)).frame(height: 12)
+                        } else {
+                            FillMeter(fraction: model.readings.fraction(id == .disk ? .diskRemaining : id.primary), tint: id.tint)
+                                .frame(maxWidth: 48).frame(height: 12)
+                        }
+                    }.frame(maxWidth: .infinity, minHeight: 68)
+                        .padding(.horizontal, 1)
+                        .background(Color.white.opacity(0.068), in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                }.buttonStyle(QuietPress())
+                    .accessibilityLabel(L10n.format("UI.island.details", id.title))
+                    .accessibilityValue(id.islandReading(model.readings))
+            }
+        }.padding(.horizontal, 13)
+    }
+}
+
+extension PluginID {
+    func islandReading(_ readings: Readings) -> String {
+        if self != .network { return readings.string(self == .disk ? .diskFree : primary) }
+        return [Field.download, .upload].map { $0.title + " " + readings.string($0) }
+            .joined(separator: L10n.text("UI.accessibility.itemSeparator"))
+    }
+}
+
+struct IslandShortcuts: View {
+    let model: AppModel
+    let state: IslandPresentation
+    var capture: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let capture {
+                tool(L10n.text("Shelf.capture"), symbol: "plus.circle.fill", action: capture)
+                    .help(L10n.text("Shelf.drag"))
+            }
+            if model.prefs.action(.wipe, at: .island) == .chooseDuration {
+                tool(L10n.text("UI.island.wipe"), symbol: PluginID.wipe.symbol) {
+                    guard model.prefs.action(.wipe, at: .island) == .chooseDuration else { return }
+                    state.jump?(.detail(.wipe))
+                }
+                .accessibilityLabel(L10n.text("UI.island.chooseDuration"))
+                .help(L10n.text("UI.island.chooseDuration"))
+            }
+            if model.prefs.action(.awake, at: .island) == .keepAwake {
+                let running = model.awake.running
+                let retry = model.awake.state == .releasing
+                let hint = model.awakeActionHint
+                tool(retry ? L10n.text("Awake.retryStop") :
+                        (running ? L10n.text("Awake.stopShort") : L10n.text("Awake.short")),
+                     symbol: running ? "stop.circle.fill" : model.awake.state.symbol) {
+                    guard model.prefs.action(.awake, at: .island) == .keepAwake else { return }
+                    model.openTool(.awake, at: .island)
+                    if model.awake.issue != nil { state.jump?(.detail(.awake)) }
+                }
+                .foregroundStyle(retry ? Color.orange : (running ? Color.mint : Color.white.opacity(0.86)))
+                .disabled(model.awake.requestingDisplaySleep && !model.awake.needsStop)
+                .accessibilityLabel(hint).help(hint)
+            }
+            Spacer(minLength: 0)
+            SmallIcon(L10n.text("UI.island.settings"), "gearshape", size: 13) { model.go(.island) }
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.white.opacity(0.86))
+        .padding(.horizontal, 13)
+        .frame(height: 46)
+    }
+
+    private func tool(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).accessibilityHidden(true)
+                Text(title).lineLimit(1).allowsTightening(true).minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 5).frame(height: 28)
+        }.buttonStyle(QuietPress())
+    }
+}

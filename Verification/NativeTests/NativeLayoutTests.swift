@@ -1,0 +1,398 @@
+import AppKit
+import SwiftUI
+import Testing
+import BarSpaceCore
+import BarSpaceTransfer
+
+/// Compose actual AppKit/SwiftUI content offscreen. Never select a display, capture the
+/// desktop, activate another app or show a wipe overlay. Images stay under .build.
+@Suite("原生视图离屏检查", .serialized)
+@MainActor struct NativeLayoutTests {
+    private var project: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    private func draw<V: View>(_ screen: V, as filename: String, size: CGSize,
+                               dark: Bool = true) async throws {
+        let root = project.appendingPathComponent(".build/NativeViews", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let bounds = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        defer { window.contentView = nil; window.close() }
+        let content = NSHostingView(rootView: screen
+            .frame(width: size.width, height: size.height)
+            .environment(\.colorScheme, dark ? .dark : .light))
+        content.sizingOptions = []
+        content.frame = bounds
+        window.contentView = content
+        content.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        content.layoutSubtreeIfNeeded()
+        #expect(!window.isVisible)
+        #expect(content.frame == bounds)
+        let image = try #require(content.bitmapImageRepForCachingDisplay(in: bounds))
+        content.cacheDisplay(in: bounds, to: image)
+        let bytes = try #require(image.representation(using: .png, properties: [:]))
+        try bytes.write(to: root.appendingPathComponent(filename + ".png"), options: .atomic)
+        #expect(image.pixelsWide >= Int(size.width) && image.pixelsHigh >= Int(size.height))
+        #expect(bytes.count > 1_000)
+    }
+
+    @Test func networkPeriodsAndDetails() async throws {
+        let app = NSApplication.shared
+        let original = app.applicationIconImage
+        let icon: NSImage = try #require(NSImage(contentsOf: project.appendingPathComponent("App/Resources/BarSpace.icns")))
+        app.applicationIconImage = icon
+        defer { app.applicationIconImage = original }
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let end = Calendar.current.startOfDay(for: Date()).addingTimeInterval(13 * 3600 + 125)
+        var history = History(), live = Readings()
+        for t in 0...60 {
+            live[.upload] = Double((t * 13) % 7 + 1) * 150_000
+            live[.download] = Double((t * 17) % 31 + 3) * 110_000
+            history.add(live, at: Double(t), enabled: [.network])
+        }
+        model.setBatteryPreview(live, history: history)
+        let art = BarDrawing(model.prefs, live, history)
+        let cell = try #require(art.geometry.cell(for: .network))
+        for y: CGFloat in [2, 19] { #expect(cell.plugin(at: y) == .network) }
+        model.panel = .detail(.network)
+        for i in 0...500 {
+            model.previewUsage(NetworkSample(date: end.addingTimeInterval(Double((i - 500) * 60)),
+                uptime: Double(i * 60), counters: ["en0": .init(UInt64(i) * 1_230_457, UInt64(i) * 38_500_010)]))
+        }
+        for period in UsagePeriod.allCases {
+            model.binding(\.usagePeriod).wrappedValue = period
+            let report = model.usageReport()
+            #expect(report.summary.total == 19_865_233_500 && report.summary.partial)
+            let size = PanelSize()
+            let view = PanelView(model: model, size: size, route: .detail(.network), resize: { _ in })
+            size.height = ceil(NSHostingView(rootView: view.contents.frame(width: 400)).fittingSize.height) + 7
+            #expect(size.height < 570)
+            try await draw(view, as: "Network-" + period.rawValue, size: .init(width: 400, height: size.height),
+                           dark: period == .week || period == .last24Hours)
+        }
+        model.go(.plugin(.network))
+        model.panel = nil
+        #expect(model.settingsOrigin == .detail(.network) && model.page == .plugin(.network))
+        try await draw(SettingsRoot(model: model), as: "Network-month-details", size: .init(width: 768, height: 536))
+        model.binding(\.usagePeriod).wrappedValue = .last24Hours
+        try await draw(SettingsRoot(model: model), as: "Network-hour-details", size: .init(width: 914, height: 706), dark: false)
+    }
+
+    @Test func batteryPowerSamples() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        var data = Readings()
+        data.battery.present = true
+        data.battery.plugged = true
+        data.battery.state = .paused
+        data.battery.charge = .init(value: 100, supported: [80, 85, 90, 95, 100])
+        data.battery.inputWatts = 85.4
+        data.battery.adapterWatts = 100
+        data.battery.contract = AdapterContract(millivolts: 20000, milliamps: 5000)
+        data.battery.loadWatts = 68.9
+        data[.level] = 95
+        data[.health] = 91
+        data[.batteryTemperature] = 33.1
+        data[.cycles] = 111
+        for source in ["Idle", "Mixed", "Charging", "Supplement", "Missing", "First"] {
+            var history = History()
+            data.battery.charge = .init(value: source == "Charging" ? 80 : 100, supported: [80, 85, 90, 95, 100])
+            data[.level] = source == "Charging" ? 74 : 95
+            data[.batteryTemperature] = source == "Charging" ? 33.2 : 33.1
+            for t in 0...60 {
+                if ["Supplement", "Missing", "First"].contains(source) {
+                    data[.level] = 50
+                    data.battery.minutesToFull = nil
+                    data.battery.inputWatts = 66.43
+                    data.battery.loadWatts = 79.521
+                    data.battery.adapterWatts = 70
+                    data.battery.contract = AdapterContract(millivolts: 20000, milliamps: 3500)
+                    data.battery.state = .drawingWhileConnected
+                    data.battery.confirmedLoadDeficit = source != "Missing"
+                    if source == "Missing" {
+                        data.battery.contract = nil
+                        data.battery.state = .reportedCharging
+                        data[.watts] = nil
+                    } else if source == "First" {
+                        data[.watts] = t == 60 ? -13.091 : nil
+                    } else {
+                        data[.watts] = t < 18 ? 0.495 : t < 45 ? -17.097 : -13.091
+                    }
+                } else if source == "Charging" {
+                    data.battery.state = .charging
+                    data.battery.minutesToFull = 104
+                    data.battery.inputWatts = 82
+                    data.battery.loadWatts = 78
+                    let ripple = sin(Double(t) / 3) + 0.4 * cos(Double(t))
+                    data[.watts] = switch t {
+                    case 0...7: 0
+                    case 8...18: 4 + ripple
+                    case 19...36: 13.5 + ripple
+                    case 60: 9.2
+                    default: 9 + ripple
+                    }
+                } else if source == "Idle" || t < 28 { data[.watts] = 0 }
+                else if t < 34 { data[.watts] = nil }
+                else {
+                    data.battery.state = .charging
+                    data.battery.minutesToFull = 22
+                    data[.watts] = 16 + sin(Double(t) / 4) * 2
+                }
+                history.add(data, at: Double(t), enabled: [.battery])
+            }
+            model.setBatteryPreview(data, history: history)
+            let size = PanelSize()
+            let view = PanelView(model: model, size: size, route: .detail(.battery), resize: { _ in })
+            let measure = NSHostingView(rootView: view.contents.frame(width: 400))
+            let h = ceil(measure.fittingSize.height) + 7
+            size.height = h
+            try await draw(view, as: "BatteryPower" + source, size: .init(width: 400, height: h),
+                           dark: ["Mixed", "Missing", "Charging"].contains(source))
+            if source == "Charging" {
+                try await draw(view, as: "BatteryPowerChargingLight", size: .init(width: 400, height: h), dark: false)
+            }
+        }
+    }
+
+    /// Render both clickable rows and their panels from one deterministic sample.
+    /// The prototype never reads personal preferences, chat or clipboard content.
+    @Test func pairedMenuAndDetailsMatchOneSample() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        var history = History(), data = Readings()
+        data.battery.present = true
+        data.battery.plugged = false
+        data.battery.state = .onBattery
+        data.battery.runtimeMinutes = 385
+        data[.health] = 93
+        data[.level] = 82
+        data[.cpuTemperature] = 46
+        data[.cpuSystem] = 5
+        data[.cpuUser] = 13
+        data[.cpuIdle] = 82
+        data[.upload] = 256_000
+        data[.download] = 3_200_000
+        data[.memoryPressure] = Double(MemoryPressure.normal.rawValue)
+        data.memoryCapacity = 32 * 1_073_741_824
+        data[.memoryUsed] = 21.76 * 1_073_741_824
+        data[.memoryFree] = 10.24 * 1_073_741_824
+        data[.memoryRemaining] = 32
+        data[.swap] = 0
+        data.cpuSensorLabel = L10n.format("Core.sampler.sensors", 8)
+        for i in 0...60 {
+            let t = Double(i)
+            let bump = (21...26).contains(i) ? 25.0 : 0.0
+            data[.cpuLoad] = i == 60 ? 18 : 18 + 7 * sin(t / 4) + 3 * cos(t) + bump
+            data[.memoryLoad] = i == 60 ? 68 : 64 + 2 * sin(t / 5) + 3 * t / 60
+            history.add(data, at: t, enabled: [.cpu, .memory, .network, .battery])
+        }
+        model.setBatteryPreview(data, history: history)
+        let art = BarDrawing(model.prefs, data, history)
+        let cell = try #require(art.geometry.cell(for: .cpu))
+        #expect(cell.plugin(at: cell.frame.minY + 2) == .cpu)
+        #expect(cell.plugin(at: cell.frame.maxY - 2) == .memory)
+        let folder = project.appendingPathComponent(".build/NativeViews", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, id) in [("MenuStrip", PluginID?.none), ("MenuTop", PluginID.cpu), ("MenuBottom", PluginID.memory)] {
+            let png = art.image(selected: id, preview: true, zoom: 9)
+            let input = try #require(png.tiffRepresentation)
+            let rep = try #require(NSBitmapImageRep(data: input))
+            try #require(rep.pixelsWide >= 900)
+            let encoded = try #require(rep.representation(using: .png, properties: [:]))
+            try encoded.write(to: folder.appendingPathComponent(name + ".png"), options: .atomic)
+        }
+        for id in [PluginID.cpu, .memory] {
+            let size = PanelSize()
+            let view = PanelView(model: model, size: size, route: .detail(id), resize: { _ in })
+            size.height = ceil(NSHostingView(rootView: view.contents.frame(width: 400)).fittingSize.height) + 7
+            try await draw(view, as: "Paired-" + id.rawValue, size: .init(width: 400, height: size.height), dark: false)
+        }
+    }
+
+    @Test func sleepModeAndCompactIsland() async throws {
+        let driver = TestAwakePower()
+        let service = AwakeController(power: driver, lid: { .sleepsOnClose })
+        let model = AppModel(verificationAwake: service)
+        defer { model.stop() }
+        try #require(model.testing)
+        model.start()
+        model.page = .plugin(.awake)
+        model.enabled(.awake).wrappedValue = true
+        model.change { $0.awakeMinutes = 120 }
+        try await draw(SettingsRoot(model: model), as: "SleepSettings", size: .init(width: 914, height: 706), dark: false)
+        let minimal = IslandGeometry(screen: .init(x: 0, y: 0, width: 1280, height: 800), topInset: 0,
+            leading: nil, trailing: nil, showLeft: false, showRight: false, showMetrics: false, menuBarBottom: 776)
+        let state = IslandPresentation()
+        state.phase = .pinned
+        state.visible = true
+        state.geometry = minimal
+        model.change { p in for id in PluginID.metrics { p.show(id, at: .island, false) } }
+        let noMetrics = minimal.expandedFrame(shelf: IslandShelfLayout(model))
+        try await draw(IslandView(model: model, state: state), as: "IslandActions", size: noMetrics.size)
+        for name in ["Ready", "Invalid", "Active", "Display"] {
+            if name == "Invalid" { model.editAwakeDuration("1441") }
+            if name == "Active" { model.editAwakeDuration(nil); model.toggleAwake() }
+            if name == "Display" {
+                model.toggleAwake()
+                model.change { $0.awakeMode = .display; $0.awakeMinutes = 0 }
+                model.toggleAwake()
+            }
+            let size = PanelSize()
+            let view = PanelView(model: model, size: size, route: .detail(.awake), resize: { _ in })
+            let measure = NSHostingView(rootView: view.contents.frame(width: 400))
+            size.height = ceil(measure.fittingSize.height) + 7
+            #expect(size.height < 610)
+            try await draw(view, as: "Sleep" + name, size: .init(width: 400, height: size.height), dark: name != "Ready")
+        }
+        #expect(driver.acquired == [.system, .display])
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        for item in 1...6 {
+            board.clearContents()
+            try #require(board.setString("BarSpace • \(item)", forType: .string))
+            try #require(model.shelf.capture(from: board))
+        }
+        let full = minimal.expandedFrame(shelf: IslandShelfLayout(model))
+        try await draw(IslandView(model: model, state: state), as: "IslandOnlyShelf", size: full.size)
+        let summary = PanelSize()
+        let overview = PanelView(model: model, size: summary, route: .overview, resize: { _ in })
+        summary.height = ceil(NSHostingView(rootView: overview.contents.frame(width: 400)).fittingSize.height) + 7
+        try await draw(overview, as: "OverviewTools", size: .init(width: 400, height: summary.height))
+    }
+
+    @Test func actualNativeLayouts() async throws {
+        let app = NSApplication.shared
+        let originalIcon = app.applicationIconImage
+        if let icon = NSImage(contentsOf: project.appendingPathComponent("App/Resources/BarSpace.icns")) {
+            app.applicationIconImage = icon
+        }
+        defer { app.applicationIconImage = originalIcon }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally(); try? FileManager.default.removeItem(at: directory) }
+        let store = try TransferStore(root: directory)
+        let model = AppModel(sharingService: SharingService(verificationStore: store, board: board))
+        try #require(model.testing)
+        model.start()
+        defer { model.stop() }
+        if ProcessInfo.processInfo.environment["BARSPACE_FULL_HISTORY"] == "1" {
+            // Optional evidence run. Never pre-fill a live graph with artificial data.
+            let timeout = ContinuousClock.now + .seconds(75)
+            while (model.history[.cpuLoad].count < 53 || model.history[.download].count < 53)
+                    && ContinuousClock.now < timeout {
+                try await Task.sleep(for: .seconds(1))
+            }
+            try #require(model.history[.cpuLoad].count >= 53 && model.history[.download].count >= 53)
+        } else { try await Task.sleep(for: .milliseconds(1400)) }
+
+        let normal = CGSize(width: 914, height: 706)
+        try await draw(SettingsRoot(model: model), as: "Menu", size: normal)
+        model.page = .plugins
+        try await draw(SettingsRoot(model: model), as: "Plugins", size: normal)
+        model.page = .plugin(.wechat)
+        try await draw(SettingsRoot(model: model), as: "WeChat", size: CGSize(width: 914, height: 900))
+        model.page = .menu
+        model.menuEditor = .pairs
+        model.change { prefs in
+            prefs.pair(.network, .disk)
+        }
+        try await draw(SettingsRoot(model: model), as: "Pairs", size: normal, dark: false)
+        model.change {
+            $0.lines[.network]?.unit = .full
+            $0.lines[.disk]?.unit = .full
+        }
+        try await draw(SettingsRoot(model: model), as: "PairsNarrow", size: CGSize(width: 768, height: 580))
+        model.change {
+            $0.lines[.network]?.unit = .compact
+            $0.lines[.disk]?.unit = .compact
+        }
+        model.menuEditor = .individual
+        model.editMetric = .battery
+        model.change { prefs in
+            prefs.singles[.battery]?.dial.inner = .field(.health)
+            prefs.singles[.battery]?.dial.center = .field(.level)
+            prefs.singles[.battery]?.dial.top = .field(.batteryTemperature)
+            prefs.singles[.battery]?.dial.bottom = .field(.limit)
+        }
+        try await draw(SettingsRoot(model: model), as: "BatteryStyle", size: normal)
+        model.page = .island
+        model.change {
+            $0.island.left = IslandContent(.cpu)
+            $0.island.right = IslandContent(.battery)
+        }
+        try await draw(SettingsRoot(model: model), as: "IslandSettings", size: CGSize(width: 768, height: 536))
+
+        model.islandHasNotch = false
+        model.islandInfo = L10n.text("UI.island.overlay")
+        model.change { $0.island.allowWithoutNotch = true }
+        try await draw(SettingsRoot(model: model), as: "NoNotchSettings", size: normal, dark: false)
+        model.page = .plugin(.wipe)
+        model.enabled(.wipe).wrappedValue = false
+        try await draw(SettingsRoot(model: model), as: "WipeDisabled", size: CGSize(width: 768, height: 536))
+        model.enabled(.wipe).wrappedValue = true
+        try await draw(SettingsRoot(model: model), as: "WipePermissions", size: normal, dark: false)
+        try await draw(SettingsRoot(model: model), as: "WipePermissionsNarrow", size: CGSize(width: 768, height: 706))
+        try await draw(SettingsRoot(model: model), as: "WipePermissionsWide", size: CGSize(width: 1140, height: 760))
+        model.islandHasNotch = true
+        let state = IslandPresentation()
+        let profile = IslandGeometry(screen: .init(x: 0, y: 0, width: 1512, height: 982), topInset: 32,
+            leading: .init(x: 0, y: 950, width: 663, height: 32),
+            trailing: .init(x: 848, y: 950, width: 664, height: 32),
+            showLeft: true, showRight: true, showMetrics: true)
+        state.geometry = profile
+        state.phase = .open
+        state.visible = true
+        let originalAwake = model.prefs.plugins[.awake]
+        model.enabled(.awake).wrappedValue = true
+        model.shown(.awake, .island).wrappedValue = true
+        try #require(model.prefs.action(.shelf, at: .island) == .shelf)
+        try #require(model.prefs.action(.wipe, at: .island) == .chooseDuration)
+        try #require(model.prefs.action(.awake, at: .island) == .keepAwake)
+        let island = IslandView(model: model, state: state)
+        let empty = profile.expandedFrame(shelf: IslandShelfLayout(model))
+        #expect(empty == profile.expanded)
+        try await draw(island, as: "Island", size: empty.size)
+        let shelfBoard = NSPasteboard.withUniqueName()
+        defer { shelfBoard.releaseGlobally() }
+        try #require(shelfBoard.setString("BarSpace · Notes", forType: .string))
+        try #require(model.shelf.capture(from: shelfBoard))
+        let file = directory.appendingPathComponent("Example.txt")
+        try Data("Example".utf8).write(to: file)
+        try #require(model.shelf.acceptFiles([file]))
+        state.phase = .pinned
+        let filled = profile.expandedFrame(shelf: IslandShelfLayout(model))
+        #expect(filled.maxY == empty.maxY && filled.height > empty.height)
+        try await draw(island, as: "IslandShelf", size: filled.size)
+        model.change { $0.plugins[.awake] = originalAwake }
+        model.page = .plugin(.shelf)
+        try await draw(SettingsRoot(model: model), as: "ShelfSettings", size: normal, dark: false)
+        model.shelf.clear()
+        let wipe = WipeDisplay()
+        wipe.seconds = 57
+        wipe.pressedAt = ProcessInfo.processInfo.systemUptime - WipeSession.holdInterval * 0.4
+        try await draw(WipeCountdown(display: wipe), as: "WipeLayout", size: .init(width: 460, height: 260))
+        for page: PanelRoute in [.overview, .detail(.battery), .detail(.network)] {
+            let panelSize = PanelSize()
+            let view = PanelView(model: model, size: panelSize, route: page, resize: { _ in })
+            let measure = NSHostingView(rootView: view.contents.frame(width: 400))
+            let height = ceil(measure.fittingSize.height) + 7
+            panelSize.height = height
+            try await draw(view, as: "Panel-" + (page.plugin?.rawValue ?? "overview"),
+                           size: CGSize(width: 400, height: height))
+            if page == .overview {
+                try await draw(view, as: "Panel-overview-light", size: .init(width: 400, height: height), dark: false)
+            }
+        }
+    }
+}

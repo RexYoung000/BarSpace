@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode=development
+config=Debug
+for arg in "$@"; do
+    case "$arg" in
+        --release) config=Release ;;
+        --standalone) mode=standalone ;;
+        --development) mode=development ;;
+        *) echo "用法：Scripts/build [--development | --standalone] [--release]" >&2; exit 64 ;;
+    esac
+done
+extra=()
+if [[ $mode == development ]]; then
+    selected="$(/usr/bin/python3 -B Scripts/local_identity.py)"
+    read -r team identity <<<"$selected"
+    [[ $team =~ ^[A-Z0-9]{10}$ && $identity =~ ^[A-F0-9]{40}$ ]] || exit 65
+    extra+=("DEVELOPMENT_TEAM=$team" "BARSPACE_SIGNING_IDENTITY=$identity"
+            "BARSPACE_GROUP=$team.app.barspace.shared"
+            "BARSPACE_HOST_PERMISSIONS=Config/App.entitlements"
+            "BARSPACE_SHARE_PERMISSIONS=Config/Share.entitlements")
+else
+    extra+=("DEVELOPMENT_TEAM=" "BARSPACE_SIGNING_IDENTITY=-" "BARSPACE_GROUP="
+            "BARSPACE_HOST_PERMISSIONS=" "BARSPACE_SHARE_PERMISSIONS=Config/ShareStandalone.entitlements")
+fi
+umask 077
+out="$PWD/.build/Xcode"
+mkdir -p .build/log
+log="$PWD/.build/log/build-$config.log"
+echo "本机构建 $config · $mode"
+/usr/bin/xcodebuild -project BarSpace.xcodeproj -scheme BarSpace -configuration "$config" \
+    -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$out" -jobs "${BARSPACE_JOBS:-3}" \
+    -disableAutomaticPackageResolution -skipPackageUpdates "${extra[@]}" build >"$log" 2>&1 || {
+        grep -E 'error:|warning:|[Ff]ailed|[Cc]annot ' "$log" | head -40 | cut -c1-320 >&2 || true
+        echo "查看本机日志 $log" >&2
+        exit 1
+    }
+product="$out/Build/Products/$config/BarSpace.app"
+/usr/bin/codesign --verify --strict --deep "$product"
+test -x "$product/Contents/PlugIns/BarSpaceShare.appex/Contents/MacOS/BarSpaceShare"
+helper="$product/Contents/MacOS/栏间网络统计"
+agent="$product/Contents/Library/LaunchAgents/app.barspace.mac.usage.plist"
+test -x "$helper"
+/usr/bin/codesign --verify --strict "$helper"
+if [[ $mode == development ]]; then
+    /usr/bin/codesign --verify -R "=certificate leaf = H\"$identity\"" "$helper"
+fi
+[[ $(/usr/bin/plutil -extract Label raw "$agent") == app.barspace.mac.usage ]]
+[[ $(/usr/bin/plutil -extract BundleProgram raw "$agent") == Contents/MacOS/栏间网络统计 ]]
+for bundle in "$product" "$product/Contents/PlugIns/BarSpaceShare.appex"; do
+    for notice in LICENSE THIRD_PARTY_NOTICES.md; do
+        if ! cmp -s "$notice" "$bundle/Contents/Resources/$notice"; then
+            echo "缺少或改动了随包声明：$(basename "$bundle") / $notice" >&2
+            exit 1
+        fi
+    done
+done
+echo "已构建并核验 $product"

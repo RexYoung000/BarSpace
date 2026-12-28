@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "栏间";
+"CFBundleName" = "栏间";
+"NSInputMonitoringUsageDescription" = "BarSpace blocks input only during a wipe you start. Hold Esc to exit. No keystrokes or pointer events are saved.";
+"NSAccessibilityUsageDescription" = "Temporarily block keyboard and pointer input only during a wipe you start.";

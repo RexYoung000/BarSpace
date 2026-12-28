@@ -1,0 +1,43 @@
+.DS_Store
+.build/
+build/
+Build/
+DerivedData/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+*.dSYM/
+*.xcresult/
+*.xctestplan.local
+*.profraw
+*.profdata
+*.cer
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.certSigningRequest
+*.csr
+*.xcarchive/
+Config/Local.xcconfig
+
+# 本机环境与私钥
+.env
+.env.*
+!.env.example
+*.p8
+*.pem
+*.key
+*.pfx
+*.keychain
+*.keychain-db
+
+# 临时文件
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.swp
+*~
+
+# 独立品牌与宣传设计工程，含导出图和压缩包
+/design/BrandStudio/

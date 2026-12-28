@@ -1,0 +1,59 @@
+# 从源码构建栏间
+
+开发环境为 Apple 芯片 Mac、完整 Xcode 和 Swift 6。部署目标为 macOS 14。工程使用仓库内的 Swift 包和系统库，不需要下载第三方运行时。部署目标不代表所有系统版本都经过测试。
+
+## 无团队构建
+
+不同副本共用标识和用量目录。已有栏间副本时，先取回存放栏内容，结束分享、擦拭和防休眠会话。若要替换应用，先从原版网络设置关闭后台统计，确认已注销后再退出。推荐在独立测试环境中操作。请在源码根目录执行：
+
+```sh
+Scripts/build --standalone
+open .build/Xcode/Build/Products/Debug/BarSpace.app
+```
+
+调试版支持隔离设置界面。在未运行其他实例时，也可以运行下面的命令。隔离实例不写正式偏好，不会自动申请系统权限。系统分享扩展是独立进程，不能把它当作隔离窗口的一部分。
+
+```sh
+.build/Xcode/Build/Products/Debug/BarSpace.app/Contents/MacOS/BarSpace --isolated --settings
+```
+
+## 签名和安装
+
+微信复制的共享存储依赖同一团队签名的宿主与扩展，独立构建只能验证其他功能。请使用自己的 Apple Development 身份和团队，勿索取或提交他人的证书、私钥和本地配置。
+
+- `Scripts/build` 读取已有的有效开发身份。存在多个团队时需要指定 `BARSPACE_TEAM`。仅在选定团队内选择到期最晚的证书。
+- 也可在 Git 忽略的 `Config/Local.xcconfig` 写入个人配置。把下面第一行的占位符换成自己的十位团队编号。环境变量与文件冲突时脚本会停止。
+- `Scripts/stage` 会替换项目内的 `build/BarSpace.app`。不要在日常使用的副本上执行。签名团队变化会影响权限和共享容器，旧组数据不会自动迁移。
+- 主程序和扩展均携带根目录的许可与第三方声明。构建脚本会核对两份资源的内容。开发签名不代表商店发行或公证。
+
+```xcconfig
+DEVELOPMENT_TEAM = YOURTEAMID
+BARSPACE_SIGNING_IDENTITY = Apple Development
+BARSPACE_GROUP = $(DEVELOPMENT_TEAM).app.barspace.shared
+BARSPACE_HOST_PERMISSIONS = Config/App.entitlements
+BARSPACE_SHARE_PERMISSIONS = Config/Share.entitlements
+```
+
+## 应用程序目录
+
+开发构建输出仍为 `BarSpace.app`，系统显示名为「栏间」。日常使用请选择一份用自己身份签名的完整 Release 副本，安装为 `/Applications/栏间.app`。始终保留内部文件名、应用标识和代码签名。项目内的 `Scripts/stage` 不会更新应用程序目录。升级前先从旧版关闭后台统计、保护暂存、结束分享和活动会话，核实备份再正常退出。更新后核对运行路径、签名、共享扩展、系统权限和后台统计状态，避免新旧副本同时运行。
+
+## 退出后统计
+
+后台统计默认关闭，由「设置 → 插件 → 网络」单独控制，与主应用登录启动相互独立。仅在本人同意的测试环境中启用。系统要求批准时，从提示进入登录项。无团队构建用于验证编译和打包，实际登记及跨进程交接请用自己签名的应用单独验证。
+
+随应用编译的 [栏间网络统计](../UsageAgent/UsageAgent.swift) 由 [LaunchAgent 配置](../Config/app.barspace.mac.usage.plist) 指向。它只为当前登录用户工作。退出主程序结束防休眠，服务不阻止系统睡眠。关闭开关或停用网络后确认服务消失，重新启用插件不自动登记。卸载、替换或回退前均先注销，更新后按需重新开启。不要手动复制服务到系统目录。
+
+## 验证
+
+| 命令 | 检查范围 |
+| --- | --- |
+| `Scripts/test` | 双语资源、Swift 包、打包保护、签名选择与原生测试。无需个人证书。 |
+| `TEST_RUNNER_BARSPACE_TIMER_MINUTE=1 Scripts/test` | 包含额外的一分钟计时测试，使用隔离电源驱动。 |
+| `Scripts/check-native -testLanguage en -testRegion US` | 在测试进程内切到英文，复核原生界面。 |
+| `Scripts/check-share` | 需要开发签名。用合成数据、隔离目录和专用剪贴板验证跨进程分享。 |
+| `Scripts/check-awake` | 只读系统状态。不能由此得出合盖运行的结论。 |
+| `Scripts/check-wipe --worker` | 仅绑定测试进程的驱动验证。不得用真实全局输入屏蔽代替。 |
+| `Scripts/icon` | 重新生成正式图标。运行前保留已有资源改动。 |
+
+构建可能使系统登记调试副本。可用 `pluginkit -m -A -D -v -i app.barspace.mac.share` 核对扩展来源，勿直接发布含个人路径的输出。其他说明见[贡献指南](../CONTRIBUTING.md)、[验证边界](VERIFICATION.md)和[工程边界](ARCHITECTURE.md)。

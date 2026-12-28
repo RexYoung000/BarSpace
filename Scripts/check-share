@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mode=run
+if [[ $# == 1 && "$1" == "--retention" ]]; then
+    mode=retention
+elif [[ $# != 0 ]]; then
+    echo "用法：Scripts/check-share [--retention]" >&2
+    exit 64
+fi
+selected="$(/usr/bin/python3 -B Scripts/local_identity.py)"
+read -r team identity <<<"$selected"
+[[ $team =~ ^[A-Z0-9]{10}$ && $identity =~ ^[A-F0-9]{40}$ ]] || exit 65
+root="$PWD/.build/Verification"
+mkdir -p "$root" .build/log
+scratch="$(mktemp -d "$root/Share.XXXXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+args=(--package-path Verification --scratch-path "$root/Products" --jobs "${BARSPACE_JOBS:-3}")
+/usr/bin/swift build "${args[@]}" --product TransferProbe >.build/log/check-share-build.log 2>&1 || {
+    grep -E 'error:|warning:' .build/log/check-share-build.log | cut -c1-260 >&2
+    exit 1
+}
+binary="$(/usr/bin/swift build "${args[@]}" --show-bin-path)/TransferProbe"
+for target in runner publisher consumer; do
+    app="$scratch/$target.app"
+    mkdir -p "$app/Contents/MacOS"
+    cp "$binary" "$app/Contents/MacOS/$target"
+    mkdir -p "$app/Contents/Resources"
+    /usr/bin/ditto "$(dirname "$binary")/BarSpaceModules_BarSpaceCore.bundle" \
+        "$app/Contents/Resources/BarSpaceModules_BarSpaceCore.bundle"
+    cat >"$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>app.barspace.checks.$target</string>
+<key>CFBundleExecutable</key><string>$target</string>
+<key>CFBundleName</key><string>BarSpace $target test</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+EOF
+    case $target in
+        runner) permissions=App ;;
+        publisher) permissions=Share ;;
+        consumer) permissions=ShareStandalone ;;
+    esac
+    sed 's/$(BARSPACE_GROUP)/'"$team"'.app.barspace.shared/g' "Config/$permissions.entitlements" >"$scratch/$target.plist"
+    /usr/bin/codesign --force --sign "$identity" --timestamp=none --identifier "app.barspace.checks.$target" \
+        --options runtime --entitlements "$scratch/$target.plist" "$app" >/dev/null
+    /usr/bin/codesign --verify --strict "$app"
+done
+"$scratch/runner.app/Contents/MacOS/runner" "$mode" "$team.app.barspace.shared" \
+    "$scratch/publisher.app/Contents/MacOS/publisher" "$scratch/consumer.app/Contents/MacOS/consumer"
