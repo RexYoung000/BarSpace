@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.5 (3) Daily · 每日版
+
+- Pin a folder again from Recents without copying its contents. If another folder replaces the original at the same path, BarSpace will not silently pin the replacement.
+- If a temporary text or image file is missing, adding the same content again repairs the existing entry and keeps its group memberships.
+
+文件夹取消固定后，可从「最近复制」重新固定。仍然只保留引用，同一路径换了文件夹不会自动改指新对象。文字或图片的临时文件丢失后，重新加入相同内容可以修复原条目，保留已有分组。
+
 ## 0.1.5 (2) Daily · 每日版
 
 - Scroll Recents or the Shelf with the pointer over a row, a button or the group header. The island routes the wheel event to the visible list without taking keyboard focus.

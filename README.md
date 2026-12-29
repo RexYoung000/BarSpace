@@ -15,7 +15,7 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[0.1.5 (2) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.14)** · Choose Daily in Settings → About and check for updates to try scrolling in the island and glass opacity down to 30%.
+**[0.1.5 (3) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.15)** · Pin a folder again in Recents. If a temporary text or image file disappears, add the same content again. In manual mode, choose Add to Shelf after copying it. Choose Daily in Settings → About to check for updates.
 
 **[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
 
