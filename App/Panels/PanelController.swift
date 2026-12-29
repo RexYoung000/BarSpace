@@ -51,8 +51,12 @@ private final class DetailPanel: NSPanel {
         }
         // Measure the same SwiftUI content before showing the window, avoiding a tall
         // placeholder on the first click. Later status/permission changes can resize it.
-        let probe = NSHostingView(rootView: body.contents.frame(width: maxWidth))
-        let wanted = ceil(probe.fittingSize.height) + 7
+        // Release the measurement view and its temporary AppKit objects before
+        // the visible hosting view allocates its own layout and backing layers.
+        let wanted = autoreleasepool {
+            let probe = NSHostingView(rootView: body.contents.frame(width: maxWidth))
+            return ceil(probe.fittingSize.height) + 7
+        }
         let view = NSHostingView(rootView: body)
         view.sizingOptions = []
         panel.contentView = view

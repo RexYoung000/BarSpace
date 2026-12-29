@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Darwin
 import Foundation
 import Testing
@@ -17,6 +18,34 @@ import BarSpaceCore
         }
         try #require(result == 0)
         return Double(info.ri_phys_footprint) / 1_048_576
+    }
+
+    @Test func preparedHeightMatchesNaturalContentBeforeShowing() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.screens.first)
+        let area = screen.visibleFrame
+        let model = AppModel()
+        try #require(model.testing)
+        let controller = PanelController(model)
+        defer { controller.close(); model.stop() }
+        let routes: [PanelRoute] = [.overview, .detail(.cpu), .detail(.battery), .detail(.network),
+                                    .detail(.memory), .detail(.disk), .detail(.shelf), .detail(.wipe),
+                                    .detail(.awake), .overview]
+        for route in routes {
+            let anchor = MenuAnchor(screen: screen,
+                                    column: .init(x: area.midX, y: area.maxY, width: 24, height: 1))
+            let window = controller.prepare(route, anchor: anchor)
+            let frame = window.frame
+            let host = try #require(window.contentView as? NSHostingView<PanelView>)
+            let probe = NSHostingView(rootView: host.rootView.contents.frame(width: frame.width)
+                .environment(\.displayScale, window.backingScaleFactor))
+            let height = ceil(probe.fittingSize.height) + 7
+            let expected = PopoverPlacement(anchor: anchor.column, panel: .init(width: 400, height: height),
+                                            visible: area)
+            #expect(frame == expected.frame, "Initial placement: \(route)")
+            #expect(host.rootView.size.height == height)
+            #expect(!window.isVisible)
+        }
     }
 
     @Test func offscreenPanelLifecycle() async throws {

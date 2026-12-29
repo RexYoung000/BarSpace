@@ -3,10 +3,11 @@ import BarSpaceCore
 import BarSpaceSystem
 
 struct PanelBackdrop: Shape {
+    static let cornerRadius: CGFloat = 13
     var tip: CGFloat?
     func path(in rect: CGRect) -> Path {
         let y = rect.minY + 7, xmax = rect.maxX, ymax = rect.maxY
-        let radius: CGFloat = 13
+        let radius = Self.cornerRadius
         guard let tip else {
             let body = CGRect(x: rect.minX, y: y, width: rect.width, height: max(0, ymax - y))
             return Path(roundedRect: body, cornerRadius: radius)
@@ -53,6 +54,8 @@ struct PanelSeparator: View {
 private struct PanelSurface: ViewModifier {
     let shape: PanelBackdrop
     let opacity: Int
+    @Environment(\.pixelLength) private var pixel
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
@@ -61,13 +64,36 @@ private struct PanelSurface: ViewModifier {
                 .clipShape(shape)
                 .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
         } else if #available(macOS 26.0, *) {
+            // Keep a single system surface and the original menu anchor.
+            // Applying opacity to the content itself would also fade text and controls.
+            // Hiding this background from accessibility also hides the enclosing
+            // scroll area on macOS. Color.clear has no semantics of its own.
             content.clipShape(shape).background {
-                shape.nativeGlass(opacity: opacity)
+                glass
+                    .opacity(Double(opacity) / 100)
+                    .allowsHitTesting(false)
             }
         } else {
             content.background(.thickMaterial, in: shape)
                 .clipShape(shape)
                 .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
+        }
+    }
+    // A custom glass path with a tip allocates a large transient graphics
+    // surface on macOS 27. Clip one standard glass surface to the same path.
+    @available(macOS 26, *)
+    @ViewBuilder private var glass: some View {
+        if shape.tip == nil {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            Color.clear.glassEffect(.regular, in: .rect(cornerRadius: PanelBackdrop.cornerRadius, style: .circular))
+                .clipShape(shape)
+                .overlay {
+                    // Restore only the rim clipped off along the top edge.
+                    shape.stroke(.black.opacity(scheme == .dark ? 0.38 : 0.21), lineWidth: pixel)
+                        .offset(y: -pixel / 2)
+                        .mask(alignment: .top) { Rectangle().frame(height: 7 + PanelBackdrop.cornerRadius) }
+                }
         }
     }
 }

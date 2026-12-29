@@ -207,7 +207,7 @@ struct SettingsRoot: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 9) {
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: NSImage.barSpaceIcon)
                     .resizable().interpolation(.high).frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.text("App.name")).font(.system(size: 16, weight: .bold))

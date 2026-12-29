@@ -1,6 +1,16 @@
 import SwiftUI
 import BarSpaceCore
 
+// Accessory mode does not need to decode the full ICNS at launch. Keep the
+// original multi-resolution artwork for the Dock and in-app icon consumers.
+@MainActor extension NSImage {
+    static let barSpaceIcon: NSImage = {
+        guard let url = Bundle.main.url(forResource: "BarSpace", withExtension: "icns"),
+              let icon = NSImage(contentsOf: url) else { return NSApp.applicationIconImage }
+        return icon
+    }()
+}
+
 extension PluginID {
     var tint: Color {
         switch self {

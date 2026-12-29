@@ -33,7 +33,7 @@ import BarSpaceCore
         guard let origin, hypot(point.x - origin.x, point.y - origin.y) >= 3 else { return }
         self.origin = nil
         guard let item = Self.makeItem(for: appURL, at: convert(point, from: nil),
-                                       icon: NSApp.applicationIconImage) else {
+                                       icon: NSImage.barSpaceIcon) else {
             NSSound.beep()
             return
         }
@@ -77,7 +77,7 @@ struct PermissionAppDrag: View {
                     }
                 }
             }.foregroundStyle(.secondary)
-            Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high)
+            Image(nsImage: NSImage.barSpaceIcon).resizable().interpolation(.high)
                 .frame(width: 30, height: 30)
             Text(L10n.text("App.name")).font(.system(size: 13, weight: .semibold)).fixedSize()
             if destination != nil {

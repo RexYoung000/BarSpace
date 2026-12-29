@@ -384,6 +384,47 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         #expect(Bool(expanded != original))
     }
 
+    @Test func compactTrendRedrawsWithGapsInTheSameView() async throws {
+        _ = NSApplication.shared
+        func plot(gap: ClosedRange<Int>) -> TrendView {
+            var readings = Readings()
+            var history = History()
+            for second in 0...60 {
+                readings[.cpuLoad] = gap.contains(second) ? nil : 50
+                history.add(readings, at: Double(second), enabled: [.cpu])
+            }
+            return TrendView(history: history, primary: .cpuLoad, color: .blue, small: true)
+        }
+
+        let bounds = CGRect(x: 0, y: 0, width: 180, height: 36)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: plot(gap: 25...35))
+        view.sizingOptions = []
+        window.contentView = view
+        func paintedColumns() async throws -> [Bool] {
+            try await Task.sleep(for: .milliseconds(80))
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return [1, 2, 3].map { quarter in
+                let x = quarter * bitmap.pixelsWide / 4
+                return (0..<bitmap.pixelsHigh).contains { y in
+                    (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5
+                }
+            }
+        }
+        let first = try await paintedColumns()
+        #expect(first == [true, false, true])
+        view.rootView = plot(gap: 10...20)
+        let next = try await paintedColumns()
+        #expect(next == [false, true, true])
+        #expect(!window.isVisible)
+    }
+
     @Test func sparklineRemainsVisibleWithoutData() throws {
         _ = NSApplication.shared
         var p = Preferences()
