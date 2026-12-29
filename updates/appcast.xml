@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>栏间</title>
+        <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
+        <item>
+            <title>0.1.4 (2) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 12:26:47 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (2) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (2) 每日版&lt;br&gt;可选记录最近复制的内容，固定后仍保留在「最近复制」。退出栏间或停用剪贴板会清空暂存，包括固定项。&lt;br&gt;macOS 26 起使用原生 Regular 玻璃，可在「设置 → 通用」调节面板背景不透明度。充电上限改用分段按钮。&lt;br&gt;「关于」显示已安装版本和更新通道。要继续收到每日版，请选择「每日版」。切回稳定版后等待更新的稳定版，不自动降级。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (2) Daily&lt;br&gt;Opt in to clipboard history and pin items without removing them from Recents. Quitting or disabling Clipboard clears all temporary items, including pins.&lt;br&gt;Adjust native Regular glass in Settings → General on macOS 26 or later. The charge limit now uses separate buttons.&lt;br&gt;Select Daily in Settings → About for future previews. Switching to Stable waits for a newer stable release.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.6/BarSpace-0.1.4-daily.6.dmg" length="9959519" type="application/octet-stream" sparkle:edSignature="5U3HXBMch8hMsR475OTZdKCh2+6ajv7UKHeKp+4jfjD3yawW3t0Rsjot3NNj1xDpPc9mHDBRzivN+GyZchAXCg=="></enclosure>
+        </item>
+    <item>
+            <title>0.1.4</title>
+            <pubDate>Tue, 29 Dec 2026 01:52:32 +0800</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (1)</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 · 关闭设置后，预览也跟着停下来&lt;br&gt;&lt;br&gt;关闭或最小化设置后，菜单栏预览停止绘制，系统监测照常刷新。&lt;br&gt;插件页可以直接搜「网速」「剪贴板」「防休眠」了。&lt;br&gt;想写自己的插件？到「设置 → 插件 → 添加插件」导出世界时钟示例，改好城市后从文件夹添加即可。&lt;br&gt;充电时，短暂的电流波动不再让闪电图标来回切换。&lt;br&gt;&lt;br&gt;安装会重启栏间，请先取回存放栏内容，结束进行中的分享、擦拭和防休眠任务。&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4/BarSpace-0.1.4.dmg" length="10161256" type="application/octet-stream" sparkle:edSignature="pV0QzFY95v6cthNrX2280XXyUFCrmNLsCe+PqGdNRmEZO+9ADIf75kaCp7+pTnWUe1MA+SVUFcoBER+SdOOfBQ=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: v6Vp5s6xHl1GDfScxqJGlDTwBcc23eNH/U16ElW1wU3B3BrfKJF8Ee2ElnGvNYfL6r7AQHctXOTbHr9tZsVXDg==
+length: 3508
+-->
