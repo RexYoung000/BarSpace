@@ -72,7 +72,7 @@ import Testing
     @Test func clickToolTypeAndEdit() throws {
         _ = NSApplication.shared
         let sink = ShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
         let rect = CGRect(x: 44, y: 33, width: 430, height: 195)
         let view = ShotCanvas(frame: try source(), windows: [rect], controller: controller)
         let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
@@ -136,7 +136,7 @@ import Testing
     @Test func dragResizeAndPixelSteps() throws {
         _ = NSApplication.shared
         let sink = ShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
         let view = ShotCanvas(frame: try source(), windows: [], controller: controller)
         let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
         panel.contentView = view
@@ -187,7 +187,7 @@ import Testing
     @Test func resizeCursorsAndShelfButton() throws {
         _ = NSApplication.shared
         let sink = ShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
         let view = ShotCanvas(frame: try source(), windows: [], controller: controller)
         let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
         panel.contentView = view
@@ -228,7 +228,7 @@ import Testing
     @Test func hintsFollowHoverAndClearOnRefresh() async throws {
         _ = NSApplication.shared
         let sink = ShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
         let view = ShotCanvas(frame: try source(), windows: [], controller: controller)
         let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
         panel.contentView = view
@@ -287,15 +287,15 @@ import Testing
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sink = ShotSink()
-        let first = ScreenshotController(output: sink, defaults: defaults) {}
+        let first = ScreenshotController(output: sink, defaults: defaults, clipboardRevision: { 0 }) {}
         first.assign(shortcut)
         first.assign(optionA)
         first.options.toShelf = true
         first.options[.arrow].ink = .blue
-        let restored = ScreenshotController(output: sink, defaults: defaults) {}
+        let restored = ScreenshotController(output: sink, defaults: defaults, clipboardRevision: { 0 }) {}
         #expect(restored.shortcut == optionA)
         restored.assign(nil)
-        let cleared = ScreenshotController(output: sink, defaults: defaults) {}
+        let cleared = ScreenshotController(output: sink, defaults: defaults, clipboardRevision: { 0 }) {}
         #expect(cleared.shortcut == nil)
         #expect(restored.options.toShelf && restored.options[.arrow].ink == .blue)
         #expect(restored.options[.text].ink == .red)
@@ -305,7 +305,7 @@ import Testing
     @Test func interruptedShortcutRecordingKeepsBinding() throws {
         _ = NSApplication.shared
         let sink = ShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
         let event = try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0,
@@ -339,7 +339,7 @@ import Testing
     @Test func islandPreservesLatestCopyUntilAnOlderScreenshotIsChosen() async throws {
         _ = NSApplication.shared
         let sink = ShelfShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { sink.board.changeCount }) {}
         defer {
             controller.enable(false)
             sink.model.stop()
@@ -365,7 +365,7 @@ import Testing
             let expected = try frame.png(area, marks: canvas.marks)
             controller.options.toShelf = save
             controller.finish(canvas, save: false)
-            for _ in 0..<150 where sink.receipts.count == i { try await Task.sleep(for: .milliseconds(10)) }
+            await controller.waitForCurrentJob()
             try #require(sink.receipts.count == i + 1)
             #expect(sink.receipts.last == (save ? .saved : .copied))
             let generation = sink.board.changeCount
@@ -381,10 +381,83 @@ import Testing
         #expect(sink.board.data(forType: .png) == original.data)
     }
 
+    @Test func singleFrameHandlesMissingLateAndCancelledResponses() async throws {
+        let stale = try source(0).image
+        let fresh = try source(1).image
+        await #expect(throws: ShotFailure.timedOut) {
+            _ = try await ScreenshotFrameReader.singleFrame { $0(nil, nil) }
+        }
+        await #expect(throws: ShotFailure.permission) {
+            _ = try await ScreenshotFrameReader.singleFrame { $0(nil, ShotFailure.permission) }
+        }
+        var late: (@Sendable (CGImage?, Error?) -> Void)?
+        await #expect(throws: ShotFailure.timedOut) {
+            _ = try await ScreenshotFrameReader.singleFrame(timeout: .milliseconds(10)) { late = $0 }
+        }
+        let reply = try #require(late)
+        let next = try await ScreenshotFrameReader.singleFrame { complete in
+            reply(stale, nil)
+            complete(fresh, nil)
+        }
+        #expect(next === fresh)
+        let cancelled = Task { @MainActor in
+            try await ScreenshotFrameReader.singleFrame { complete in
+                withUnsafeCurrentTask { $0?.cancel() }
+                complete(stale, nil)
+            }
+        }
+        await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
+    }
+
+    @Test func newerCopyDuringExportWins() async throws {
+        _ = NSApplication.shared
+        let sink = ShelfShotSink()
+        let board = sink.board
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { board.changeCount }) {}
+        defer {
+            controller.enable(false)
+            sink.model.stop()
+            board.releaseGlobally()
+        }
+        controller.enable(true)
+        let canvas = ShotCanvas(frame: try source(), windows: [], controller: controller)
+        canvas.selection = CGRect(x: 5, y: 8, width: 220, height: 90)
+        for save in [false, true] {
+            controller.options.toShelf = save
+            board.clearContents()
+            try #require(board.setString("before", forType: .string))
+            controller.finish(canvas, save: false)
+            // We still own the main actor. This write is strictly after confirmation
+            // and before the export task can hand the PNG to the host.
+            board.clearContents()
+            try #require(board.setString("newer", forType: .string))
+            let newer = board.changeCount
+            await controller.waitForCurrentJob()
+            #expect(board.changeCount == newer)
+            #expect(board.string(forType: .string) == "newer")
+            #expect(sink.receipts.isEmpty)
+            #expect(sink.model.shelf.items.isEmpty)
+        }
+        controller.finish(canvas, save: false)
+        board.clearContents()
+        let cleared = board.changeCount
+        await controller.waitForCurrentJob()
+        #expect(board.changeCount == cleared)
+        #expect(sink.receipts.isEmpty)
+        #expect(sink.model.shelf.items.isEmpty)
+
+        // The next confirmation starts with its own revision.
+        controller.finish(canvas, save: false)
+        await controller.waitForCurrentJob()
+        #expect(sink.receipts == [.saved])
+        #expect(sink.model.shelf.items.count == 1)
+        #expect(board.data(forType: .png) != nil)
+    }
+
     @Test func cancelAndDoubleConfirmation() async throws {
         _ = NSApplication.shared
         let sink = ShotSink()
-        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
         controller.enable(true)
         defer { controller.enable(false) }
         #expect(!controller.options.toShelf && controller.shortcut == nil)
@@ -392,13 +465,13 @@ import Testing
         canvas.selection = CGRect(x: 2, y: 2, width: 36, height: 45)
         controller.finish(canvas, save: false)
         controller.enable(false)
-        try await Task.sleep(for: .milliseconds(50))
+        await controller.waitForCurrentJob()
         #expect(sink.calls.isEmpty)
         controller.enable(true)
         controller.options.toShelf = true
         controller.finish(canvas, save: false)
         controller.finish(canvas, save: false)
-        for _ in 0..<100 where sink.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await controller.waitForCurrentJob()
         #expect(sink.calls.count == 1)
         #expect(sink.calls.first?.1 == true)
         let data = try #require(sink.calls.first?.0)

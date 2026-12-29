@@ -10,6 +10,7 @@
 "Capture.setup" = "Set a shortcut to start capturing.";
 "Capture.permission" = "Allow screen recording for BarSpace in System Settings, then try again.";
 "Capture.settings" = "Open System Settings";
+"Capture.timedOut" = "Screen capture timed out. Press the shortcut again.";
 "Capture.failed" = "Capture failed. Check Screen Recording access and connected displays.";
 "Capture.export" = "Could not create a PNG. Capture again.";
 "Capture.shelf" = "Also add to Shelf";
@@ -18,6 +19,7 @@
 "Capture.recorded" = "Copied and added to Recents";
 "Capture.saved" = "Copied and added to Shelf";
 "Capture.warning" = "Copied. %@";
+"Capture.clipboardChanged" = "The clipboard changed. This screenshot was not copied.";
 "Capture.fileOnly" = "Saved as PNG. %@";
 "Capture.rect" = "Rectangle";
 "Capture.ellipse" = "Ellipse";

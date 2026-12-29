@@ -28,6 +28,41 @@ final class ScreenshotFrameReader: NSObject, SCStreamOutput, SCStreamDelegate {
         result.continuation.finish()
     }
 
+    // The system may complete with neither an image nor an error on timeout.
+    // The async SDK overlay force-unwraps that result. Keep the optional callback.
+    @MainActor static func singleFrame(
+        timeout: Duration = .milliseconds(1500),
+        request: (@escaping @Sendable (CGImage?, Error?) -> Void) -> Void
+    ) async throws -> CGImage {
+        try Task.checkCancellation()
+        let (frames, response) = AsyncThrowingStream<CGImage, Error>.makeStream(
+            bufferingPolicy: .bufferingOldest(1))
+        let deadline = Task {
+            try await Task.sleep(for: timeout)
+            response.finish(throwing: ShotFailure.timedOut)
+        }
+        defer {
+            deadline.cancel()
+            response.finish()
+        }
+        request { image, error in
+            if let error {
+                response.finish(throwing: error)
+            } else if let image {
+                response.yield(image)
+                response.finish()
+            } else {
+                response.finish(throwing: ShotFailure.timedOut)
+            }
+        }
+        for try await image in frames {
+            try Task.checkCancellation()
+            return image
+        }
+        try Task.checkCancellation()
+        throw ShotFailure.failed
+    }
+
     @MainActor static func capture(filter: SCContentFilter, configuration: SCStreamConfiguration) async throws -> CGImage {
         let receiver = ScreenshotFrameReader()
         configuration.queueDepth = 3

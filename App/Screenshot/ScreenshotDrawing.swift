@@ -285,6 +285,6 @@ struct ShotFrame: Sendable {
 }
 
 enum ShotFailure: String, LocalizedError {
-    case failed, export, permission
+    case failed, export, permission, clipboardChanged, timedOut
     var errorDescription: String? { L10n.text("Capture.\(rawValue)") }
 }

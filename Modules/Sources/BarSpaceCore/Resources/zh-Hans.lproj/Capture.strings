@@ -10,6 +10,7 @@
 "Capture.setup" = "请先设置截图快捷键。";
 "Capture.permission" = "请在系统设置中允许栏间录制屏幕，再试一次。";
 "Capture.settings" = "打开系统设置";
+"Capture.timedOut" = "取屏超时，请重新按下截图快捷键。";
 "Capture.failed" = "截图失败，请检查屏幕录制权限与显示器连接。";
 "Capture.export" = "无法生成 PNG，请重新截图。";
 "Capture.shelf" = "同时加入存放栏";
@@ -18,6 +19,7 @@
 "Capture.recorded" = "已复制并加入最近复制";
 "Capture.saved" = "已复制并加入存放栏";
 "Capture.warning" = "已复制。%@";
+"Capture.clipboardChanged" = "剪贴板已有更新，未复制本次截图。";
 "Capture.fileOnly" = "已存为 PNG。%@";
 "Capture.rect" = "矩形";
 "Capture.ellipse" = "椭圆";

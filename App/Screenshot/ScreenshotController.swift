@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
     @ObservationIgnored private weak var output: (any ScreenshotOutput)?
     private let defaults: UserDefaults?
     private let hotKey: ScreenshotHotKey
+    private let clipboardRevision: () -> Int
     private(set) var shortcut: ScreenshotShortcut?
     var issue: String?
     var options: ShotOptions {
@@ -27,9 +28,13 @@ import UniformTypeIdentifiers
         return .ready
     }
 
-    init(output: any ScreenshotOutput, defaults: UserDefaults?, trigger: @escaping () -> Void) {
+    init(
+        output: any ScreenshotOutput, defaults: UserDefaults?, clipboardRevision: @escaping () -> Int,
+        trigger: @escaping () -> Void
+    ) {
         self.output = output
         self.defaults = defaults
+        self.clipboardRevision = clipboardRevision
         hotKey = ScreenshotHotKey(trigger)
         shortcut = defaults?.data(forKey: "capture.shortcut").flatMap {
             try? JSONDecoder().decode(ScreenshotShortcut.self, from: $0)
@@ -92,16 +97,43 @@ import UniformTypeIdentifiers
         cancel()
     }
 
-    // Enumerating all shareable windows can block consecutive captures for seconds.
-    // Keep only display descriptors. Window hit testing and pixels are always fresh.
-    private func display(for id: CGDirectDisplayID) async throws -> SCDisplay {
-        if let known = displays.first(where: { $0.displayID == id }) { return known }
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-        try Task.checkCancellation()
-        displays = content.displays
+    private func snapshot(of screen: NSScreen) async throws -> (image: CGImage, bounds: CGRect) {
+        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        else { throw ShotFailure.failed }
+        let bounds = CGDisplayBounds(id)
+        guard !bounds.isEmpty else { throw ShotFailure.failed }
+        let width = Int((screen.frame.width * screen.backingScaleFactor).rounded())
+        let height = Int((screen.frame.height * screen.backingScaleFactor).rounded())
+
+        // A new SCStream can block for seconds waiting for the previous stream to stop.
+        // Capture a display at a time in global Quartz points, without enumerating windows.
+        if #available(macOS 15.2, *) {
+            let image = try await ScreenshotFrameReader.singleFrame { completion in
+                SCScreenshotManager.captureImage(in: bounds, completionHandler: completion)
+            }
+            if image.width == width, image.height == height { return (image, bounds) }
+        }
+
+        // Older systems and displays with a different output scale need explicit dimensions.
+        if !displays.contains(where: { $0.displayID == id }) {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            try Task.checkCancellation()
+            displays = content.displays
+        }
         guard let display = displays.first(where: { $0.displayID == id }) else { throw ShotFailure.failed }
-        return display
+        let config = SCStreamConfiguration()
+        config.width = width
+        config.height = height
+        config.showsCursor = false
+        let image = try await ScreenshotFrameReader.capture(
+            filter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
+        guard image.width == width, image.height == height else { throw ShotFailure.failed }
+        return (image, display.frame)
     }
+
+    #if BARSPACE_NATIVE_TESTS
+        func waitForCurrentJob() async { await job?.value }
+    #endif
 
     func cancel() {
         job?.cancel()
@@ -139,18 +171,10 @@ import UniformTypeIdentifiers
                     }
                 for screen in NSScreen.screens {
                     try Task.checkCancellation()
-                    guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-                    else { throw ShotFailure.failed }
-                    let display = try await display(for: id)
-                    let config = SCStreamConfiguration()
-                    config.width = Int(screen.frame.width * screen.backingScaleFactor)
-                    config.height = Int(screen.frame.height * screen.backingScaleFactor)
-                    config.showsCursor = false
-                    let image = try await ScreenshotFrameReader.capture(
-                        filter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
+                    let (image, bounds) = try await snapshot(of: screen)
                     let rects = windows.compactMap { rect -> CGRect? in
-                        let r = rect.intersection(display.frame)
-                        return r.isEmpty ? nil : r.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+                        let r = rect.intersection(bounds)
+                        return r.isEmpty ? nil : r.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
                     }
                     frozen.append((screen, ShotFrame(image: image, size: screen.frame.size), rects))
                 }
@@ -218,6 +242,9 @@ import UniformTypeIdentifiers
             }
             destination = url
         }
+        // Snapshot synchronously, before dismissing the selection or scheduling PNG work.
+        // The host continues checking for newer copies while staging the result.
+        let revision = clipboardRevision()
         let frame = canvas.source
         let marks = canvas.marks
         let shelf = options.toShelf
@@ -246,6 +273,7 @@ import UniformTypeIdentifiers
                     defaults?.set(file.deletingLastPathComponent(), forKey: "capture.folder")
                 }
                 guard let output, active else { return }
+                guard clipboardRevision() == revision else { throw ShotFailure.clipboardChanged }
                 let receipt = try await output.publishScreenshot(png: png, saveToShelf: shelf)
                 try Task.checkCancellation()
                 if case .copiedWithWarning = receipt {
@@ -277,6 +305,10 @@ import UniformTypeIdentifiers
 
     private func showError(_ error: Error) {
         let denied = !CGPreflightScreenCaptureAccess()
+        if !denied, error as? ShotFailure == .timedOut {
+            feedback(error.localizedDescription, screen: NSScreen.main, warning: true)
+            return
+        }
         let message = denied ? ShotFailure.permission.localizedDescription : error.localizedDescription
         issue = message
         let alert = NSAlert()

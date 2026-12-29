@@ -96,7 +96,10 @@ enum SettingsLink: CaseIterable {
     let sharing: SharingService
     let updates = SoftwareUpdates()
     let shelf = ShelfStore()
-    @ObservationIgnored lazy var screenshot = ScreenshotController(output: self, defaults: testing ? nil : .standard) { [weak self] in
+    @ObservationIgnored lazy var screenshot = ScreenshotController(
+        output: self, defaults: testing ? nil : .standard,
+        clipboardRevision: { NSPasteboard.general.changeCount }
+    ) { [weak self] in
         self?.openTool(.screenshot, at: .hotKey)
     }
 
