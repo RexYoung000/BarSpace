@@ -15,10 +15,16 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[Try 0.1.4 (4) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.8)** · Install manually once, then choose Daily in Settings → About for future previews. [Screenshot plugin API](doc/PLUGINS.md#截图插件交付成图)
+**[Try 0.1.4 (5) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.9)** · Install manually once, then choose Daily in Settings → About for future previews. [Screenshot plugin API](doc/PLUGINS.md#截图插件交付成图)
 
 <p align="center">
-  <img src="doc/images/IslandShelf.png" width="430" alt="BarSpace showing five system readings, three quick actions and two items on the Clipboard Shelf">
+  <strong>Menu bar</strong><br>
+  <img src="doc/images/MenuBar.png" width="480" alt="CPU stacked above memory in the menu bar, alongside upload and download speeds, battery level and estimated runtime">
+</p>
+
+<p align="center">
+  <strong>Dynamic Island</strong><br>
+  <img src="doc/images/Island.png" width="480" alt="The expanded island shows CPU, memory, free disk space, network speeds and battery, with shortcuts to Clipboard, Cleaning Mode and Settings">
 </p>
 
 ## Set up your menu bar

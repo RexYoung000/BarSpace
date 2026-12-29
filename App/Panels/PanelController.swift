@@ -44,23 +44,21 @@ private final class DetailPanel: NSPanel {
         origin = anchor
         model.panel = route
         panel.title = L10n.format("UI.window.title", L10n.text("App.name"), route.title)
-        let maxWidth = min(400, max(120, anchor.screen.visibleFrame.width - 12))
+        var initialHeight: CGFloat?
+        var measuring = true
         let body = PanelView(model: model, size: size, route: route, navigation: panel.navigation) { [weak self] value in
             guard self?.model.panel == route else { return }
-            self?.resize(value)
+            if measuring { initialHeight = value } else { self?.resize(value) }
         }
-        // Measure the same SwiftUI content before showing the window, avoiding a tall
-        // placeholder on the first click. Later status/permission changes can resize it.
-        // Release the measurement view and its temporary AppKit objects before
-        // the visible hosting view allocates its own layout and backing layers.
-        let wanted = autoreleasepool {
-            let probe = NSHostingView(rootView: body.contents.frame(width: maxWidth))
-            return ceil(probe.fittingSize.height) + 7
-        }
+        // Measure the real content before ordering the window in. Its geometry
+        // callback reports the unconstrained height inside the scroll view.
         let view = NSHostingView(rootView: body)
         view.sizingOptions = []
+        resize(size.height)
         panel.contentView = view
-        resize(wanted)
+        view.layoutSubtreeIfNeeded()
+        measuring = false
+        if let initialHeight { resize(initialHeight) }
         return panel
     }
 
@@ -78,7 +76,7 @@ private final class DetailPanel: NSPanel {
         if size.height != value { size.height = value }
         if size.maximum != result.frame.height { size.maximum = result.frame.height }
         if panel.frame != result.frame {
-            panel.setFrame(result.frame, display: true)
+            panel.setFrame(result.frame, display: false)
             panel.invalidateShadow()
         }
     }

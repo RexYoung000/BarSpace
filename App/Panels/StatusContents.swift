@@ -257,11 +257,12 @@ struct StatusDetails: View {
     }
 
     private var battery: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        let input = PowerInputDisplay(r.battery)
+        return VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 4) {
                 MetricBlock(label: L10n.text("UI.battery.level"), value: r.string(.level), size: 22, color: id.tint)
                 MetricBlock(label: L10n.text("UI.battery.supply"), value: r.string(.supply), size: 15)
-                if let input = PowerInputDisplay(r.battery) {
+                if let input {
                     MetricBlock(label: input.label, value: input.value, size: 17)
                         .accessibilityLabel(input.spoken).accessibilityValue("")
                         .accessibilityHint(input.help).help(input.help)
@@ -295,7 +296,7 @@ struct StatusDetails: View {
                     HStack {
                         Text(L10n.text("UI.battery.power")).font(.system(size: 12, weight: .medium))
                         Spacer()
-                        if r.battery.state == .charging, PowerInputDisplay(r.battery) != nil,
+                        if r.battery.state == .charging, input != nil,
                            let minutes = BatteryInfo.validDuration(r.battery.minutesToFull) {
                             Text(L10n.format("UI.battery.fullEstimate", Format.duration(minutes, compact: true)))
                                 .font(.system(size: 11)).foregroundStyle(.secondary)

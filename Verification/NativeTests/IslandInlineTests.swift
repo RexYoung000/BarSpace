@@ -5,6 +5,158 @@ import Testing
 
 @Suite("灵动岛同页存放栏", .serialized)
 @MainActor struct IslandInlineTests {
+    @Test func localizedIslandTitlesStayOutsideCameraMask() throws {
+        for width: CGFloat in [185, 200, 240] {
+            let edge = (1512 - width) / 2
+            let plan = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), topInset: 32,
+                leading: CGRect(x: 0, y: 950, width: edge, height: 32),
+                trailing: CGRect(x: 1512 - edge, y: 950, width: edge, height: 32),
+                showLeft: false, showRight: false, showMetrics: true)
+            for name in ["BarSpace", "栏间"] {
+                let title = IslandHeaderTitle(name: name, geometry: plan)
+                    .padding(.leading, IslandHeaderTitle.inset)
+                    .frame(width: plan.expanded.width, height: plan.headerHeight, alignment: .leading)
+                    .background(Color.black)
+                let renderer = ImageRenderer(content: title)
+                renderer.scale = 2
+                let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+                let start = Int((plan.exclusion.minX - plan.expanded.minX - CameraShade.overscan) * 2)
+                var rightmost = 0
+                for y in 0..<image.pixelsHigh {
+                    for x in 0..<min(image.pixelsWide, start + 80) {
+                        if (image.colorAt(x: x, y: y)?.redComponent ?? 0) > 0.1 { rightmost = max(rightmost, x) }
+                    }
+                }
+                #expect(rightmost > 50 && rightmost < start)
+            }
+        }
+    }
+
+    @Test func cameraShadeCoversTheNotchAndEndsBeforeMetrics() throws {
+        for height in [32, 34, 38] {
+            let shade = CameraShade(width: 200, height: CGFloat(height))
+                .frame(width: 450, height: CGFloat(height + 32), alignment: .top)
+            let renderer = ImageRenderer(content: shade)
+            renderer.scale = 2
+            let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            #expect(image.pixelsWide == 900 && image.pixelsHigh == 2 * (height + 32))
+            for x in [242, 450, 657] {
+                #expect(image.colorAt(x: x, y: 2 * height - 1)?.alphaComponent == 1)
+                let fade = try #require(image.colorAt(x: x, y: 2 * height + 3)?.alphaComponent)
+                #expect(fade > 0 && fade < 1)
+            }
+            for x in [16, 882] {
+                let top = try #require(image.colorAt(x: x, y: 2)?.alphaComponent)
+                let title = try #require(image.colorAt(x: x, y: 40)?.alphaComponent)
+                #expect(top > title && title < 0.5)
+            }
+            // Independently check all columns, immediately below the agreed line.
+            var shaded = 0
+            for y in (2 * (height + 3))..<image.pixelsHigh {
+                for x in 0..<image.pixelsWide {
+                    if image.colorAt(x: x, y: y)?.alphaComponent != 0 { shaded += 1 }
+                }
+            }
+            #expect(shaded == 0)
+        }
+    }
+
+    @Test func shoulderGeometryAndShelfKeepTheOriginalBody() throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        let plan = IslandGeometry(screen: CGRect(x: -1440, y: 0, width: 1440, height: 900), topInset: 34,
+            leading: CGRect(x: -1440, y: 866, width: 620, height: 34),
+            trailing: CGRect(x: -620, y: 866, width: 620, height: 34),
+            showLeft: false, showRight: true, showMetrics: true)
+        try #require(plan.notched && plan.exclusion.width == 200)
+        state.geometry = plan
+        #expect(state.panelFrame(for: model) == plan.trigger)
+        state.phase = .notice(.copied)
+        #expect(state.panelFrame(for: model) == plan.message)
+        state.beginFileOffer()
+        let drop = try #require(state.panelFrame(for: model))
+        #expect(drop.width == plan.expanded.width && drop.height == 94 && drop.maxY == 900)
+        state.dropActive = false
+        state.phase = .open
+        let open = try #require(state.panelFrame(for: model))
+        #expect(plan.interactionFrame(in: open) == plan.expanded)
+        #expect(plan.interactionFrame(in: plan.trigger) == plan.trigger)
+        if #available(macOS 26.0, *) {
+            #expect(open == plan.expanded.insetBy(dx: -9, dy: 0))
+            let path = IslandOutline(reach: plan.shoulderReach).path(in: CGRect(origin: .zero, size: open.size))
+            for x in [CGFloat(6), open.width - 6] {
+                #expect(path.contains(CGPoint(x: x, y: 1)))
+                #expect(!path.contains(CGPoint(x: x, y: 10)))
+            }
+        } else {
+            #expect(open == plan.expanded)
+        }
+        state.phase = .pinned
+        #expect(state.panelFrame(for: model) == open)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try #require(board.setString("Synthetic row", forType: .string))
+        try #require(model.shelf.capture(from: board))
+        let filled = try #require(state.panelFrame(for: model))
+        #expect(filled.minX == open.minX && filled.width == open.width)
+        #expect(filled.maxY == open.maxY && filled.height > open.height)
+        #expect(plan.interactionFrame(in: filled).width == plan.expanded.width)
+        state.phase = .resting
+        #expect(state.panelFrame(for: model) == plan.trigger)
+    }
+
+    @Test func fileOfferCanCrossBothShouldersWithoutExiting() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        state.phase = .pinned
+        let plan = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), topInset: 32,
+            leading: CGRect(x: 0, y: 868, width: 620, height: 32),
+            trailing: CGRect(x: 820, y: 868, width: 620, height: 32),
+            showLeft: true, showRight: true, showMetrics: true)
+        state.geometry = plan
+        let view = IslandTrackingView(rootView: IslandView(model: model, state: state))
+        view.sizingOptions = []
+        let bounds = CGRect(origin: .zero, size: plan.expandedSurface.size)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.frame = bounds
+        let drag = ShoulderDrag()
+        defer { window.contentView = nil; window.close(); drag.draggingPasteboard.releaseGlobally() }
+        try #require(drag.draggingPasteboard.setString("file:///BarSpace-test.txt", forType: .fileURL))
+        var offers = 0, receives = 0
+        view.offerShelf = { offers += 1; state.beginFileOffer(); return true }
+        view.endOffer = { state.dropActive = false }
+        view.receiveFiles = { _ in receives += 1; state.dropActive = false; return true }
+        let left = CGPoint(x: 3, y: 30), right = CGPoint(x: bounds.width - 3, y: 30)
+        let body = CGPoint(x: bounds.midX, y: 30)
+        #expect(view.hitTest(left) == nil && view.hitTest(right) == nil)
+        drag.draggingLocation = left
+        #expect(view.draggingEntered(drag).isEmpty && !state.dropActive)
+        drag.draggingLocation = body
+        #expect(view.draggingUpdated(drag) == .copy && state.dropActive)
+        #expect(view.draggingUpdated(drag) == .copy && offers == 1)
+        drag.draggingLocation = right
+        #expect(view.draggingUpdated(drag).isEmpty && !state.dropActive)
+        #expect(!view.prepareForDragOperation(drag) && !view.performDragOperation(drag))
+        drag.draggingLocation = body
+        #expect(view.draggingUpdated(drag) == .copy && offers == 2)
+        #expect(view.prepareForDragOperation(drag) && view.performDragOperation(drag))
+        #expect(receives == 1 && !state.dropActive)
+        #expect(view.draggingEntered(drag) == .copy)
+        drag.draggingSourceOperationMask = .move
+        #expect(view.draggingUpdated(drag).isEmpty && !state.dropActive)
+        drag.draggingSourceOperationMask = .copy
+        #expect(view.draggingUpdated(drag) == .copy)
+        view.draggingExited(drag)
+        #expect(!state.dropActive && !window.isVisible)
+    }
+
     @Test func accessibleNetworkValueIncludesBothDirections() {
         var data = Readings()
         data.values[.upload] = 640_000
@@ -209,4 +361,24 @@ import Testing
             #expect(IslandShelfLayout(model).height == before.height)
         }
     }
+}
+
+@MainActor private final class ShoulderDrag: NSObject, NSDraggingInfo {
+    var draggingDestinationWindow: NSWindow? { nil }
+    var draggingSourceOperationMask: NSDragOperation = .copy
+    var draggingLocation = CGPoint.zero
+    var draggedImageLocation = CGPoint.zero
+    nonisolated var draggedImage: NSImage? { nil }
+    let draggingPasteboard = NSPasteboard.withUniqueName()
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber = 1
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    var draggingFormation: NSDraggingFormation = .none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?,
+        classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
 }

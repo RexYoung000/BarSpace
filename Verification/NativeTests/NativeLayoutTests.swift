@@ -505,7 +505,8 @@ import BarSpaceTransfer
         try #require(model.prefs.action(.awake, at: .island) == .keepAwake)
         let island = IslandView(model: model, state: state)
         let empty = profile.expandedFrame(shelf: IslandShelfLayout(model))
-        #expect(empty == profile.expanded)
+        #expect(profile.interactionFrame(in: empty) == profile.expanded)
+        #expect(empty == profile.expandedSurface)
         try await draw(island, as: "Island", size: empty.size)
         let shelfBoard = NSPasteboard.withUniqueName()
         defer { shelfBoard.releaseGlobally() }

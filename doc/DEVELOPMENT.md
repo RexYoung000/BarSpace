@@ -4,7 +4,7 @@
 
 ## 每日版与插件
 
-使用 daily 分支开发[截图插件](PLUGINS.md#截图插件交付成图)。原生接口随应用编译。运行 `/usr/bin/python3 -B Scripts/build_number.py check` 可读取版号、全局构建号、通道和本版序号。0.1.4 每日版 (3) 对应全局 7。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。
+使用 daily 分支开发[截图插件](PLUGINS.md#截图插件交付成图)。原生接口随应用编译。运行 `/usr/bin/python3 -B Scripts/build_number.py check` 可读取版号、全局构建号、通道和本版序号。0.1.4 每日版 (5) 对应全局 9。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。
 
 [安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
 

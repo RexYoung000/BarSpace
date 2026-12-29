@@ -78,6 +78,20 @@ struct IslandWings: View {
     var dropActive = false
     var shelfGroup: ShelfGroup?
     var acceptsNotice: Bool { !dropActive && !phase.isOpen }
+    func panelFrame(for model: AppModel) -> CGRect? {
+        guard let plan = geometry else { return nil }
+        if dropActive && !phase.isOpen {
+            let height = plan.headerHeight + 60
+            return CGRect(x: plan.expanded.minX, y: plan.expanded.maxY - height,
+                          width: plan.expanded.width, height: height)
+        }
+        switch phase {
+        case .resting: return plan.trigger
+        case .open, .pinned: return plan.expandedFrame(shelf: IslandShelfLayout(model, selection: shelfGroup))
+        case .notice: return plan.message
+        }
+    }
+
     func beginFileOffer() {
         // Replacing a short-lived notice must not leave its expiry attached to the drop.
         if case .notice = phase { phase = .resting }
@@ -92,11 +106,40 @@ struct IslandWings: View {
 
 extension IslandGeometry {
     func expandedFrame(shelf: IslandShelfLayout) -> CGRect {
-        var frame = expanded
+        var frame = expandedSurface
         frame.origin.y -= shelf.height
         frame.size.height += shelf.height
         return frame
     }
+}
+
+/// Leave the full camera mask clear even when the localized name is wide.
+struct IslandHeaderTitle: View {
+    let name: String
+    let geometry: IslandGeometry
+
+    var body: some View {
+        let label = Label(name, systemImage: "rectangle.grid.1x2.fill")
+        Group {
+            if geometry.notched {
+                let space = geometry.exclusion.minX - geometry.expanded.minX
+                    - IslandHeaderTitle.inset - CameraShade.overscan
+                ViewThatFits(in: .horizontal) {
+                    label.fixedSize()
+                    Text(name).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                .padding(.horizontal, 4)
+                .frame(maxWidth: max(0, space), alignment: .leading)
+            } else {
+                label.padding(.horizontal, 4)
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.white.opacity(0.83))
+        .frame(minHeight: 23)
+    }
+
+    static let inset: CGFloat = 13
 }
 
 struct IslandView: View {
@@ -111,15 +154,11 @@ struct IslandView: View {
             let shape = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius,
                                                 style: .continuous)
             ZStack(alignment: .top) {
-                if #available(macOS 26.0, *), expanded, !reduceTransparency {
-                    // A plain shade keeps white labels readable over bright windows at 70%.
+                if #available(macOS 26.0, *), expanded, geometry.notched {
+                    NotchedIslandSurface(geometry: geometry, opacity: model.prefs.panelOpacity, solid: reduceTransparency)
+                } else if #available(macOS 26.0, *), expanded, !reduceTransparency {
                     shape.nativeGlass(opacity: model.prefs.panelOpacity)
                         .overlay(shape.fill(.black.opacity(0.61)).allowsHitTesting(false))
-                        .overlay(alignment: .top) {
-                            if geometry.notched {
-                                Color.black.frame(height: geometry.headerHeight).allowsHitTesting(false)
-                            }
-                        }
                 } else {
                     shape.fill(.black)
                 }
@@ -185,8 +224,7 @@ struct IslandView: View {
     private func controls(_ geometry: IslandGeometry) -> some View {
         HStack(spacing: 0) {
             Button { state.trigger?() } label: {
-                Label(L10n.text("App.name"), systemImage: "rectangle.grid.1x2.fill").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.83)).padding(.horizontal, 4).frame(minHeight: 23)
+                IslandHeaderTitle(name: L10n.text("App.name"), geometry: geometry)
             }.buttonStyle(QuietPress()).accessibilityLabel(L10n.format("UI.island.togglePin", L10n.text("App.name")))
             Spacer()
             HStack(spacing: 2) {
@@ -195,7 +233,7 @@ struct IslandView: View {
                 SmallIcon(L10n.text("UI.island.collapse"), "xmark", size: 11) { state.dismiss?() }
             }.foregroundStyle(.white.opacity(0.78))
         }
-        .padding(.horizontal, 13)
+        .padding(.horizontal, IslandHeaderTitle.inset)
         .frame(height: geometry.headerHeight)
     }
 

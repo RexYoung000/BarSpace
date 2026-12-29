@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-On macOS 26 and later, Daily uses native Regular glass. Choose **Settings → General → Panel and Dynamic Island opacity** to adjust the panel and expanded island backgrounds from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
+On macOS 26 and later, Daily uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Choose **Settings → General → Panel and Dynamic Island opacity** to adjust the panel and expanded island backgrounds from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
 
 [Menu bar](#layout) · [Plugins](#plugins) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
 
@@ -93,7 +93,7 @@ On supported Macs, click a charge limit or drag across the percentages and relea
 
 ## Check for updates
 
-To move from 0.1.4 Stable to the [Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.8), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
+To move from 0.1.4 Stable to the [Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.9), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
 
 Open **Settings → About → Check for Updates**. When upgrading from Daily (2), first retrieve important items, clear the shelf and end Keep Awake. Let file copies, sharing and cleaning finish before installing.
 
