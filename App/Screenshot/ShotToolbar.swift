@@ -1,7 +1,72 @@
 import AppKit
 import BarSpaceCore
 
+// Keep hints in the capture surface. A separate system tooltip window can
+// appear behind the screen-level panel, and buttons are rebuilt on selection.
+final class ShotToolbarHint: NSView {
+    private weak var target: NSButton?
+    private var pending: Task<Void, Never>?
+    private let label = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.95).cgColor
+        layer?.borderWidth = 0.5
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.24).cgColor
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textColor = .white
+        label.setAccessibilityElement(false)
+        addSubview(label)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func dismiss(for button: NSButton? = nil) {
+        if let button, button !== target { return }
+        pending?.cancel()
+        pending = nil
+        target = nil
+        removeFromSuperview()
+    }
+
+    func schedule(for button: NSButton, in canvas: ShotCanvas) {
+        guard target !== button else { return }
+        dismiss()
+        target = button
+        pending = Task { [weak self, weak button, weak canvas] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard let self, let button, let canvas, target === button, canvas.drag == nil,
+                button.isDescendant(of: canvas), canvas.window != nil, let text = button.accessibilityLabel()
+            else { return }
+            label.stringValue = text
+            label.sizeToFit()
+            label.setFrameOrigin(CGPoint(x: 10, y: 5))
+            let anchor = button.convert(button.bounds, to: canvas)
+            let group = canvas.bars.reduce(CGRect.null) { $0.union($1.frame) }
+            let safe = canvas.bounds.insetBy(dx: 6, dy: 6)
+            let size = CGSize(width: label.bounds.width + 20, height: label.bounds.height + 10)
+            let below = group.maxY + 7
+            let above = group.minY - 7 - size.height
+            let preferBelow = button.superview === canvas.bars.last
+            let y = (preferBelow && below + size.height <= safe.maxY) || above < safe.minY ? below : above
+            frame = CGRect(x: anchor.midX - size.width / 2, y: y, width: size.width, height: size.height).inside(safe)
+            canvas.addSubview(self)
+        }
+    }
+}
+
 private final class ShotButton: NSButton {
+    private var canvas: ShotCanvas? { superview?.superview as? ShotCanvas }
+    override func mouseEntered(with event: NSEvent) {
+        if let canvas { canvas.toolbarHint.schedule(for: self, in: canvas) }
+    }
+    override func mouseExited(with event: NSEvent) { canvas?.toolbarHint.dismiss(for: self) }
+    override func mouseDown(with event: NSEvent) {
+        canvas?.toolbarHint.dismiss()
+        super.mouseDown(with: event)
+    }
     var run: () -> Void = {}
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -45,8 +110,11 @@ private final class ShotBar: NSVisualEffectView {
         button.title = title
         if title == "T" { button.font = .systemFont(ofSize: 17, weight: .medium) }
         let label = L10n.text("Capture.\(name)")
-        button.toolTip = (name == "size" || name == "start") ? label + " " + (symbol ?? title) : label
-        button.setAccessibilityLabel(button.toolTip)
+        let detail = symbol == "plus" ? "+" : symbol == "minus" ? "−" : title
+        let hint = (name == "size" || name == "start") ? label + " " + detail : label
+        button.setAccessibilityLabel(hint)
+        button.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                             owner: button, userInfo: nil))
         button.wantsLayer = true
         button.layer?.cornerRadius = side / 2
         button.layer?.backgroundColor = on && tint == nil ? NSColor.systemBlue.cgColor : nil
@@ -55,7 +123,7 @@ private final class ShotBar: NSVisualEffectView {
             button.layer?.borderColor = (tint == .white ? NSColor.systemBlue : NSColor.white).cgColor
         }
         if let symbol {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: button.toolTip)?
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: hint)?
                 .withSymbolConfiguration(.init(pointSize: min(16, side * 0.55), weight: .medium))
             button.imagePosition = .imageOnly
         }
@@ -68,6 +136,7 @@ private final class ShotBar: NSVisualEffectView {
 
 extension ShotCanvas {
     func layoutBars() {
+        toolbarHint.dismiss()
         bars.forEach { $0.removeFromSuperview() }
         bars = []
         guard let r = selection, drag == nil else { return }

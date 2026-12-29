@@ -2,7 +2,7 @@
 
 ## 快速截图 Q1–Q3
 
-[清单与迁移测试](../Modules/Tests/BarSpaceTests/ScreenshotTests.swift)验证旧配置升级、默认停用与入口隔离。[原生截图测试](../Verification/NativeTests/ScreenshotPluginTests.swift)用合成图和离屏 AppKit 窗口覆盖点窗、框选、八点缩放与方向光标、存放栏开关和另存图标区分、逐像素移动、文字焦点与换行、七种工具、重复确认及停用取消。纯黑与纯白底图被同一块马赛克全部覆盖后，导出的 PNG 字节相同。检查图像只有一帧，不含透明通道、EXIF 或 GPS。
+[清单与迁移测试](../Modules/Tests/BarSpaceTests/ScreenshotTests.swift)验证旧配置升级、默认停用与入口隔离。[原生截图测试](../Verification/NativeTests/ScreenshotPluginTests.swift)用合成图和离屏 AppKit 窗口覆盖点窗、框选、八点缩放与方向光标、存放栏开关和另存图标区分、工具与样式悬浮提示的切换和收起、逐像素移动、文字焦点与换行、七种工具、重复确认及停用取消。纯黑与纯白底图被同一块马赛克全部覆盖后，导出的 PNG 字节相同。检查图像只有一帧，不含透明通道、EXIF 或 GPS。
 
 英文环境下截图和[存放栏](../Verification/NativeTests/ShelfStoreTests.swift)共 36 项测试通过。宿主测试使用独立粘贴板。真实全局热键、屏幕录制授权、混合缩放多屏、输入法候选窗、另存面板与灵动岛联动仍需实机验收。
 

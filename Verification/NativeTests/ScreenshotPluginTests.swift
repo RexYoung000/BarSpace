@@ -74,7 +74,7 @@ import Testing
         #expect(view.selection == rect)
         let button = try #require(
             view.bars.first?.subviews.compactMap { $0 as? NSButton }
-                .first { $0.toolTip == L10n.text("Capture.text") })
+                .first { $0.accessibilityLabel() == L10n.text("Capture.text") })
         button.performClick(nil)
         #expect(view.tool == .text)
         view.mouseDown(with: try mouse(.leftMouseDown, 160, 110))
@@ -199,13 +199,56 @@ import Testing
         view.choose(.text)
         #expect(view.pointerCursor(at: center) === NSCursor.iBeam)
         let buttons = try #require(view.bars.first).subviews.compactMap { $0 as? NSButton }
-        let shelf = try #require(buttons.first { $0.toolTip == L10n.text("Capture.shelf") })
-        let save = try #require(buttons.first { $0.toolTip == L10n.text("Capture.save") })
+        let shelf = try #require(buttons.first { $0.accessibilityLabel() == L10n.text("Capture.shelf") })
+        let save = try #require(buttons.first { $0.accessibilityLabel() == L10n.text("Capture.save") })
         let icon = try #require(shelf.image)
         let saveIcon = try #require(save.image)
         #expect(icon.tiffRepresentation != saveIcon.tiffRepresentation)
         shelf.performClick(nil)
         #expect(controller.options.toShelf)
+        #expect(sink.calls.isEmpty)
+    }
+
+    @Test func hintsFollowHoverAndClearOnRefresh() async throws {
+        _ = NSApplication.shared
+        let sink = ShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let view = ShotCanvas(frame: try source(), windows: [], controller: controller)
+        let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.contentView = view
+        defer { panel.contentView = nil }
+        view.selection = CGRect(x: 100, y: 60, width: 524, height: 190)
+        view.choose(.text)
+        view.beginText(ShotMark(tool: .text, style: ShotStyle(), a: CGPoint(x: 128, y: 94), b: .zero), at: nil)
+        let editor = try #require(view.edit?.field)
+        let buttons = view.bars.flatMap { $0.subviews.compactMap { $0 as? NSButton } }
+        let shelf = try #require(buttons.first { $0.accessibilityLabel() == L10n.text("Capture.shelf") })
+        let save = try #require(buttons.first { $0.accessibilityLabel() == L10n.text("Capture.save") })
+        let bold = try #require(buttons.first { $0.accessibilityLabel() == L10n.text("Capture.bold") })
+        let enter = try #require(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, trackingNumber: 1, userData: nil))
+        let leave = try #require(NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 2, trackingNumber: 1, userData: nil))
+        let hint = view.toolbarHint
+        shelf.mouseEntered(with: enter)
+        save.mouseEntered(with: enter)
+        shelf.mouseExited(with: leave)
+        #expect(hint.superview == nil)
+        for button in [save, shelf, bold] {
+            button.mouseEntered(with: enter)
+            for _ in 0..<60 where hint.superview == nil { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(hint.superview === view)
+            #expect((hint.subviews.first as? NSTextField)?.stringValue == button.accessibilityLabel())
+            #expect(view.bounds.contains(hint.frame))
+            #expect(!view.bars.contains { $0.frame.intersects(hint.frame) })
+            #expect(panel.firstResponder === editor)
+            button.mouseExited(with: leave)
+            #expect(hint.superview == nil)
+        }
+        shelf.mouseEntered(with: enter)
+        view.refresh()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(hint.superview == nil)
         #expect(sink.calls.isEmpty)
     }
 

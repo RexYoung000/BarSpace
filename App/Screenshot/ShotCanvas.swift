@@ -16,6 +16,7 @@ import BarSpaceCore
     }
     var edit: ShotTextEdit?
     var bars: [NSView] = []
+    let toolbarHint = ShotToolbarHint()
     private var back: [[ShotMark]] = []
     private var forward: [[ShotMark]] = []
     var canUndo: Bool { !back.isEmpty }
@@ -202,6 +203,7 @@ import BarSpaceCore
     }
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
     override func mouseExited(with event: NSEvent) {
+        toolbarHint.dismiss()
         guard drag == nil else { return }
         pointer = nil
         highlight = nil
