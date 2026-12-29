@@ -445,7 +445,7 @@ enum SettingsLink: CaseIterable {
         }
     }
     func updateBlocker(unavailable: Bool, canTransfer: Bool = false) -> String? {
-        if unavailable || busyCharging { return L10n.text("Settings.update.busy") }
+        if unavailable || busyCharging || screenshot.updateBusy { return L10n.text("Settings.update.busy") }
         if awake.updateBusy || (!canTransfer && awake.needsStop) { return L10n.text("Settings.update.awake") }
         if shelf.updateBusy || (!canTransfer && shelf.hasContentAtRiskOnUpdate()) {
             return L10n.text("Settings.update.shelf")

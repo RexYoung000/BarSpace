@@ -480,3 +480,80 @@ import Testing
         #expect(ScreenshotController.message(.saved) != ScreenshotController.message(.recorded))
     }
 }
+
+extension ScreenshotPluginTests {
+    @Test func deferStagedUpdateUntilExportQuiesces() async throws {
+        for cancel in [false, true] {
+            let model = AppModel()
+            try #require(model.testing)
+            let sink = ShotSink()
+            let controller = ScreenshotController(output: sink, defaults: nil, clipboardRevision: { 0 }) {}
+            model.screenshot = controller
+            model.change { $0.setEnabled(.screenshot, true) }
+            controller.enable(true)
+            defer { controller.enable(false); model.stop() }
+            let suite = "isolated.shot-update." + UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let ctx = UpdateContinuity.Context(application: suite, location: "/Isolated/Shot", build: 10, defaults: defaults)
+            let canvas = ShotCanvas(frame: try source(), windows: [], controller: controller)
+            canvas.selection = CGRect(x: 0, y: 0, width: 640, height: 400)
+            model.updates.stageForVerification(model, from: ctx, to: 11)
+            controller.finish(canvas, save: false)
+            // Same MainActor turn: the exporter is scheduled and the shelf has no entry yet.
+            #expect(!model.shelf.updateBusy)
+            try #require(!model.updates.allowTermination())
+            #expect(!model.updates.preparing)
+            if cancel { controller.cancel() }
+            await controller.waitForCurrentJob()
+            #expect(sink.calls.count == (cancel ? 0 : 1))
+            model.updates.stageForVerification(model, from: ctx, to: 11)
+            #expect(model.updates.allowTermination())
+            model.updates.finishTermination()
+        }
+    }
+
+    @Test func sharedShelfAllowsFiftyPinsAndKeepsThemWhenFull() async throws {
+        let sink = ShelfShotSink()
+        try #require(sink.model.testing)
+        defer { sink.model.stop(); sink.board.releaseGlobally() }
+        let shelf = sink.model.shelf
+        sink.model.change { p in
+            p.setEnabled(.shelf, true)
+            p.show(.shelf, at: .island, true)
+            p.clipboardRecording = false
+        }
+        let bounds = CGRect(x: 0, y: 0, width: 50, height: 32)
+        func png(_ n: Int) throws -> Data {
+            try source(CGFloat(n) / 60).png(bounds, marks: [])
+        }
+        func pin(_ d: Data) async throws -> ScreenshotReceipt {
+            try await sink.publishScreenshot(png: d, saveToShelf: true)
+        }
+        for n in 1...50 {
+            try #require(try await pin(png(n)) == .saved)
+            #expect(shelf.items.count == n)
+            let pinned = shelf.items.allSatisfy { $0.isPinned }
+            #expect(pinned)
+        }
+        let first = try #require(shelf.items.last)
+        let count = shelf.usedBytes
+        #expect(try await pin(png(1)) == .saved)
+        #expect(shelf.items.first?.id == first.id && shelf.usedBytes == count)
+        let ids = shelf.items.map(\.id)
+        #expect(ids.count == 50)
+        let next = try png(51)
+        let response = try await pin(next)
+        guard case .copiedWithWarning = response else { Issue.record("Full shelf must warn after copying"); return }
+        #expect(sink.board.data(forType: .png) == next)
+        #expect(shelf.items.map(\.id) == ids && shelf.usedBytes == count)
+        // Test the byte ceiling without allocating a gigabyte.
+        let limited = ShelfStore(byteLimit: next.count - 1)
+        defer { limited.shutdown() }
+        sink.board.clearContents()
+        try #require(sink.board.setString("synthetic-placeholder", forType: .string))
+        let tooLarge = try await limited.publishScreenshot(png: next, saveToShelf: true, board: sink.board, enabled: true) { true }
+        guard case .copiedWithWarning = tooLarge else { Issue.record("Over-budget screenshot must warn"); return }
+        #expect(limited.items.isEmpty && sink.board.data(forType: .png) == next)
+    }
+}

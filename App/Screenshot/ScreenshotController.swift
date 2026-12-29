@@ -22,6 +22,10 @@ import UniformTypeIdentifiers
     private var job: Task<Void, Never>?
     private var toast: NSPanel?
     private var dismissal: Task<Void, Never>?
+    // A staged update must wait for capture, editing, Save As and publication.
+    // Cancellation is complete only after the worker's defer clears the job.
+    var updateBusy: Bool { job != nil || !panels.isEmpty || savePanel != nil }
+
     var status: PluginStatus {
         if let issue { return .awaiting(issue) }
         if shortcut == nil { return .awaiting(L10n.text("Capture.setup")) }
