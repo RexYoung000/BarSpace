@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.4 (7) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 22:34:23 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (7) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (7) 每日版&lt;br&gt;电池详情减少重复绘制和鼠标移动处理，修复功率单位显示不全，以及布局变化后按钮仍然高亮的问题。监测频率与读数精度保持不变。&lt;br&gt;从每日版 (3) 至 (6) 升级时，选择「安装并重启应用」接续剪贴板与防休眠。普通退出会清空暂存。从每日版 (2) 升级前，请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (7) Daily&lt;br&gt;Battery details skip redundant redraws and track continuous pointer movement only over the chart. Power units stay visible and hover highlights clear when the layout changes. Sampling frequency and precision are unchanged.&lt;br&gt;From Daily (3) through (6), choose Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve important items, clear Clipboard and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.11/BarSpace-0.1.4-daily.11.dmg" length="10452220" type="application/octet-stream" sparkle:edSignature="XKY25WFfrA91goFng+1s9OlhCTjut4coIglqP+Ze7/K91BMmUDkDO9nfeC1RLxDduNj5JqngufrdW/tGnCYXDA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.4 (6) Daily</title>
             <pubDate>Tue, 29 Dec 2026 17:31:52 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -65,6 +75,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: QJhz1uThalGc8fK9Irv5aXxwLIODPYIM12s6hSg7MVaFTeDAUFl0DdnoUx76i3m+hjjYNb09ImgN7U8LoxLjDQ==
-length: 10303
+edSignature: WGqSy+8/bueelHLYMMgeZ2rX3+RqwwbIQAx2Tfu0cttE7ZKRxS5+ANv5I/JuyZfnQEHLnQ9xAOkJaEdScnzzDw==
+length: 12004
 -->
