@@ -31,14 +31,18 @@ enum ShelfGroup: Hashable, Sendable {
     case history, saved
 }
 
-struct ShelfItem: Identifiable, Sendable {
+struct ShelfItem: Identifiable, Sendable, Codable {
+    private enum CodingKeys: CodingKey {
+        case id, title, preview, content, isRecent, isPinned, backup
+    }
+
     func belongs(to group: ShelfGroup) -> Bool {
         group == .history ? isRecent : isPinned
     }
 
     enum Kind { case file, text, image }
 
-    let id = UUID()
+    private(set) var id = UUID()
     let title: String
     let preview: String
     fileprivate let content: Content
@@ -62,7 +66,7 @@ struct ShelfItem: Identifiable, Sendable {
         return nil
     }
 
-    struct FileReference: Equatable, Sendable {
+    struct FileReference: Equatable, Sendable, Codable {
         let url: URL
         let device: dev_t
         let inode: ino_t
@@ -104,10 +108,10 @@ struct ShelfItem: Identifiable, Sendable {
         }
     }
 
-    fileprivate enum Content: Sendable {
+    fileprivate enum Content: Sendable, Codable {
         case file(FileReference)
         case text(ShelfStorage.Payload)
-        case image(ShelfStorage.Payload, NSPasteboard.PasteboardType)
+        case image(ShelfStorage.Payload, String)
 
         func same(as other: Content) -> Bool {
             switch (self, other) {
@@ -164,7 +168,7 @@ private struct ShelfReader: Sendable {
                     throw ShelfIssue.protected
                 }
                 if result.contains(where: { $0.content.same(as: incoming.content) }) {
-                    if let url = incoming.stored { ShelfStorage.discard(url.deletingLastPathComponent()) }
+                    if let url = incoming.stored { storage.discard(url.deletingLastPathComponent()) }
                     continue
                 }
                 result.append(incoming)
@@ -174,7 +178,7 @@ private struct ShelfReader: Sendable {
             guard board.changeCount == generation else { throw ShelfIssue.changed }
             return result
         } catch {
-            for item in result { if let url = item.stored { ShelfStorage.discard(url.deletingLastPathComponent()) } }
+            for item in result { if let url = item.stored { storage.discard(url.deletingLastPathComponent()) } }
             throw error
         }
     }
@@ -213,7 +217,7 @@ private struct ShelfReader: Sendable {
             guard let data = item.data(forType: type) else { throw ShelfIssue.imageData }
             guard data.count <= remaining else { throw ShelfIssue.totalSize }
             let title = try Self.imageTitle(data, type: type)
-            return ShelfItem(title: title, preview: title, content: .image(try storage.save(data), type))
+            return ShelfItem(title: title, preview: title, content: .image(try storage.save(data), type.rawValue))
         }
         guard item.types.contains(.string), let data = item.data(forType: .string), !data.isEmpty else {
             throw ShelfIssue.unsupported
@@ -246,9 +250,11 @@ private struct ShelfReader: Sendable {
 
 @MainActor @Observable final class ShelfStore {
     private(set) var items: [ShelfItem] = []
+    var awaitingUpdateItems = false
     private var notice: String?
     private(set) var failedChoice: Bool?
     var message: String? {
+        if awaitingUpdateItems { return L10n.text("Shelf.restoring") }
         guard let failedChoice else { return notice }
         return L10n.text(failedChoice ? "Shelf.enableFailed" : "Shelf.pauseFailed")
     }
@@ -274,16 +280,19 @@ private struct ShelfReader: Sendable {
     }
     var usedBytes: Int { cost(items) }
 
+    @ObservationIgnored private var activeCopies = 0
+    var updateBusy: Bool { pending != nil || pinningID != nil || screenshotPending || activeCopies > 0 }
+
     func hasContentAtRiskOnUpdate() -> Bool {
         retirePublication()
-        return !items.isEmpty || publication != nil || pending != nil || pinningID != nil || screenshotPending
+        return !items.isEmpty || publication != nil || updateBusy
     }
 
     private func retirePublication(force: Bool = false) {
         guard let lease = publication, force || lease.board.changeCount != lease.change else { return }
         publication = nil
         if !items.contains(where: { $0.backup == lease.file }) {
-            ShelfStorage.discard(lease.file.url.deletingLastPathComponent())
+            storage?.discard(lease.file.url.deletingLastPathComponent())
         }
     }
 
@@ -307,6 +316,7 @@ private struct ShelfReader: Sendable {
     }
 
     private func session() throws -> ShelfStorage {
+        guard !awaitingUpdateItems else { throw ShelfIssue.changed }
         if let storage { return storage }
         let new = try ShelfStorage()
         storage = new
@@ -315,7 +325,7 @@ private struct ShelfReader: Sendable {
 
     func configure(_ choice: Bool?, active: Bool) {
         recording = choice
-        if active && choice == true {
+        if active && choice == true && !awaitingUpdateItems {
             if monitor == nil { startRecording(on: .general) }
         } else {
             stopRecording()
@@ -423,6 +433,7 @@ private struct ShelfReader: Sendable {
 
     @discardableResult
     func acceptFiles(_ urls: [URL]) -> Bool {
+        guard !awaitingUpdateItems else { return false }
         guard !urls.isEmpty else { return fail(.unsupported) }
         do { return insert(try urls.map(ShelfReader.fileItem), manual: true) }
         catch { return fail(error as? ShelfIssue ?? .file) }
@@ -432,7 +443,7 @@ private struct ShelfReader: Sendable {
         var live = Set(next.compactMap(\.stored))
         if let url = publication?.file.url { live.insert(url) }
         for url in old.compactMap(\.stored) where !live.contains(url) {
-            ShelfStorage.discard(url.deletingLastPathComponent())
+            storage?.discard(url.deletingLastPathComponent())
         }
     }
 
@@ -518,7 +529,7 @@ private struct ShelfReader: Sendable {
                 let copy = try await session.copy(source, limit: limit) { [weak self] value in
                     await self?.progress(value, revision: revision)
                 }
-                guard let self else { ShelfStorage.discard(copy.url.deletingLastPathComponent()); return }
+                guard let self else { session.discard(copy.url.deletingLastPathComponent()); return }
                 await self.finishPin(copy, revision: revision)
             } catch {
                 await self?.pinFailed(error as? ShelfIssue ?? .storage, revision: revision)
@@ -539,7 +550,7 @@ private struct ShelfReader: Sendable {
     private func finishPin(_ copy: ShelfItem.FileReference, revision: Int) {
         defer {
             if !items.contains(where: { $0.backup == copy }) {
-                ShelfStorage.discard(copy.url.deletingLastPathComponent())
+                storage?.discard(copy.url.deletingLastPathComponent())
             }
         }
         guard revision == pinRevision, let id = pinningID, let i = items.firstIndex(where: { $0.id == id }) else { return }
@@ -631,7 +642,7 @@ private struct ShelfReader: Sendable {
             case .text(let body):
                 ready = writer.setData(try prepared ?? body.read(verify: false), forType: .string)
             case .image(let body, let type):
-                ready = writer.setData(try prepared ?? body.read(verify: false), forType: type)
+                ready = writer.setData(try prepared ?? body.read(verify: false), forType: .init(type))
             }
         } catch { fail(.storage); return nil }
         guard ready else { fail(.write); return nil }
@@ -647,6 +658,8 @@ private struct ShelfReader: Sendable {
         case .file: return copy(id, to: board)
         case .text(let data), .image(let data, _): body = data
         }
+        activeCopies += 1
+        defer { activeCopies -= 1 }
         let count = board.changeCount
         do {
             let bytes = try await Task.detached(priority: .userInitiated) { try body.read() }.value
@@ -682,7 +695,7 @@ private struct ShelfReader: Sendable {
         }
         try Task.checkCancellation()
         guard canPublish() else { throw CancellationError() }
-        guard !screenshotPending else { throw error(.changed) }
+        guard !awaitingUpdateItems, !screenshotPending else { throw error(.changed) }
         screenshotPending = true
         defer { screenshotPending = false }
         let change = board.changeCount
@@ -700,7 +713,7 @@ private struct ShelfReader: Sendable {
             let title = try ShelfReader.imageTitle(png, type: .png)
             guard let destination else { return nil }
             let body = try destination.save(png)
-            return ShelfItem(title: title, preview: title, content: .image(body, .png))
+            return ShelfItem(title: title, preview: title, content: .image(body, NSPasteboard.PasteboardType.png.rawValue))
         }
         let entry: ShelfItem?
         do {
@@ -745,6 +758,110 @@ private struct ShelfReader: Sendable {
         }
         notice = nil
         return true
+    }
+}
+
+extension ShelfStore {
+    private struct UpdateIndex: Codable {
+        struct Published: Codable {
+            let board: String
+            let change: Int
+            let file: ShelfItem.FileReference
+        }
+        let version: Int
+        let session: ShelfStorage.Session
+        let items: [ShelfItem]
+        let publication: Published?
+
+        func validate(in directory: URL, byteLimit: Int) throws {
+            var remaining = byteLimit
+            var folders = Set<URL>()
+            func charge(_ file: ShelfItem.FileReference) throws {
+                try ShelfStorage.validate(file, in: directory)
+                guard folders.insert(file.url.deletingLastPathComponent()).inserted,
+                      file.size >= 0, file.size <= remaining else { throw ShelfIssue.storage }
+                remaining -= file.size
+            }
+            for item in items {
+                guard item.isPinned || item.isRecent else { throw ShelfIssue.storage }
+                switch item.content {
+                case .file(let original):
+                    // References can legitimately expire. Keep the old identity,
+                    // never rebind to a replacement or treat it as owned storage.
+                    guard original.url.isFileURL, original.url.baseURL == nil,
+                          (original.url.host ?? "").isEmpty, original.url.path.hasPrefix("/"),
+                          !original.url.path.hasPrefix("//"), !original.url.path.utf8.contains(0),
+                          original.size >= 0 else { throw ShelfIssue.file }
+                    if let backup = item.backup {
+                        guard backup.size == original.size else { throw ShelfIssue.storage }
+                        try charge(backup)
+                    }
+                case .text(let body), .image(let body, _):
+                    guard item.backup == nil, body.digest.count == 32, body.size > 0,
+                          body.url.lastPathComponent == "contents" else { throw ShelfIssue.storage }
+                    if case .image(_, let type) = item.content,
+                       !["public.png", "public.tiff", "public.jpeg"].contains(type) { throw ShelfIssue.imageData }
+                    try charge(body.identity)
+                }
+            }
+            if let file = publication?.file, !items.contains(where: { $0.backup == file }) {
+                try charge(file)
+            }
+        }
+    }
+
+    /// Preparing an index never transfers ownership. Recheck before termination.
+    func snapshotForUpdate() throws -> Data? {
+        guard !updateBusy else { throw ShelfIssue.changed }
+        retirePublication()
+        guard !items.isEmpty || publication != nil else { return nil }
+        let storage = try session()
+        let published = publication.map {
+            UpdateIndex.Published(board: $0.board.name.rawValue, change: $0.change, file: $0.file)
+        }
+        let index = UpdateIndex(version: 1, session: try storage.identify(), items: items, publication: published)
+        try index.validate(in: storage.directory, byteLimit: byteLimit)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let data = try encoder.encode(index)
+        guard data.count <= Self.indexLimit else { throw ShelfIssue.storage }
+        try storage.prepareForUpdate(data)
+        return data
+    }
+
+    private static let indexLimit = 2 * 1_024 * 1_024
+
+    /// Only the final termination path may detach the old owner's cleanup.
+    func relinquishForUpdate() {
+        guard !items.isEmpty || publication != nil else { shutdown(); return }
+        stopRecording()
+        cancelPin()
+        items = []
+        publication = nil
+        storage?.relinquish()
+        storage = nil
+    }
+
+    func restoreAfterUpdate(_ data: Data) throws {
+        guard storage == nil, items.isEmpty, publication == nil, !updateBusy,
+              data.count <= Self.indexLimit, data.starts(with: "bplist00".utf8) else { throw ShelfIssue.storage }
+        let index = try PropertyListDecoder().decode(UpdateIndex.self, from: data)
+        guard index.version == 1, !index.items.isEmpty || index.publication != nil,
+              index.items.count <= capacity, Set(index.items.map(\.id)).count == index.items.count
+        else { throw ShelfIssue.storage }
+        storage = try ShelfStorage(claiming: index.session, index: data) {
+            try index.validate(in: $0, byteLimit: byteLimit)
+        }
+        publication = index.publication.map {
+            Publication(board: NSPasteboard(name: .init($0.board)), change: $0.change, file: $0.file)
+        }
+        awaitingUpdateItems = false
+        notice = nil
+        items = index.items.map { entry in
+            var item = entry
+            item.store = self
+            return item
+        }
     }
 }
 

@@ -61,14 +61,8 @@ private struct PanelSurface: ViewModifier {
                 .clipShape(shape)
                 .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
         } else if #available(macOS 26.0, *) {
-            // Keep a single system surface and the original menu anchor.
-            // Applying opacity to the content itself would also fade text and controls.
-            // Hiding this background from accessibility also hides the enclosing
-            // scroll area on macOS. Color.clear has no semantics of its own.
             content.clipShape(shape).background {
-                Color.clear.glassEffect(.regular, in: shape)
-                    .opacity(Double(opacity) / 100)
-                    .allowsHitTesting(false)
+                shape.nativeGlass(opacity: opacity)
             }
         } else {
             content.background(.thickMaterial, in: shape)

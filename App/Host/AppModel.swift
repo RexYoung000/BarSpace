@@ -188,9 +188,9 @@ enum SettingsLink: CaseIterable {
         self.awake.validateDuration(initial.hasValidAwakeDuration)
     }
 
-    private func refreshClipboard() {
+    func refreshClipboard() {
         shelf.configure(prefs.clipboardRecording, active: !testing && !recoveryRequired &&
-                        phase == .running && prefs.isEnabled(.shelf) && !updates.preparing)
+                        phase == .running && prefs.isEnabled(.shelf) && !updates.preparing && !updates.recoveringClipboard)
     }
 
     func start() {
@@ -441,10 +441,12 @@ enum SettingsLink: CaseIterable {
         case .acceptFiles, .notify, .receiveShare, nil: break
         }
     }
-    func updateBlocker(unavailable: Bool) -> String? {
+    func updateBlocker(unavailable: Bool, canTransfer: Bool = false) -> String? {
         if unavailable || busyCharging { return L10n.text("Settings.update.busy") }
-        if awake.needsStop || awake.requestingDisplaySleep { return L10n.text("Settings.update.awake") }
-        if shelf.hasContentAtRiskOnUpdate() { return L10n.text("Settings.update.shelf") }
+        if awake.updateBusy || (!canTransfer && awake.needsStop) { return L10n.text("Settings.update.awake") }
+        if shelf.updateBusy || (!canTransfer && shelf.hasContentAtRiskOnUpdate()) {
+            return L10n.text("Settings.update.shelf")
+        }
         flush()
         usage.flush()
         if pendingSave || recoveryRequired || usage.problem != nil {

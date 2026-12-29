@@ -59,3 +59,4 @@
 "Shelf.pauseFailed" = "Paused for now. Recording may resume after restart.";
 "Shelf.retry" = "Retry";
 "Shelf.screenshot.notSaved" = "Screenshot copied. The shelf is unavailable.";
+"Shelf.restoring" = "Restoring your clipboard. Wait for your items to appear before adding more.";

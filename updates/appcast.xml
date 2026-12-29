@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.4 (3) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 13:36:43 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (3) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (3) 每日版&lt;br&gt;从本版升级到后续兼容版本时，选择安装并重启，剪贴板暂存、固定文件副本和防休眠会自动接续。限时任务保留原截止时间。普通退出仍会清空暂存。若从 (2) 升级，请先取回重要内容、清空暂存并结束防休眠。&lt;br&gt;macOS 26 起，展开的灵动岛与面板共用原生玻璃和不透明度设置。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (3) Daily&lt;br&gt;Starting with this build, Install and Relaunch can transfer Clipboard and Keep Awake to the next compatible update. Timers keep their original deadline. Quitting clears temporary items. Upgrading from Daily (2)? Retrieve your items, clear Clipboard and stop Keep Awake first.&lt;br&gt;On macOS 26 and later the expanded island shares the panel’s native glass and opacity setting.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.7/BarSpace-0.1.4-daily.7.dmg" length="10147858" type="application/octet-stream" sparkle:edSignature="ioe/dpZIXVK6KSqBBoUL0sJjjxKT8lK/1GpNY97HayfTgZ7rFSyNdwtKdhKeoBlkinvj8yt8XSneNtpD/bSWDw=="></enclosure>
+        </item>
+    <item>
             <title>0.1.4 (2) Daily</title>
             <pubDate>Tue, 29 Dec 2026 12:26:47 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -25,6 +35,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: v6Vp5s6xHl1GDfScxqJGlDTwBcc23eNH/U16ElW1wU3B3BrfKJF8Ee2ElnGvNYfL6r7AQHctXOTbHr9tZsVXDg==
-length: 3508
+edSignature: 6SEvvRsS/9FZS3rxvbb4zbaIsFT8+edKJeCUOjnahtHXQDMig79svKu6PzaK3cYzR2JB4ooIOj319jaDNkQABg==
+length: 5109
 -->

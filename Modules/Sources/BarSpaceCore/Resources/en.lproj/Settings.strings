@@ -11,8 +11,8 @@
 "Settings.filter.all" = "All";
 "Settings.filter.label" = "Filter";
 "Settings.filter.setup" = "Needs Setup";
-"Settings.general.panelOpacity" = "Panel opacity";
-"Settings.general.nativeGlass" = "At 100%, glass uses its native appearance. Only the background changes.";
+"Settings.general.panelOpacity" = "Panel and Dynamic Island opacity";
+"Settings.general.nativeGlass" = "Affects only panel and expanded Dynamic Island backgrounds. 100% keeps the native glass effect.";
 "Settings.general.reduced" = "Reduce Transparency is on in System Settings.";
 "Settings.general.appearance" = "Appearance";
 "Settings.general.dock" = "Show %@ in the Dock";
@@ -253,8 +253,8 @@
 "Settings.update.later" = "Try again later";
 "Settings.update.share" = "Wait for chat copying to finish, then try again. If this continues, check the shared container.";
 "Settings.update.busy" = "Finish the active operation before installing this update.";
-"Settings.update.awake" = "Keep Awake is active. Finish your task and stop Keep Awake before updating.";
-"Settings.update.shelf" = "Save and clear shelf items before restarting. If you copied a temporary file, paste it and copy something else first.";
+"Settings.update.awake" = "Keep Awake cannot transfer its session yet. Try again shortly.";
+"Settings.update.shelf" = "Clipboard is busy or this quit cannot transfer its items. Retrieve anything you need before quitting.";
 "Settings.update.save" = "Could not confirm that settings and network usage were saved. Check local storage before retrying.";
 "Settings.update.service" = "Check the background usage service in Network settings and try again.";
 "Settings.update.approval" = "Check background usage permission in Login Items in System Settings.";
@@ -268,3 +268,5 @@
 "Settings.update.backup" = "Update deferred. Check disk space and permissions for the settings backup.";
 "Settings.update.ineligible" = "The update channel or build number is invalid.";
 "Settings.about.internalBuild" = "Iteration %@ · Build %@";
+"Settings.update.transferFailed" = "Could not safely transfer the current session. Your items are still here. Try again later.";
+"Settings.update.restoreFailed" = "The previous session could not be fully restored. Check Clipboard and Keep Awake.";

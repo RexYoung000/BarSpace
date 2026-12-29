@@ -1,5 +1,6 @@
 import AppKit
 import BarSpaceCore
+import BarSpaceSystem
 import Sparkle
 import ServiceManagement
 import Testing
@@ -184,6 +185,198 @@ import Testing
                          "standardUserDriverDidReceiveUserAttentionForUpdate:",
                          "standardUserDriverWillFinishUpdateSession"] {
             #expect(service.responds(to: NSSelectorFromString(selector)), "Missing callback: \(selector)")
+        }
+    }
+}
+
+@MainActor @Suite("One-shot restart handoff", .serialized)
+struct UpdateContinuityTests {
+    private func contexts(_ run: (UpdateContinuity.Context, UpdateContinuity.Context) throws -> Void) throws {
+        let domain = "app.barspace.test." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func context(_ build: Int) -> UpdateContinuity.Context {
+            .init(application: domain, location: "Test.app", build: build, defaults: defaults, temporary: root)
+        }
+        try run(context(7), context(8))
+    }
+
+    private func seed(_ model: AppModel, _ value: String) throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        model.enabled(.shelf).wrappedValue = true
+        try #require(board.setString(value, forType: .string))
+        try #require(model.shelf.capture(from: board))
+    }
+
+    private func makeHost() -> AppModel {
+        let model = AppModel()
+        model.enabled(.shelf).wrappedValue = true
+        return model
+    }
+
+    @Test func successfulRelaunchOrSameBuildRollbackConsumesExactlyOnce() throws {
+        for rollback in [false, true] {
+            try contexts { prior, next in
+                let old = makeHost(), new = makeHost(), third = makeHost()
+                defer { old.stop(); new.stop(); third.stop() }
+                try seed(old, "temporary note")
+                let item = try #require(old.shelf.items.first?.id)
+                old.updates.stageForVerification(old, from: prior, to: next.build)
+                try #require(old.updates.allowTermination())
+                old.updates.finishTermination()
+                old.stop()
+                let recipient = rollback ? prior : next
+                try UpdateContinuity.receive(new, context: recipient)
+                #expect(new.shelf.items.map(\.id) == [item])
+                #expect(new.shelf.items.first?.isPinned == true)
+                let output = NSPasteboard.withUniqueName()
+                defer { output.releaseGlobally() }
+                #expect(new.shelf.copy(item, to: output))
+                #expect(output.string(forType: .string) == "temporary note")
+                try UpdateContinuity.receive(third, context: recipient)
+                #expect(third.shelf.items.isEmpty)
+                #expect(try FileManager.default.contentsOfDirectory(atPath: next.root.path).isEmpty)
+            }
+        }
+    }
+
+    @Test func interruptedOrChangedHandoffLeavesOriginalOwnerInControl() throws {
+        try contexts { prior, next in
+            let old = makeHost(), other = makeHost()
+            defer { old.stop(); other.stop() }
+            try seed(old, "original")
+            old.updates.stageForVerification(old, from: prior, to: next.build)
+            try #require(old.updates.allowTermination())
+            old.updates.handleAbort(NSError(domain: SUSparkleErrorDomain, code: Int(SUError.installationError.rawValue)))
+            #expect(!old.updates.preparing)
+            try UpdateContinuity.receive(other, context: next)
+            #expect(other.shelf.items.isEmpty && old.shelf.items.count == 1)
+            let attempt = try #require(try UpdateContinuity.prepare(old, context: prior, target: next.build))
+            try seed(old, "later")
+            #expect(throws: (any Error).self) { try attempt.arm(old) }
+            attempt.cancel()
+            #expect(old.shelf.items.count == 2)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: next.root.path).isEmpty)
+        }
+    }
+
+    @Test func unsafeTransferDirectoryOrDamagedIndexCannotClearItems() throws {
+        try contexts { prior, next in
+            let old = makeHost()
+            defer { old.stop() }
+            try seed(old, "private data")
+            try FileManager.default.createSymbolicLink(at: prior.root, withDestinationURL: prior.root.deletingLastPathComponent())
+            #expect(throws: (any Error).self) { _ = try UpdateContinuity.prepare(old, context: prior, target: next.build) }
+            try FileManager.default.removeItem(at: prior.root)
+            let attempt = try #require(try UpdateContinuity.prepare(old, context: prior, target: next.build))
+            let index = attempt.directory.appendingPathComponent("session")
+            let bytes = try Data(contentsOf: index)
+            #expect(bytes.range(of: Data("private data".utf8)) == nil)
+            try bytes.dropLast().write(to: index)
+            #expect(throws: (any Error).self) { try attempt.arm(old) }
+            attempt.cancel()
+            #expect(old.shelf.items.count == 1)
+        }
+    }
+}
+
+extension UpdateContinuityTests {
+    @Test func otherCopyCannotConsumeOrEraseTicket() throws {
+        try contexts { source, target in
+            for receiver in [source, target] {
+                let before = makeHost(), other = makeHost(), next = makeHost()
+                defer { before.stop(); other.stop(); next.stop() }
+                try seed(before, "kept for the right installation")
+                let transfer = try #require(try UpdateContinuity.prepare(before, context: source, target: target.build))
+                try transfer.arm(before)
+                transfer.leave(before)
+                let wrong = UpdateContinuity.Context(application: source.application, location: "Copy.app",
+                                                     build: receiver.build, defaults: receiver.defaults,
+                                                     temporary: source.root.deletingLastPathComponent())
+                try UpdateContinuity.receive(other, context: wrong)
+                #expect(other.shelf.items.isEmpty)
+                try UpdateContinuity.receive(next, context: receiver)
+                #expect(next.shelf.items.count == 1)
+                #expect(receiver.defaults.object(forKey: receiver.preference) == nil)
+            }
+        }
+    }
+
+    @Test func failuresOfOneResourceDoNotPreventTheOtherFromRestoring() throws {
+        try contexts { source, target in
+            for failure: AwakeFailure? in [.denied, .notConfirmed, nil] {
+                let oldPower = TestAwakePower(), nextPower = TestAwakePower()
+                let before = AppModel(verificationAwake: AwakeController(power: oldPower, lid: { .unknown }))
+                let next = AppModel(verificationAwake: AwakeController(power: nextPower, lid: { .unknown }))
+                defer { before.stop(); next.stop() }
+                for app in [before, next] {
+                    app.enabled(.shelf).wrappedValue = true
+                    app.enabled(.awake).wrappedValue = true
+                }
+                try seed(before, "mixed")
+                before.awake.start(.system, minutes: 0)
+                let transfer = try #require(try UpdateContinuity.prepare(before, context: source, target: target.build))
+                try transfer.arm(before)
+                // Hold the old directory lock for one attempt in the clipboard failure case.
+                if failure != nil { transfer.leave(before) }
+                nextPower.refusal = failure
+                let receipt = transfer.directory.appendingPathComponent("awake-received")
+                if failure == nil {
+                    // A broken link makes an exclusive receipt write fail even as root.
+                    try FileManager.default.createSymbolicLink(at: receipt, withDestinationURL:
+                        transfer.directory.appendingPathComponent("missing"))
+                }
+                let retry = try #require(try UpdateContinuity.receive(next, context: target))
+                #expect(next.awake.running == (failure == nil))
+                #expect(next.shelf.items.count == (failure == nil ? 0 : 1))
+                if failure == nil {
+                    #expect(next.shelf.awaitingUpdateItems)
+                    try FileManager.default.removeItem(at: receipt)
+                    #expect(try !retry.claimAvailable(next))
+                    #expect(FileManager.default.fileExists(atPath: receipt.path))
+                    let board = NSPasteboard.withUniqueName()
+                    defer { board.releaseGlobally() }
+                    try #require(board.setString("another clipboard", forType: .string))
+                    #expect(!next.shelf.capture(from: board))
+                    #expect(!next.shelf.acceptFiles([transfer.directory]))
+                    #expect(next.shelf.items.isEmpty)
+                    transfer.leave(before)
+                }
+                nextPower.refusal = nil
+                #expect(try retry.claimAvailable(next))
+                #expect(next.awake.running && next.shelf.items.count == 1)
+                #expect(nextPower.acquired == [.system])
+                #expect(target.defaults.object(forKey: target.preference) == nil)
+            }
+        }
+    }
+}
+
+
+extension UpdateContinuityTests {
+    @Test func missingIndexExpiresEvenWithoutPayload() throws {
+        try contexts { source, target in
+            let old = makeHost(), recipient = makeHost()
+            defer { old.stop(); recipient.stop() }
+            try seed(old, "temporary")
+            let transfer = try #require(try UpdateContinuity.prepare(old, context: source, target: target.build))
+            try transfer.arm(old)
+            let data = try #require(source.defaults.data(forKey: source.preference))
+            try FileManager.default.removeItem(at: transfer.directory)
+            #expect(throws: (any Error).self) { _ = try UpdateContinuity.receive(recipient, context: target) }
+            #expect(source.defaults.data(forKey: source.preference) == data)
+            var stale = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+            stale["boot"] = UUID().uuidString
+            let expired = try PropertyListSerialization.data(fromPropertyList: stale, format: .binary, options: 0)
+            source.defaults.set(expired, forKey: source.preference)
+            let next = try #require(try UpdateContinuity.prepare(old, context: source, target: target.build))
+            next.cancel()
+            #expect(source.defaults.object(forKey: source.preference) == nil)
+            #expect(old.shelf.items.count == 1)
         }
     }
 }

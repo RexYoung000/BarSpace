@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-On macOS 26 and later, Daily uses native Regular glass. Choose **Settings → General → Panel opacity** to adjust its background from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
+On macOS 26 and later, Daily uses native Regular glass. Choose **Settings → General → Panel and Dynamic Island opacity** to adjust the panel and expanded island backgrounds from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
 
 [Menu bar](#layout) · [Plugins](#plugins) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
 
@@ -93,6 +93,8 @@ On supported Macs, click a charge limit or drag across the percentages and relea
 
 ## Check for updates
 
-To move from 0.1.4 Stable to the [first Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.6), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
+To move from 0.1.4 Stable to the [Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.7), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
 
-Open **Settings → About → Check for Updates**. Before installing, retrieve your shelf items and finish any sharing, cleaning or keep-awake session. The app restarts during installation.
+Open **Settings → About → Check for Updates**. When upgrading from Daily (2), first retrieve important items, clear the shelf and end Keep Awake. Let file copies, sharing and cleaning finish before installing.
+
+Starting with Daily (3), choose **Install and Relaunch** to pass Recents, pins, shelf items and Keep Awake to a compatible update. Timers keep their original end time. Quitting, replacing the app manually or disabling a plugin still ends its session. Copies made during the restart are not recorded retroactively. Save important files separately.

@@ -142,6 +142,7 @@ struct HostSuspension {
     }
     func applicationWillTerminate(_ notification: Notification) {
         exiting = true
+        model.updates.finishTermination()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         wipe.end(.quit)

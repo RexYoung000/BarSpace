@@ -11,8 +11,8 @@
 "Settings.filter.all" = "全部";
 "Settings.filter.label" = "筛选";
 "Settings.filter.setup" = "待处理";
-"Settings.general.panelOpacity" = "面板不透明度";
-"Settings.general.nativeGlass" = "100% 保留原生玻璃效果。仅调整背景。";
+"Settings.general.panelOpacity" = "面板与灵动岛不透明度";
+"Settings.general.nativeGlass" = "只影响面板和已展开的灵动岛背景。100% 保留原生玻璃效果。";
 "Settings.general.reduced" = "系统已开启「减少透明度」。";
 "Settings.general.appearance" = "外观";
 "Settings.general.dock" = "在程序坞显示%@";
@@ -253,8 +253,8 @@
 "Settings.update.later" = "稍后再试";
 "Settings.update.share" = "请等微信复制完成后重试。如果仍无法更新，请检查共享容器。";
 "Settings.update.busy" = "有操作尚未结束，请完成后再安装更新。";
-"Settings.update.awake" = "防休眠仍在运行。请在任务完成并结束防休眠后重试。";
-"Settings.update.shelf" = "重启将清空暂存。请先取回内容、清空列表，并在粘贴临时文件后复制其他内容。";
+"Settings.update.awake" = "防休眠暂时无法交接，请稍后重试。";
+"Settings.update.shelf" = "剪贴板正在处理内容，或本次退出无法接续。请先保留需要的内容。";
 "Settings.update.save" = "未能确认设置或流量记录已保存。请检查本地数据后再试。";
 "Settings.update.service" = "后台统计服务状态异常，请在网络设置检查后重试。";
 "Settings.update.approval" = "请在系统设置的登录项中确认是否允许后台流量统计。";
@@ -268,3 +268,5 @@
 "Settings.update.backup" = "无法备份设置，已暂缓安装。请检查磁盘空间及读写权限。";
 "Settings.update.ineligible" = "更新通道或构建号不匹配，已停止更新。";
 "Settings.about.internalBuild" = "本版序号 %@ · 全局构建号 %@";
+"Settings.update.transferFailed" = "未能安全接续当前会话。原有内容仍在，请稍后重试。";
+"Settings.update.restoreFailed" = "未能完整恢复更新前的会话，请检查剪贴板和防休眠状态。";

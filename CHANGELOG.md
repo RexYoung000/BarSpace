@@ -1,5 +1,13 @@
 # BarSpace · 栏间
 
+## 0.1.4 (3) Daily · 每日版
+
+- On macOS 26 and later, the expanded Dynamic Island shares the menu panel’s native Regular glass and opacity setting.
+- In-app restarts from this build can transfer clipboard history, pins, file backups and Keep Awake to the next compatible build. Timers keep their original end time. Quitting still clears temporary items.
+- Daily (2) needs one last manual preparation before upgrading. Retrieve important items and end Keep Awake first.
+
+macOS 26 起，展开灵动岛与面板共用原生玻璃和不透明度设置。从本版开始，后续应用内安装并重启会接续剪贴板和防休眠。限时防休眠保留原截止时间。普通退出仍会清空暂存。首次从每日版 (2) 升级时，请先取回重要内容并结束防休眠。
+
 ## 0.1.4 (2) Daily · 每日版 · 2026-12-29
 
 - Opt in to recent clipboard history or keep manual capture. Scroll vertically and pin an item without removing it from Recents. Quitting or disabling Clipboard clears temporary items, including pins.

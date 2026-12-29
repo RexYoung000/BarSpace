@@ -3,11 +3,40 @@ import BarSpaceSystem
 import Foundation
 import Observation
 
+/// CLOCK_MONOTONIC_RAW counts nanoseconds across sleep on macOS. Only the
+/// update transaction carries this value, never preferences or a wall date.
+struct AwakeUpdateSession: Codable, Equatable, Sendable {
+    let mode: AwakeMode
+    let deadline: UInt64?
+
+    static var now: UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
+
+    init(mode: AwakeMode, deadline: UInt64?) {
+        self.mode = mode
+        self.deadline = deadline
+    }
+
+    // A missing deadline must never turn a damaged timer into a manual session.
+    private enum CodingKeys: CodingKey { case mode, deadline }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try values.decode(AwakeMode.self, forKey: .mode)
+        deadline = try values.decode(UInt64?.self, forKey: .deadline)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(mode, forKey: .mode)
+        try values.encode(deadline, forKey: .deadline)
+    }
+}
+
 /// The host owns one session even when every window is closed or sampling is paused.
 /// No status or deadline is serialized with preferences.
 @MainActor @Observable final class AwakeController {
     struct Session: Equatable {
-        let mode: AwakeMode
+        let update: AwakeUpdateSession
+        var mode: AwakeMode { update.mode }
         let deadline: ContinuousClock.Instant?
     }
     enum State: Equatable {
@@ -38,6 +67,7 @@ import Observation
     private(set) var requestingDisplaySleep = false
     var running: Bool { session != nil && issue == nil }
     var needsStop: Bool { session != nil || issue == .release }
+    var updateBusy: Bool { requestingDisplaySleep || issue == .release }
     var state: State {
         if issue == .release { return .releasing }
         if issue != nil { return .failed }
@@ -45,6 +75,7 @@ import Observation
     }
     @ObservationIgnored private let power: (any AwakePreventing)?
     @ObservationIgnored private let now: () -> ContinuousClock.Instant
+    @ObservationIgnored private let updateNow: () -> UInt64
     @ObservationIgnored private let readLid: () -> LidPolicy
     @ObservationIgnored private let checkInterval: Duration
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -55,9 +86,11 @@ import Observation
     @ObservationIgnored var onStateChange: (() -> Void)?
 
     init(power: (any AwakePreventing)?, now: @escaping () -> ContinuousClock.Instant = { .now },
+         updateNow: @escaping () -> UInt64 = { AwakeUpdateSession.now },
          lid: @escaping () -> LidPolicy = { LidPolicy.read() }, checkInterval: Duration = .seconds(5)) {
         self.power = power
         self.now = now
+        self.updateNow = updateNow
         self.checkInterval = checkInterval
         readLid = lid
     }
@@ -105,10 +138,50 @@ import Observation
         message = nil
         displayError = false
         guard AwakeMode.durationRange.contains(minutes) else { issue = .invalidDuration; return }
-        guard let power else { issue = .isolated; return }
         let seconds = minutes * 60
-        let end = seconds > 0 ? now().advanced(by: .seconds(seconds)) : nil
-        do { try power.acquire(mode, seconds: Double(seconds)) }
+        let update = AwakeUpdateSession(mode: mode, deadline: seconds == 0 ? nil :
+            updateNow() + UInt64(seconds) * 1_000_000_000)
+        acquire(update, seconds: Double(seconds), end: seconds == 0 ? nil : now() + .seconds(seconds))
+    }
+
+    func snapshotForUpdate() throws -> AwakeUpdateSession? {
+        guard !updateBusy else { throw AwakeFailure.busy }
+        guard let session else { return nil }
+        if let end = session.deadline, now() >= end {
+            guard finish(.expired) else { throw AwakeFailure.release }
+            return nil
+        }
+        guard running, power?.confirms(session.mode) == true else { throw AwakeFailure.notConfirmed }
+        return session.update
+    }
+
+    func restoreAfterUpdate(_ update: AwakeUpdateSession) throws {
+        guard !needsStop, !updateBusy else { throw AwakeFailure.busy }
+        let start = now()
+        let tick = updateNow()
+        var end: ContinuousClock.Instant?
+        var seconds: TimeInterval = 0
+        if let deadline = update.deadline {
+            guard deadline > tick else { return }
+            let remaining = deadline - tick
+            guard remaining <= UInt64(AwakeMode.durationRange.upperBound * 60) * 1_000_000_000
+            else { throw AwakeFailure.invalidDuration }
+            end = start + .nanoseconds(Int64(remaining))
+            // IOPM requires at least one second. The controller still stops
+            // at the original instant, including a fractional last second.
+            seconds = max(1, Double(remaining) / 1_000_000_000)
+        }
+        defer { onStateChange?() }
+        message = nil
+        displayError = false
+        acquire(update, seconds: seconds, end: end)
+        if let issue { throw issue }
+        if let end, now() >= end, !finish(.expired) { throw AwakeFailure.release }
+    }
+
+    private func acquire(_ update: AwakeUpdateSession, seconds: TimeInterval, end: ContinuousClock.Instant?) {
+        guard let power else { issue = .isolated; return }
+        do { try power.acquire(update.mode, seconds: seconds) }
         catch {
             issue = error as? AwakeFailure ?? .denied
             // A request may have been created even though the initial readback
@@ -119,7 +192,7 @@ import Observation
             }
             return
         }
-        session = .init(mode: mode, deadline: end)
+        session = .init(update: update, deadline: end)
         issue = nil
         policy = readLid()
         monitor(until: end)
