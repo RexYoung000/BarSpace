@@ -61,7 +61,7 @@
 
 [PanelController](../App/Panels/PanelController.swift) 在 macOS 26 以上为具备可写档位、能容纳内容的电池详情选择 [NativeBatteryRoot](../App/Panels/NativeBatteryRoot.swift)。它按模型变化重新观察，无独立轮询。仅在原窗口仍持有该根视图时响应变化。文字或快捷工具放不下、只读、异常、减少透明度、可见高度不足及旧系统沿用 PanelView，当前窗口降级后直到重新准备才再次选路。设置和其他面板保留原路径。
 
-[NativeBatteryView](../App/Panels/NativeBatteryView.swift) 独立管理固定内容、实时读数、选点图例、游标和高亮。视图使用同一份 PowerAxis、PowerInputDisplay、ChargeDraft 和 AppModel 操作。虚拟控件切换焦点和窗口中断均撤销草稿，系统写入仍只经 commitLimit。更改电池文案、布局、操作或无障碍语义时同步核对 StatusContents、ChargeLimitView 及原生分支。
+[NativeBatteryView](../App/Panels/NativeBatteryView.swift) 独立管理固定内容、实时读数、选点图例、游标和高亮。仅功率曲线持续跟踪指针，按钮按进入、退出和布局变化更新高亮。采样时复用未变的图例，外观变化时清理缓存。视图使用同一份 PowerAxis、PowerInputDisplay、ChargeDraft 和 AppModel 操作。虚拟控件切换焦点和窗口中断均撤销草稿，系统写入仍只经 commitLimit。更改电池文案、布局、操作或无障碍语义时同步核对 StatusContents、ChargeLimitView 及原生分支。
 
 [Readings.menuSupply](../Modules/Sources/BarSpaceCore/Readings.swift)只负责常驻图标、紧凑供电文案和预览。灵动岛两翼和菜单栏的读屏值使用相同的状态与完整单位。以当前显示的百分比、实际连接和读回的合法上限判定。它不会改写原始 `BatteryInfo.state`、`watts`、整机耗电和协商数据。电池面板、历史、插拔事件仍走原始数据。[PowerAxis](../App/Interface/TrendView.swift)直接使用最近一分钟的带符号净功率，纵轴随峰值按整步长取值，悬停以实际时间选点。
 

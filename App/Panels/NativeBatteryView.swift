@@ -48,7 +48,8 @@ import BarSpaceCore
     private var down: Control?
     private var focus: Control?
     private var pointer: CGPoint?
-    private var tracking: NSTrackingArea?
+    private var plotTracking: NSTrackingArea?
+    private var controlTracking = [Control: NSTrackingArea]()
     private var inputHelp: String?
     private var inputTag: NSView.ToolTipTag?
     private var titleTips: [NSView.ToolTipTag: String] = [:]
@@ -98,7 +99,7 @@ import BarSpaceCore
         else { return false }
         hint = model.busyCharging ? nil : b.explanation(watts: r[.watts])
         if let hint, width(hint, 11.5) > 345 { return false }
-        setFrameSize(NSSize(width: 400, height: 538 + noteHeight))
+        let desired = NSSize(width: 400, height: 538 + noteHeight)
         samples = model.history[.watts]
         axis = PowerAxis(samples)
         items.removeAll(keepingCapacity: true)
@@ -216,12 +217,29 @@ import BarSpaceCore
             progress.removeFromSuperview()
             self.progress = nil
         }
+        // Entry is the last position reported inside a stationary button.
+        // Recheck it in the old coordinate space only when that button moves.
+        if let hover, let old = controlTracking[hover], let window,
+            old.rect != items.first(where: { $0.control == hover })?.frame
+        {
+            pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        }
+        if frame.size != desired { setFrameSize(desired) }
+        syncTracking()
         if let focus, !controls.contains(focus) { self.focus = nil }
-        updatePointer(pointer)
+        // A stationary pointer can select a different point as history
+        // advances. This refresh already draws the new selection below.
+        updatePointer(pointer, requestDisplay: false)
         if !nodes.isEmpty { updateNodes() }
         sampleDirty = true
         pointerDirty = true
-        needsDisplay = true
+        // After the first display we own the bitmaps. Requesting another
+        // AppKit display pass on every tick also schedules a delayed wake.
+        if window != nil, previous != nil, let layer {
+            effectiveAppearance.performAsCurrentDrawingAppearance { render(into: layer) }
+        } else {
+            needsDisplay = true
+        }
         return true
     }
 
@@ -246,12 +264,9 @@ import BarSpaceCore
         let rounded, digits: Bool
     }
     private var fonts = [FontKey: NSFont]()
-    private func text(
-        _ s: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat, _ color: NSColor = .labelColor,
-        _ weight: NSFont.Weight = .regular, _ align: NSTextAlignment = .center, rounded: Bool = false,
-        digits: Bool = false
-    ) {
-        guard w > 0, !s.isEmpty, let c = NSGraphicsContext.current?.cgContext else { return }
+    private func font(
+        _ size: CGFloat, _ weight: NSFont.Weight, rounded: Bool = false, digits: Bool = false
+    ) -> NSFont {
         let key = FontKey(size: size, weight: weight.rawValue, rounded: rounded, digits: digits)
         var font: NSFont
         if let cached = fonts[key] {
@@ -266,6 +281,16 @@ import BarSpaceCore
             }
             fonts[key] = font
         }
+        return font
+    }
+
+    private func text(
+        _ s: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat, _ color: NSColor = .labelColor,
+        _ weight: NSFont.Weight = .regular, _ align: NSTextAlignment = .center, rounded: Bool = false,
+        digits: Bool = false
+    ) {
+        guard w > 0, !s.isEmpty, let c = NSGraphicsContext.current?.cgContext else { return }
+        var font = font(size, weight, rounded: rounded, digits: digits)
         func line(_ font: NSFont) -> CTLine {
             CTLineCreateWithAttributedString(
                 NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]))
@@ -349,6 +374,9 @@ import BarSpaceCore
 
     func invalidateAppearance() {
         previous = nil
+        times.removeAll()
+        powers.removeAll()
+        recent.removeAll()
         sampleDirty = true
         pointerDirty = true
         needsDisplay = true
@@ -379,7 +407,12 @@ import BarSpaceCore
         return target.makeImage()
     }
     override func updateLayer() {
-        guard let layer, !items.isEmpty else { return }
+        guard let layer else { return }
+        render(into: layer)
+    }
+
+    private func render(into layer: CALayer) {
+        guard !items.isEmpty else { return }
         let scale = window?.backingScaleFactor ?? 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -447,6 +480,72 @@ import BarSpaceCore
         transient.contents = image
     }
 
+    // Measure the actual rounded semibold run once. Fitting it to the width
+    // of a different font could shrink it twice and replace the W with "…".
+    private struct LegendLine {
+        let line: CTLine
+        let width: CGFloat
+        let baseline: CGFloat
+
+        init(_ text: String, font: NSFont, color: NSColor) {
+            line = CTLineCreateWithAttributedString(
+                NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
+            width = CTLineGetTypographicBounds(line, nil, nil, nil)
+            baseline = (font.ascender + font.descender) / 2
+        }
+
+        func draw(in context: CGContext, right: CGFloat, center: CGFloat, available: CGFloat) {
+            let fit = min(1, available / max(1, width))
+            context.saveGState()
+            context.translateBy(x: right - width * fit, y: center + baseline * fit)
+            context.scaleBy(x: fit, y: -fit)
+            context.textMatrix = .identity
+            context.textPosition = .zero
+            CTLineDraw(line, context)
+            context.restoreGState()
+        }
+    }
+
+    private struct LegendImage {
+        let time: String
+        let power: String
+        let image: CGImage
+    }
+    // The timeline is short. Bound both caches independently of sampling
+    // duration and retain only the two most recent complete bitmaps.
+    private var times = [String: LegendLine]()
+    private var powers = [String: LegendLine]()
+    private var recent = [LegendImage]()
+
+    private func legendImage(time: String, power: String, rect: CGRect) -> CGImage? {
+        // During normal monitoring the preceding second is obsolete. Keep a
+        // second image only for pointer moves between recent selections.
+        if sampleDirty && cursor == nil {
+            recent.removeAll { $0.time != time || $0.power != power }
+        }
+        if let hit = recent.first(where: { $0.time == time && $0.power == power }) {
+            return hit.image
+        }
+        if times[time] == nil {
+            if times.count >= 64 { times.removeAll(keepingCapacity: true) }
+            times[time] = LegendLine(time, font: font(11, .regular, digits: true), color: .secondaryLabelColor)
+        }
+        if powers[power] == nil {
+            if powers.count >= 32 { powers.removeAll(keepingCapacity: true) }
+            powers[power] = LegendLine(power, font: font(12, .semibold, rounded: true), color: .labelColor)
+        }
+        guard let age = times[time], let watts = powers[power] else { return nil }
+        let gap: CGFloat = 10
+        let span = min(92, ceil(watts.width))
+        guard let image = raster(rect, { c in
+            age.draw(in: c, right: rect.maxX - span - gap, center: rect.midY, available: 64)
+            watts.draw(in: c, right: rect.maxX, center: rect.midY, available: span)
+        }) else { return nil }
+        if recent.count == 2 { recent.removeFirst() }
+        recent.append(LegendImage(time: time, power: power, image: image))
+        return image
+    }
+
     private func updateLegend(scale: CGFloat) {
         legend.isHidden = axis == nil
         cursorRule.isHidden = cursor == nil
@@ -456,22 +555,13 @@ import BarSpaceCore
         legend.frame = rect
         legend.contentsScale = scale
         let point = cursor ?? axis.latest
-        guard
-            let image = raster(
-                rect,
-                { _ in
-                    let reading = PowerAxis.reading(point.value)
-                    let w = min(88, width(reading, 12) + 4)
-                    text(
-                        axis.timeLabel(point.time), 312 - w, 291.5 + noteHeight, 64, 11, .secondaryLabelColor, .regular,
-                        .right, digits: true)
-                    text(reading, 382 - w, 291.5 + noteHeight, w, 12, .labelColor, .semibold, .right, rounded: true)
-                })
+        guard let image = legendImage(
+            time: axis.timeLabel(point.time), power: PowerAxis.reading(point.value), rect: rect)
         else {
             renderFailed?()
             return
         }
-        legend.contents = image
+        if (legend.contents as AnyObject?) !== image { legend.contents = image }
         if let cursor {
             let xx = x(cursor.time, axis)
             let top = y(axis.limit, axis)
@@ -729,7 +819,7 @@ import BarSpaceCore
 
     private var controls: [Control] { items.compactMap(\.control) }
     private func hit(_ p: CGPoint) -> Control? { items.first { $0.control != nil && $0.frame.contains(p) }?.control }
-    private func updatePointer(_ p: CGPoint?) {
+    private func updatePointer(_ p: CGPoint?, requestDisplay: Bool = true) {
         pointer = p
         let old = hover
         hover = p.flatMap(hit)
@@ -742,7 +832,7 @@ import BarSpaceCore
         if cursor != next {
             cursor = next
             pointerDirty = true
-            needsDisplay = true
+            if requestDisplay { needsDisplay = true }
         }
     }
     private func updateHighlight() {
@@ -762,16 +852,50 @@ import BarSpaceCore
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        guard tracking == nil else { return }
-        let area = NSTrackingArea(
-            rect: .zero,
-            options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited, .mouseMoved, .enabledDuringMouseDrag],
-            owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
+        syncTracking()
     }
-    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
-    override func mouseExited(with event: NSEvent) { updatePointer(nil) }
+
+    // Only the actual trace needs positions between crossings. Buttons need
+    // entry and exit, and the slider receives its own drag events.
+    private func syncTracking() {
+        guard window != nil, !items.isEmpty else { return }
+        let options: NSTrackingArea.Options = [.activeAlways, .mouseEnteredAndExited, .enabledDuringMouseDrag]
+        // The curve includes both end points. Give them an interior pixel
+        // at 2x even though a tracking rect excludes its maximum edges.
+        let trace = CGRect(x: left, y: plot.minY, width: right - left, height: plot.height)
+            .insetBy(dx: -0.5, dy: -0.5)
+        if plotTracking?.rect != trace {
+            if let plotTracking { removeTrackingArea(plotTracking) }
+            let area = NSTrackingArea(rect: trace, options: options.union(.mouseMoved), owner: self, userInfo: nil)
+            plotTracking = area
+            addTrackingArea(area)
+        }
+        for (control, area) in controlTracking where !items.contains(where: { $0.control == control }) {
+            removeTrackingArea(area)
+            controlTracking[control] = nil
+        }
+        for item in items {
+            guard let control = item.control, control != .limit else { continue }
+            let old = controlTracking[control]
+            guard old?.rect != item.frame else { continue }
+            if let old { removeTrackingArea(old) }
+            let area = NSTrackingArea(rect: item.frame, options: options, owner: self, userInfo: nil)
+            controlTracking[control] = area
+            addTrackingArea(area)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        updatePointer(convert(event.locationInWindow, from: nil))
+    }
+    override func mouseExited(with event: NSEvent) {
+        // AppKit can deliver entry to the next area before exit from the old one.
+        if let area = event.trackingArea {
+            guard area === plotTracking || controlTracking.values.contains(where: { $0 === area }) else { return }
+            if let pointer, !area.rect.contains(pointer) { return }
+        }
+        updatePointer(nil)
+    }
     override func mouseMoved(with event: NSEvent) { updatePointer(convert(event.locationInWindow, from: nil)) }
 
     private func edit(_ phase: ChargeWindowProbe.Phase, _ p: CGPoint) {

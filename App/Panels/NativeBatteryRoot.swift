@@ -48,7 +48,8 @@ import Observation
             guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, battery.refresh() else {
                 return false
             }
-            glass.alphaValue = CGFloat(model.prefs.panelOpacity) / 100
+            let opacity = CGFloat(model.prefs.panelOpacity) / 100
+            if glass.alphaValue != opacity { glass.alphaValue = opacity }
             return true
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in

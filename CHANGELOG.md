@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.4 (7) Daily · 每日版
+
+- The native battery panel skips redundant redraws and tracks continuous pointer movement only over the power chart. Sampling frequency and precision are unchanged.
+- Power labels keep their units visible. Buttons clear their hover highlight when the layout changes.
+
+原生电池详情减少重复绘制，仅在功率曲线区域连续跟踪鼠标。修复功率单位显示不全、布局变化后按钮悬停高亮残留的问题。保留原有监测频率和读数精度。
+
 ## 0.1.4 (6) Daily · 每日版
 
 - On notched displays with macOS 26 or later, choose a fade depth of 3, 4, 5 or 6 pt in Dynamic Island settings. The default is 3 pt.
