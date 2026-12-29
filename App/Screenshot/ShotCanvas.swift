@@ -50,11 +50,79 @@ import BarSpaceCore
         super.init(frame: CGRect(origin: .zero, size: frame.size))
         addTrackingArea(
             NSTrackingArea(
-                rect: bounds, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
+                rect: bounds, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect],
                 owner: self, userInfo: nil))
     }
     required init?(coder: NSCoder) { nil }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+    override func cursorUpdate(with event: NSEvent) {
+        updatePointer(convert(event.locationInWindow, from: nil))
+    }
+
+    private func updatePointer(_ point: CGPoint) {
+        if drag == nil {
+            guard bounds.contains(point), !bars.contains(where: { $0.frame.contains(point) }),
+                edit?.shell.frame.contains(point) != true else { return }
+        }
+        pointerCursor(at: point).set()
+    }
+
+    func pointerCursor(at p: CGPoint) -> NSCursor {
+        guard let rect = selection else { return .crosshair }
+        switch drag ?? handleTarget(at: p, in: rect) {
+        case .resize(let original, let index):
+            if index.isMultiple(of: 2) {
+                let fixed = original.anchors[(index + 4) % 8]
+                if p.x != fixed.x && p.y != fixed.y {
+                    return Self.resizeCursors[(p.x < fixed.x) == (p.y < fixed.y) ? 0 : 2]
+                }
+            }
+            return Self.resizeCursors[index]
+        case .transform(let i, let index?):
+            return marks[i].tool == .arrow ? .crosshair : Self.resizeCursors[index]
+        case .move, .transform: return drag == nil ? .openHand : .closedHand
+        case .create, .select: return .crosshair
+        case nil:
+            guard rect.contains(p) else { return .crosshair }
+            if tool == nil || marks.contains(where: { $0.hits(p) }) { return .openHand }
+            return tool == .text ? .iBeam : .crosshair
+        }
+    }
+
+    // Match CGRect.anchors, clockwise from top left in our flipped view.
+    private static let resizeCursors: [NSCursor] = {
+        if #available(macOS 15, *) {
+            let positions: [NSCursor.FrameResizePosition] = [
+                .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left
+            ]
+            return positions.map { .frameResize(position: $0, directions: .all) }
+        }
+        let down = diagonalCursor(rising: false), up = diagonalCursor(rising: true)
+        return [down, .resizeUpDown, up, .resizeLeftRight, down, .resizeUpDown, up, .resizeLeftRight]
+    }()
+
+    private static func diagonalCursor(rising: Bool) -> NSCursor {
+        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: true) { _ in
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: rising ? 20 - y : y) }
+            let path = NSBezierPath()
+            path.move(to: point(4, 4))
+            path.line(to: point(16, 16))
+            for tip: CGFloat in [4, 16] {
+                path.move(to: point(10, tip))
+                path.line(to: point(tip, tip))
+                path.line(to: point(tip, 10))
+            }
+            path.lineJoinStyle = .round
+            path.lineCapStyle = .round
+            NSColor.white.setStroke()
+            path.lineWidth = 4
+            path.stroke()
+            NSColor.black.setStroke()
+            path.lineWidth = 2
+            path.stroke()
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: 10, y: 10))
+    }
 
     func reset() {
         endText(accept: false)
@@ -127,7 +195,11 @@ import BarSpaceCore
         highlight = windows.first { $0.contains(p) }.map(source.aligned)
         needsDisplay = true
     }
-    override func mouseMoved(with event: NSEvent) { hover(convert(event.locationInWindow, from: nil)) }
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        updatePointer(point)
+        hover(point)
+    }
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
     override func mouseExited(with event: NSEvent) {
         guard drag == nil else { return }
@@ -136,7 +208,23 @@ import BarSpaceCore
         needsDisplay = true
     }
     private func handle(_ points: [CGPoint], at p: CGPoint) -> Int? {
-        points.firstIndex { hypot($0.x - p.x, $0.y - p.y) <= 7 }
+        var best: Int?
+        var distance: CGFloat = 7
+        for (index, point) in points.enumerated() {
+            let d = hypot(point.x - p.x, point.y - p.y)
+            if d <= distance {
+                best = index
+                distance = d
+            }
+        }
+        return best
+    }
+
+    private func handleTarget(at p: CGPoint, in rect: CGRect) -> Drag? {
+        if spaceHeld, rect.contains(p) { return .move(rect) }
+        if edit == nil, let i = selected, let h = handle(marks[i].handles, at: p) { return .transform(i, h) }
+        if let h = handle(rect.anchors, at: p) { return .resize(rect, h) }
+        return nil
     }
     override func mouseDown(with event: NSEvent) {
         let p = bounds.limited(convert(event.locationInWindow, from: nil))
@@ -147,21 +235,18 @@ import BarSpaceCore
         origin = p
         before = marks
         pointer = p
-        defer { refresh() }
+        defer {
+            refresh()
+            if drag != nil { updatePointer(p) }
+        }
         guard let r = selection else {
             highlight = windows.first { $0.contains(p) }.map(source.aligned)
             drag = .select
             return
         }
-        if spaceHeld, r.contains(p) {
-            drag = .move(r)
-            return
-        }
-        if let i = selected, let h = handle(marks[i].handles, at: p) {
-            drag = .transform(i, h)
-        } else if let h = handle(r.anchors, at: p) {
-            selected = nil
-            drag = .resize(r, h)
+        if let target = handleTarget(at: p, in: r) {
+            if case .resize = target { selected = nil }
+            drag = target
         } else if !r.contains(p) {
             selected = nil
         } else if let i = marks.indices.reversed().first(where: { marks[$0].hits(p) }) {
@@ -200,7 +285,10 @@ import BarSpaceCore
         let dx = p.x - origin.x
         let dy = p.y - origin.y
         pointer = p
-        defer { needsDisplay = true }
+        defer {
+            needsDisplay = true
+            updatePointer(p)
+        }
         switch drag {
         case .select:
             if hypot(dx, dy) > 2 {
@@ -266,6 +354,7 @@ import BarSpaceCore
         }
         before = []
         refresh()
+        updatePointer(convert(event.locationInWindow, from: nil))
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -289,7 +378,10 @@ import BarSpaceCore
         let n: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         switch event.keyCode {
         case 36, 76: if !event.isARepeat { controller.finish(self, save: false) }
-        case 49: spaceHeld = true
+        case 49:
+            spaceHeld = true
+            updatePointer(convert(event.locationInWindow, from: nil))
+            return
         case 51, 117:
             if let selected {
                 let old = marks
@@ -306,6 +398,9 @@ import BarSpaceCore
         refresh()
     }
     override func keyUp(with event: NSEvent) {
-        if event.keyCode == 49 { spaceHeld = false }
+        if event.keyCode == 49 {
+            spaceHeld = false
+            updatePointer(convert(event.locationInWindow, from: nil))
+        }
     }
 }

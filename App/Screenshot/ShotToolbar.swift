@@ -83,7 +83,7 @@ extension ShotCanvas {
         main.add("undo", "arrow.uturn.backward", enabled: canUndo) { [weak self] in self?.undoMark(false) }
         main.add("redo", "arrow.uturn.forward", enabled: canRedo) { [weak self] in self?.undoMark(true) }
         main.divider()
-        main.add("shelf", "tray.and.arrow.down", on: controller.options.toShelf) { [weak self] in
+        main.add("shelf", "rectangle.topthird.inset.filled", on: controller.options.toShelf) { [weak self] in
             self?.controller.options.toShelf.toggle()
             self?.refresh()
         }

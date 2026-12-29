@@ -168,6 +168,47 @@ import Testing
         #expect(sink.calls.isEmpty)
     }
 
+    @Test func resizeCursorsAndShelfButton() throws {
+        _ = NSApplication.shared
+        let sink = ShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let view = ShotCanvas(frame: try source(), windows: [], controller: controller)
+        let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.contentView = view
+        defer { panel.contentView = nil }
+        let rect = CGRect(x: 30, y: 30, width: 510, height: 190)
+        #expect(view.pointerCursor(at: rect.origin) === NSCursor.crosshair)
+        view.selection = rect
+        view.refresh()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        #expect(view.pointerCursor(at: center) === NSCursor.openHand)
+        let cursors = rect.anchors.map { view.pointerCursor(at: $0) }
+        for (i, point) in rect.anchors.enumerated() {
+            let cursor = cursors[i]
+            #expect(cursor !== NSCursor.crosshair && cursor !== NSCursor.openHand)
+            #expect(cursor.image.tiffRepresentation != cursors[(i+1)%8].image.tiffRepresentation)
+            view.drag = .resize(rect, i)
+            #expect(view.pointerCursor(at: center) === cursor)
+            view.drag = nil
+            #expect(view.pointerCursor(at: center) === NSCursor.openHand)
+            #expect(view.pointerCursor(at: point) === cursor)
+        }
+        view.drag = .resize(rect, 0)
+        #expect(view.pointerCursor(at: CGPoint(x: rect.maxX + 10, y: rect.midY)) === cursors[2])
+        view.drag = nil
+        view.choose(.text)
+        #expect(view.pointerCursor(at: center) === NSCursor.iBeam)
+        let buttons = try #require(view.bars.first).subviews.compactMap { $0 as? NSButton }
+        let shelf = try #require(buttons.first { $0.toolTip == L10n.text("Capture.shelf") })
+        let save = try #require(buttons.first { $0.toolTip == L10n.text("Capture.save") })
+        let icon = try #require(shelf.image)
+        let saveIcon = try #require(save.image)
+        #expect(icon.tiffRepresentation != saveIcon.tiffRepresentation)
+        shelf.performClick(nil)
+        #expect(controller.options.toShelf)
+        #expect(sink.calls.isEmpty)
+    }
+
     @Test func shortcutValidationAndSettings() throws {
         _ = NSApplication.shared
         func key(_ flags: NSEvent.ModifierFlags) throws -> NSEvent {
