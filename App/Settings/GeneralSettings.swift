@@ -110,7 +110,7 @@ struct AboutSettings: View {
         let build = info?["CFBundleVersion"] as? String ?? "—"
         let iteration = info?["BarSpaceBuildIteration"] as? String ?? build
         VStack(spacing: 6) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 83, height: 83)
+            Image(nsImage: NSImage.barSpaceIcon).resizable().frame(width: 83, height: 83)
             Text(L10n.text("Settings.about.heading")).font(.system(size: 20, weight: .semibold))
             HStack(spacing: 8) {
                 Text(version).font(.system(size: 14, weight: .medium)).monospacedDigit()

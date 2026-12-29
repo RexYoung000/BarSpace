@@ -96,7 +96,7 @@ struct TrendView: View {
                 }
                 .font(.system(size: 11)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
             }
-            Canvas { context, size in
+            TrendPlot { context, size in
                 let base = middle ? size.height / 2 : size.height - 1
                 let amplitude = max(1, base - (axis == nil ? 2 : 7))
                 let left = axis == nil ? 1.0 : PowerAxis.leading
@@ -254,5 +254,58 @@ struct TrendView: View {
             return Format.whole(number) + "%"
         }
         return L10n.format("UI.trend.range", field.title, describe(low), describe(high))
+    }
+}
+
+/// Keep the original Canvas drawing commands but limit their target to the
+/// plot's pixel bounds. Even ImageRenderer.cgImage alone kept a large graphics
+/// allocation live on macOS 27. A single layer presents the bitmap without
+/// another SwiftUI image surface. The enclosing view owns hover and VoiceOver.
+private struct TrendPlot: NSViewRepresentable {
+    let draw: (inout GraphicsContext, CGSize) -> Void
+
+    final class PlotView: NSView {
+        var render: ((CGSize) -> CGImage?)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            guard let layer, bounds.width > 0, bounds.height > 0 else { return }
+            let image = render?(bounds.size)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.contents = image
+            CATransaction.commit()
+        }
+    }
+
+    func makeNSView(context: Context) -> PlotView {
+        let view = PlotView(frame: .zero)
+        view.layer = CALayer()
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ view: PlotView, context: Context) {
+        let scale = context.environment.displayScale
+        let plot = Canvas(renderer: draw).environment(\.self, context.environment)
+        view.layer?.contentsScale = scale
+        view.render = { size in
+            let renderer = ImageRenderer(content: plot)
+            renderer.proposedSize = ProposedViewSize(size)
+            renderer.scale = scale
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let target = CGContext(data: nil, width: Int(ceil(size.width * scale)),
+                                         height: Int(ceil(size.height * scale)), bitsPerComponent: 8,
+                                         bytesPerRow: 0, space: space,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return renderer.cgImage
+            }
+            target.scaleBy(x: scale, y: scale)
+            renderer.render(rasterizationScale: scale) { _, render in render(target) }
+            return target.makeImage() ?? renderer.cgImage
+        }
+        view.needsLayout = true
     }
 }

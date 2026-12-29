@@ -15,7 +15,7 @@
   <a href="README.md">English</a>
 </p>
 
-**[试用 0.1.4 (3) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.7)** · 首次请手动安装。要继续接收每日版，请在「设置 → 关于」选择每日版。[截图插件接入](doc/PLUGINS.md#截图插件交付成图)
+**[试用 0.1.4 (4) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.8)** · 首次请手动安装。要继续接收每日版，请在「设置 → 关于」选择每日版。[截图插件接入](doc/PLUGINS.md#截图插件交付成图)
 
 <p align="center">
   <img src="doc/images/IslandShelf-zh.png" width="430" alt="灵动岛展示五项系统读数、三个快捷操作和两个暂存条目">

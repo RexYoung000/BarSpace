@@ -76,7 +76,7 @@ private struct ShelfDragHandle: NSViewRepresentable {
             begin?()
             guard let item, let writer = item.dragWriter() else { return }
             let image = NSImage(systemSymbolName: item.kind.symbol, accessibilityDescription: nil)
-                ?? NSApp.applicationIconImage
+                ?? NSImage.barSpaceIcon
             let payload = NSDraggingItem(pasteboardWriter: writer)
             let point = convert(pos, from: nil)
             payload.setDraggingFrame(CGRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24),

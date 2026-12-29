@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.4 (4) Daily · 每日版
+
+- Panels draw trend lines at the display scale and reuse a standard glass surface clipped to the menu pointer. App icons load on demand. This reduces panel memory use without changing the sampling interval.
+- From Daily (3), use Install and Relaunch to transfer temporary clipboard items and Keep Awake. A normal quit clears temporary items.
+
+趋势图按屏幕倍率绘制，菜单栏面板以标准玻璃裁出箭尖，应用图标按需加载。降低开窗峰值和关闭后的内存占用，保留原采样间隔。从每日版 (3) 升级请使用应用内的「安装并重启应用」，普通退出仍会清空暂存。
+
 ## 0.1.4 (3) Daily · 每日版
 
 - On macOS 26 and later, the expanded Dynamic Island shares the menu panel’s native Regular glass and opacity setting.
