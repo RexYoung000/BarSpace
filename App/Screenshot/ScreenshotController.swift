@@ -15,6 +15,7 @@ import UniformTypeIdentifiers
     private var active = false
     private var recordingKey = false
     private var registered = false
+    private var displays: [SCDisplay] = []
     private var panels: [CapturePanel] = []
     private var savePanel: NSSavePanel?
     private var job: Task<Void, Never>?
@@ -56,6 +57,7 @@ import UniformTypeIdentifiers
             NSWorkspace.shared.notificationCenter.removeObserver(self)
             hotKey.clear()
             registered = false
+            displays.removeAll()
             cancel()
         }
     }
@@ -85,7 +87,21 @@ import UniformTypeIdentifiers
         defaults?.set(candidate.flatMap { try? JSONEncoder().encode($0) }, forKey: "capture.shortcut")
     }
 
-    @objc private func interrupted(_ notification: Notification) { cancel() }
+    @objc private func interrupted(_ notification: Notification) {
+        displays.removeAll()
+        cancel()
+    }
+
+    // Enumerating all shareable windows can block consecutive captures for seconds.
+    // Keep only display descriptors. Window hit testing and pixels are always fresh.
+    private func display(for id: CGDirectDisplayID) async throws -> SCDisplay {
+        if let known = displays.first(where: { $0.displayID == id }) { return known }
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        try Task.checkCancellation()
+        displays = content.displays
+        guard let display = displays.first(where: { $0.displayID == id }) else { throw ShotFailure.failed }
+        return display
+    }
 
     func cancel() {
         job?.cancel()
@@ -112,7 +128,6 @@ import UniformTypeIdentifiers
                 guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
                     throw ShotFailure.permission
                 }
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 var frozen: [(NSScreen, ShotFrame, [CGRect])] = []
                 let windows =
                     (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
@@ -124,15 +139,15 @@ import UniformTypeIdentifiers
                     }
                 for screen in NSScreen.screens {
                     try Task.checkCancellation()
-                    guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
-                        let display = content.displays.first(where: { $0.displayID == id })
+                    guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
                     else { throw ShotFailure.failed }
+                    let display = try await display(for: id)
                     let config = SCStreamConfiguration()
                     config.width = Int(screen.frame.width * screen.backingScaleFactor)
                     config.height = Int(screen.frame.height * screen.backingScaleFactor)
                     config.showsCursor = false
-                    let image = try await SCScreenshotManager.captureImage(
-                        contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
+                    let image = try await ScreenshotFrameReader.capture(
+                        filter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
                     let rects = windows.compactMap { rect -> CGRect? in
                         let r = rect.intersection(display.frame)
                         return r.isEmpty ? nil : r.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
@@ -163,6 +178,7 @@ import UniformTypeIdentifiers
                     }
                 }
             } catch {
+                displays.removeAll()
                 if !Task.isCancelled { showError(error) }
             }
         }
