@@ -102,14 +102,27 @@ extension IslandGeometry {
 struct IslandView: View {
     let model: AppModel
     let state: IslandPresentation
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         if let geometry = state.geometry {
             let expanded = state.phase.isOpen
             let radius: CGFloat = expanded ? 22 : geometry.notched ? 12 : 10
+            let shape = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius,
+                                                style: .continuous)
             ZStack(alignment: .top) {
-                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: radius,
-                                        bottomTrailingRadius: radius, topTrailingRadius: 0, style: .continuous)
-                    .fill(.black)
+                if #available(macOS 26.0, *), expanded, !reduceTransparency {
+                    // A plain shade keeps white labels readable over bright windows at 70%.
+                    shape.nativeGlass(opacity: model.prefs.panelOpacity)
+                        .overlay(shape.fill(.black.opacity(0.61)).allowsHitTesting(false))
+                        .overlay(alignment: .top) {
+                            if geometry.notched {
+                                Color.black.frame(height: geometry.headerHeight).allowsHitTesting(false)
+                            }
+                        }
+                } else {
+                    shape.fill(.black)
+                }
                 if state.dropActive {
                     Label(L10n.text("Shelf.release"), systemImage: "tray.and.arrow.down.fill")
                         .padding(.top, geometry.headerHeight)

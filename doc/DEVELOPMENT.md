@@ -4,7 +4,7 @@
 
 ## 每日版与插件
 
-使用 daily 分支开发[截图插件](PLUGINS.md#截图插件交付成图)。原生接口随应用编译。运行 `/usr/bin/python3 -B Scripts/build_number.py check` 可读取版号、全局构建号、通道和本版序号。0.1.4 每日版 (2) 对应全局 6。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。
+使用 daily 分支开发[截图插件](PLUGINS.md#截图插件交付成图)。原生接口随应用编译。运行 `/usr/bin/python3 -B Scripts/build_number.py check` 可读取版号、全局构建号、通道和本版序号。0.1.4 每日版 (3) 对应全局 7。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。
 
 [安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
 
@@ -48,9 +48,11 @@ BARSPACE_SHARE_PERMISSIONS = Config/Share.entitlements
 
 后台统计默认关闭，由「设置 → 插件 → 网络」单独控制，与主应用登录启动相互独立。仅在本人同意的测试环境中启用。系统要求批准时，从提示进入登录项。无团队构建用于验证编译和打包，实际登记及跨进程交接请用自己签名的应用单独验证。
 
-随应用编译的 [栏间网络统计](../UsageAgent/UsageAgent.swift) 由 [LaunchAgent 配置](../Config/app.barspace.mac.usage.plist) 指向。它只为当前登录用户工作。退出主程序结束防休眠，服务不阻止系统睡眠。关闭开关或停用网络后确认服务消失，重新启用插件不自动登记。卸载、替换或回退前均先注销，更新后按需重新开启。不要手动复制服务到系统目录。
+随应用编译的 [栏间网络统计](../UsageAgent/UsageAgent.swift) 由 [LaunchAgent 配置](../Config/app.barspace.mac.usage.plist) 指向。它只为当前登录用户工作。普通退出会结束防休眠。日常统计服务不阻止系统睡眠。更新重启时，由同一可执行文件的独立进程短时保护现有会话，不启动流量采集。关闭开关或停用网络后确认服务消失，重新启用插件不自动登记。卸载、替换或回退前均先注销，更新后按需重新开启。不要手动复制服务到系统目录。
 
 ## 验证
+
+[自动接续演练](../Verification/ContinuityRehearsal.md)使用专属标识、临时密钥、回环服务、合成数据和实际的系统空闲休眠断言。仅在授权的测试设备运行。
 
 | 命令 | 检查范围 |
 | --- | --- |

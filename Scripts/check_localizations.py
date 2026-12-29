@@ -63,6 +63,9 @@ def check():
         for file in (ROOT / directory).rglob("*.swift"):
             source = file.read_text()
             used.update(re.findall(r'L10n\.(?:text|format)\("([\w.]+)"', source))
+            if file == ROOT / "App/Awake/AwakeUpdateBridge.swift":
+                # The embedded helper's installed filename is invariant across locales.
+                source = source.replace('appendingPathComponent("栏间网络统计")', 'helperPath()', 1)
             if directory in ["App", "Share"] and re.search(r'"[^"\n]*[\u4e00-\u9fff]', source):
                 raise ValueError(f"User-facing Chinese literal in {file.relative_to(ROOT)}")
     if used - zh.keys():

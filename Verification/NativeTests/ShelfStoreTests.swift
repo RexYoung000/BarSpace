@@ -168,7 +168,11 @@ import Testing
         var calls = 0
         let stopped = try await store.publishScreenshot(png: png, saveToShelf: false, board: board, enabled: true) {
             calls += 1
-            if calls == 2 { store.configure(false, active: false) }
+            if calls == 2 {
+                #expect(store.updateBusy)
+                #expect(throws: ShelfIssue.changed) { try store.snapshotForUpdate() }
+                store.configure(false, active: false)
+            }
             return true
         }
         #expect(stopped == .copied && store.items.isEmpty && !store.hasContentAtRiskOnUpdate())
@@ -793,6 +797,249 @@ import Testing
         try #require(store.capture(from: board))
         #expect(!FileManager.default.fileExists(atPath: published.path))
         #expect(try Data(contentsOf: file) == bytes)
+    }
+
+    @Test func updateRestoresMixedItemsAndOriginalBytesOnce() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let target = ShelfStore()
+        let bytes = Data(repeating: 0x42, count: 1_048_576)
+        let original = try fixtureFile(bytes)
+        let reference = try fixtureFile(Data("reference".utf8))
+        defer {
+            target.shutdown()
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: original)
+            try? FileManager.default.removeItem(at: reference)
+        }
+        let text = String(repeating: "多行\n🍎", count: 30_000)
+        let png = try image(.png)
+        let index: Data
+        let backup: URL
+        let ids: [UUID]
+        weak var released: ShelfStore?
+        do {
+            let old = ShelfStore()
+            released = old
+            #expect(try old.snapshotForUpdate() == nil)
+            try #require(old.acceptFiles([reference]))
+            let referenceIndex = try #require(try old.snapshotForUpdate())
+            try await record(text, on: board, into: old)
+            let textID = try #require(old.items.first?.id)
+            let history = try #require(try old.snapshotForUpdate())
+            #expect(history != referenceIndex)
+            old.togglePin(textID)
+            #expect(try old.snapshotForUpdate() != history)
+            board.clearContents()
+            try #require(board.setData(png, forType: .png))
+            try #require(await old.record(from: board))
+            try #require(old.acceptFiles([original]))
+            let id = try #require(old.items.first?.id)
+            old.saveBackup(id)
+            #expect(old.updateBusy)
+            #expect(throws: ShelfIssue.changed) { try old.snapshotForUpdate() }
+            try await waitFor { !old.updateBusy && old.items.first?.hasBackup == true }
+            backup = try #require(old.items.first?.fileURL)
+            try FileManager.default.removeItem(at: original)
+            old.togglePin(id)
+            try #require(old.copy(id, to: board))
+            ids = old.items.map(\.id)
+            index = try #require(try old.snapshotForUpdate())
+            #expect(index.count < 16_384)
+            #expect(try old.snapshotForUpdate() == index)
+            #expect(throws: ShelfIssue.storage) { try target.restoreAfterUpdate(index) }
+            #expect(target.items.isEmpty && old.items.map(\.id) == ids)
+            old.relinquishForUpdate()
+            old.shutdown()
+            old.shutdown()
+        }
+        #expect(released == nil)
+        let directory = backup.deletingLastPathComponent().deletingLastPathComponent()
+        let session = try #require(UUID(uuidString: directory.lastPathComponent))
+        try ShelfStorage.reap(only: session, now: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) + 181_000_000_000)
+        #expect(try Data(contentsOf: backup) == bytes)
+        try target.restoreAfterUpdate(index)
+        #expect(throws: ShelfIssue.storage) { try target.restoreAfterUpdate(index) }
+        #expect(throws: ShelfIssue.storage) { try ShelfStore().restoreAfterUpdate(index) }
+        try ShelfStorage.reap(only: session, now: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) + 600_000_000_000)
+        try #require(target.items.map(\.id) == ids)
+        #expect(try target.snapshotForUpdate() == index)
+        #expect(target.items[0].isOrphan && target.items[0].fileURL == backup)
+        #expect(target.items[1].isRecent && !target.items[1].isPinned)
+        #expect(target.items[2].isRecent && target.items[2].isPinned)
+        #expect(target.items[3].isPinned && !target.items[3].hasBackup)
+        #expect(target.usedBytes == bytes.count + png.count + text.utf8.count)
+        #expect((target.items[1].dragWriter() as? NSPasteboardItem)?.data(forType: .png) == png)
+        #expect(await target.copyCurrent(ids[2], to: board))
+        #expect(board.data(forType: .string) == Data(text.utf8))
+        #expect(target.copy(ids[0], to: board))
+        #expect(try Data(contentsOf: backup) == bytes)
+        target.shutdown()
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(try Data(contentsOf: reference) == Data("reference".utf8))
+    }
+
+    @Test func updatePreservesOnlyPublishedDependencyUntilReplacement() async throws {
+        let source = ShelfStore()
+        let target = ShelfStore()
+        let board = NSPasteboard.withUniqueName()
+        let bytes = Data("published only".utf8)
+        let original = try fixtureFile(bytes)
+        defer {
+            source.shutdown()
+            target.shutdown()
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: original)
+        }
+        try #require(source.acceptFiles([original]))
+        let id = try #require(source.items.first?.id)
+        source.saveBackup(id)
+        try await waitFor { source.items.first?.hasBackup == true }
+        let backup = try #require(source.items.first?.fileURL)
+        try #require(source.copy(id, to: board))
+        source.remove(id)
+        try #require(source.items.isEmpty)
+        let index = try #require(try source.snapshotForUpdate())
+        source.relinquishForUpdate()
+        try target.restoreAfterUpdate(index)
+        source.shutdown()
+        #expect(target.items.isEmpty && target.usedBytes == bytes.count)
+        #expect(try Data(contentsOf: backup) == bytes)
+        try put("replaced", on: board)
+        #expect(try target.snapshotForUpdate() == nil)
+        #expect(!FileManager.default.fileExists(atPath: backup.path))
+        #expect(try Data(contentsOf: original) == bytes)
+    }
+
+    @Test func updateRejectsTamperingAndExpiredUnclaimedSessionsAreReaped() async throws {
+        let original = try fixtureFile(Data("protected".utf8))
+        let source = ShelfStore()
+        let target = ShelfStore()
+        defer {
+            source.shutdown()
+            target.shutdown()
+            try? FileManager.default.removeItem(at: original)
+        }
+        try #require(source.acceptFiles([original]))
+        let id = try #require(source.items.first?.id)
+        source.saveBackup(id)
+        try await waitFor { source.items.first?.hasBackup == true }
+        let backup = try #require(source.items.first?.fileURL)
+        let directory = backup.deletingLastPathComponent().deletingLastPathComponent()
+        let session = try #require(UUID(uuidString: directory.lastPathComponent))
+        let index = try #require(try source.snapshotForUpdate())
+        source.relinquishForUpdate()
+        var fields = try #require(try PropertyListSerialization.propertyList(from: index, format: nil) as? [String: Any])
+        fields["extra"] = "tampered"
+        let invalid = try PropertyListSerialization.data(fromPropertyList: fields, format: .binary, options: 0)
+        #expect(throws: ShelfIssue.storage) { try target.restoreAfterUpdate(invalid) }
+        #expect(throws: ShelfIssue.storage) { try ShelfStore(byteLimit: 1).restoreAfterUpdate(index) }
+        let outside = try #require(ShelfItem.FileReference(original))
+        #expect(throws: ShelfIssue.storage) { try ShelfStorage.validate(outside, in: directory) }
+        try FileManager.default.removeItem(at: backup)
+        try FileManager.default.createSymbolicLink(at: backup, withDestinationURL: original)
+        #expect(throws: ShelfIssue.storage) { try target.restoreAfterUpdate(index) }
+        #expect(target.items.isEmpty && FileManager.default.fileExists(atPath: backup.path))
+        try ShelfStorage.reap(only: session, now: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) + 300_000_000_000)
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(try Data(contentsOf: original) == Data("protected".utf8))
+    }
+
+    @Test func cancelledUpdateKeepsOldOwnerUntilNormalExit() async throws {
+        let bytes = Data("cancelled update".utf8)
+        let file = try fixtureFile(bytes)
+        let source = ShelfStore()
+        defer { source.shutdown(); try? FileManager.default.removeItem(at: file) }
+        try #require(source.acceptFiles([file]))
+        let id = try #require(source.items.first?.id)
+        source.saveBackup(id)
+        try await waitFor { source.items.first?.hasBackup == true }
+        let backup = try #require(source.items.first?.fileURL)
+        let directory = backup.deletingLastPathComponent().deletingLastPathComponent()
+        let index = try #require(try source.snapshotForUpdate())
+        #expect(source.items.first?.dragWriter() != nil)
+        #expect(try Data(contentsOf: backup) == bytes)
+        source.shutdown()
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(throws: ShelfIssue.storage) { try ShelfStore().restoreAfterUpdate(index) }
+        #expect(try Data(contentsOf: file) == bytes)
+    }
+
+    @Test func updateKeepsExpiredReferenceUnavailable() throws {
+        try withFiles(2) { urls in
+            let source = ShelfStore()
+            let target = ShelfStore()
+            defer { source.shutdown(); target.shutdown() }
+            try #require(source.acceptFiles([urls[0]]))
+            let index = try #require(try source.snapshotForUpdate())
+            source.relinquishForUpdate()
+            try FileManager.default.removeItem(at: urls[0])
+            try FileManager.default.moveItem(at: urls[1], to: urls[0])
+            try target.restoreAfterUpdate(index)
+            let item = try #require(target.items.first)
+            #expect(item.dragWriter() == nil)
+            target.remove(item.id)
+            #expect(try Data(contentsOf: urls[0]) == Data("fixture".utf8))
+        }
+    }
+
+    @Test func updateRejectsRedirectedFolderEvenWithMatchingFileIdentity() async throws {
+        let bytes = Data("unchanged inode".utf8)
+        let file = try fixtureFile(bytes)
+        let source = ShelfStore()
+        let target = ShelfStore()
+        let moved = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            source.shutdown()
+            target.shutdown()
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: moved)
+        }
+        try #require(source.acceptFiles([file]))
+        let id = try #require(source.items.first?.id)
+        source.saveBackup(id)
+        try await waitFor { source.items.first?.hasBackup == true }
+        let backup = try #require(source.items.first?.fileURL)
+        let folder = backup.deletingLastPathComponent()
+        let index = try #require(try source.snapshotForUpdate())
+        source.relinquishForUpdate()
+        try FileManager.default.moveItem(at: folder, to: moved)
+        try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: moved)
+        #expect(throws: ShelfIssue.storage) { try target.restoreAfterUpdate(index) }
+        #expect(try Data(contentsOf: moved.appendingPathComponent(backup.lastPathComponent)) == bytes)
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.moveItem(at: moved, to: folder)
+        try target.restoreAfterUpdate(index)
+        #expect(try Data(contentsOf: backup) == bytes)
+        target.relinquishForUpdate()
+        #expect(throws: ShelfIssue.storage) { try ShelfStore().restoreAfterUpdate(index) }
+        let directory = folder.deletingLastPathComponent()
+        let session = try #require(UUID(uuidString: directory.lastPathComponent))
+        try ShelfStorage.reap(only: session)
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+    }
+
+    @Test func updateCannotClaimLeaseFromPreviousBoot() throws {
+        let storage = try ShelfStorage()
+        let session = try storage.identify()
+        let data = Data("synthetic index".utf8)
+        try storage.prepareForUpdate(data)
+        let path = storage.directory.path
+        let key = "app.barspace.mac.clipboard-update"
+        var bytes = Data(count: 512)
+        let count = bytes.withUnsafeMutableBytes { getxattr(path, key, $0.baseAddress, $0.count, 0, 0) }
+        try #require(count > 0)
+        let fields = try PropertyListSerialization.propertyList(from: bytes.prefix(count), format: nil)
+        var lease = try #require(fields as? [String: Any])
+        lease["boot"] = UUID().uuidString
+        let modified = try PropertyListSerialization.data(fromPropertyList: lease, format: .binary, options: 0)
+        let result = modified.withUnsafeBytes { setxattr(path, key, $0.baseAddress, $0.count, 0, 0) }
+        try #require(result == 0)
+        storage.relinquish()
+        #expect(throws: ShelfIssue.storage) {
+            _ = try ShelfStorage(claiming: session, index: data) { _ in Issue.record("Unexpected claim") }
+        }
+        try ShelfStorage.reap(only: session.id)
+        #expect(!FileManager.default.fileExists(atPath: path))
     }
 
     @Test func clipboardDecisionNeedsBothPreferenceAndConsent() throws {

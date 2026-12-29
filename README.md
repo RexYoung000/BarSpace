@@ -15,7 +15,7 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[Try 0.1.4 (2) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.6)** · Install manually once, then choose Daily in Settings → About for future previews. [Screenshot plugin API](doc/PLUGINS.md#截图插件交付成图)
+**[Try 0.1.4 (3) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.7)** · Install manually once, then choose Daily in Settings → About for future previews. [Screenshot plugin API](doc/PLUGINS.md#截图插件交付成图)
 
 <p align="center">
   <img src="doc/images/IslandShelf.png" width="430" alt="BarSpace showing five system readings, three quick actions and two items on the Clipboard Shelf">

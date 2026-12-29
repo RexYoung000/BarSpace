@@ -1,5 +1,9 @@
 # 源码预览的验证范围
 
+## 0.1.4 (3) 每日版
+
+[演练说明](../Verification/ContinuityRehearsal.md)提供错误签名和有效升级两条路径。检查实际进程、断言的交叠时间、回读的文字与图片、删除原件后的固定文件副本和分组关系。隔离进程沿用测试编号，不变更正式的更新通道。原生测试另覆盖原版本重新接管、错误路径、恢复重试和普通退出。接续要求发起更新的版本也包含此功能。
+
 ## 0.1.4 (2) 每日版
 
 [偏好测试](../Modules/Tests/BarSpaceTests/ConfigurationTests.swift)覆盖旧数据默认值、面板不透明度及异常字段。[通道测试](../Verification/NativeTests/UpdateTests.swift)核对选择、固定地址与版本顺序。[清单测试](../Verification/test_update_feed.py)核对旧稳定版迁移与前序清单。剪贴板和成图接口使用合成数据、独立粘贴板与临时目录。测试不会申请屏幕录制权限。

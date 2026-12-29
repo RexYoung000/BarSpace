@@ -59,3 +59,4 @@
 "Shelf.pauseFailed" = "本次已暂停，设置未保存。重启后可能恢复记录。";
 "Shelf.retry" = "重试";
 "Shelf.screenshot.notSaved" = "截图已复制，存放栏当前不可用。";
+"Shelf.restoring" = "正在恢复剪贴板，完成后即可添加新内容。";

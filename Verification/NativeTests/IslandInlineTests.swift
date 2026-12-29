@@ -15,6 +15,56 @@ import Testing
         }
     }
 
+    @Test func glassKeepsIslandActionsAccessibleWhenOpacityChanges() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        let geometry = IslandGeometry(screen: .init(x: 0, y: 0, width: 1440, height: 900), topInset: 32,
+                                      leading: .init(x: 0, y: 868, width: 620, height: 32),
+                                      trailing: .init(x: 820, y: 868, width: 620, height: 32),
+                                      showLeft: true, showRight: true, showMetrics: true)
+        state.geometry = geometry
+        state.visible = true
+        state.phase = .open
+        state.trigger = { [weak state] in state?.phase = .pinned }
+        state.dismiss = { [weak state] in state?.phase = .resting }
+        var route: PanelRoute?
+        state.jump = { route = $0 }
+        let bounds = CGRect(origin: .zero, size: geometry.expandedFrame(shelf: IslandShelfLayout(model)).size)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: IslandView(model: model, state: state).environment(\.accessibilityEnabled, true))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        view.layoutSubtreeIfNeeded()
+
+        func button(_ title: String, in view: NSView) -> AnyObject? {
+            let elements = (view.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            return elements.first {
+                $0.accessibilityRole?() == .button &&
+                ($0.accessibilityLabel?() == title || $0.accessibilityTitle?() == title)
+            }
+        }
+        for value in [100, 70] {
+            model.change { $0.panelOpacity = value }
+            try await Task.sleep(for: .milliseconds(100))
+            view.layoutSubtreeIfNeeded()
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: bounds))
+            view.cacheDisplay(in: bounds, to: image)
+            let detail = try #require(button(L10n.format("UI.island.details", PluginID.network.title), in: view))
+            route = nil
+            _ = detail.accessibilityPerformPress?()
+            #expect(route == .detail(.network))
+            let control = try #require(button(L10n.text(value == 100 ? "UI.island.pin" : "UI.island.collapse"), in: view))
+            _ = control.accessibilityPerformPress?()
+            #expect(state.phase == (value == 100 ? .pinned : .resting))
+            #expect(view.frame == bounds && !window.isVisible)
+        }
+    }
+
     @Test func verticalRowsGrowToThreeAndRespectVisibility() throws {
         let model = AppModel()
         try #require(model.testing)

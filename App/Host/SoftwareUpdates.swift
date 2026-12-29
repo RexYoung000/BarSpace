@@ -52,6 +52,15 @@ enum UpdateTrack: String, CaseIterable {
     @ObservationIgnored private var installLease: TransferLease?
     @ObservationIgnored private var validatedFeed: String?
     @ObservationIgnored private var staged = false
+    @ObservationIgnored private var targetBuild: Int?
+    @ObservationIgnored private var relaunch = false
+    @ObservationIgnored private var context: UpdateContinuity.Context?
+    @ObservationIgnored private var handoff: UpdateContinuity?
+    @ObservationIgnored private var armed = false
+    @ObservationIgnored private var recovery: UpdateContinuity?
+    @ObservationIgnored private var recoveryTask: Task<Void, Never>?
+    var recoveringClipboard: Bool { recovery?.pendingClipboard == true }
+    @ObservationIgnored private var preparationTimeout: Task<Void, Never>?
     @ObservationIgnored private(set) var preparing = false
 
     private static let stableFeed = "https://github.com/ssdiwu/BarSpace/releases/latest/download/appcast.xml"
@@ -94,6 +103,14 @@ enum UpdateTrack: String, CaseIterable {
         validatedFeed = address
         self.model = host
         self.unavailable = unavailable
+        let context = UpdateContinuity.Context(application: id, location: Bundle.main.bundleURL.standardizedFileURL.path,
+                                               build: number, defaults: .standard)
+        self.context = context
+        // Claim temporary payloads before the normal orphan cleanup starts.
+        do {
+            recovery = try UpdateContinuity.receive(host, context: context)
+            if recovery != nil { retryRecovery() }
+        } catch { host.errorMessage = L10n.text("Settings.update.restoreFailed") }
         host.resumeBackgroundAfterUpdate()
         let standard = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self,
                                                     userDriverDelegate: self)
@@ -105,6 +122,33 @@ enum UpdateTrack: String, CaseIterable {
             enabled = true
         } catch {
             failure = error.localizedDescription
+        }
+    }
+
+    private func retryRecovery() {
+        recoveryTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(attempt < 4 ? 250 : 2_000)) }
+                catch { return }
+                guard let self, let host = self.model, let recovery = self.recovery else { return }
+                do {
+                    let pending = recovery.pendingClipboard
+                    if try recovery.claimAvailable(host) {
+                        self.recovery = nil
+                        host.refreshClipboard()
+                        return
+                    }
+                    if pending && !recovery.pendingClipboard { host.refreshClipboard() }
+                    attempt += 1
+                } catch {
+                    self.recovery = nil
+                    host.shelf.awaitingUpdateItems = false
+                    host.errorMessage = L10n.text("Settings.update.restoreFailed")
+                    host.refreshClipboard()
+                    return
+                }
+            }
         }
     }
 
@@ -155,55 +199,90 @@ enum UpdateTrack: String, CaseIterable {
         controller.checkForUpdates(nil)
     }
 
-    /// Sparkle can ask to relaunch well after it originally offered the update.
-    /// Re-evaluate live state here and once more if AppKit is asked to quit.
+    // A staged installer can also run on an ordinary quit. Only an explicit
+    // Sparkle relaunch may transfer live sessions. A deferred quit keeps the
+    // original safety checks, even after a lost connection to the installer.
+    private var canTransfer: Bool {
+        guard relaunch, let context, let targetBuild else { return false }
+        return targetBuild > context.build
+    }
+
     func allowTermination() -> Bool {
-        // After extraction Sparkle also watches ordinary quits. A denied
-        // relaunch or a dismissed alert does not cancel a staged installation.
         guard staged else { return true }
-        guard preparing else { return prepareInstallation() }
-        guard let model else { return false }
-        guard let reason = model.updateBlocker(unavailable: unavailable()) else {
-            if model.backupBeforeUpdate() { return true }
-            cancelPreparation()
-            explain(L10n.text("Settings.update.backup"))
-            return false
+        guard let model, preparing || prepareInstallation() else { return false }
+        if let reason = model.updateBlocker(unavailable: unavailable(), canTransfer: canTransfer) {
+            return deferInstallation(reason)
         }
+        guard model.backupBeforeUpdate() else { return deferInstallation(L10n.text("Settings.update.backup")) }
+        do {
+            if let handoff {
+                guard canTransfer else { return deferInstallation(L10n.text("Settings.update.transferFailed")) }
+                try handoff.arm(model)
+            } else if model.awake.needsStop || model.shelf.hasContentAtRiskOnUpdate() {
+                return deferInstallation(L10n.text("Settings.update.busy"))
+            }
+            armed = true
+            return true
+        } catch { return deferInstallation(L10n.text("Settings.update.transferFailed")) }
+    }
+
+    /// Called only from applicationWillTerminate, after AppKit accepted the quit.
+    func finishTermination() {
+        recoveryTask?.cancel()
+        recovery?.cancel()
+        recovery = nil
+        preparationTimeout?.cancel()
+        guard armed, let model else {
+            cancelPreparation()
+            return
+        }
+        handoff?.leave(model)
+    }
+
+    private func prepareInstallation() -> Bool {
+        guard let model else { return false }
+        guard recovery == nil else { return deferInstallation(L10n.text("Settings.update.busy")) }
+        if let reason = model.updateBlocker(unavailable: unavailable(), canTransfer: canTransfer) {
+            return deferInstallation(reason)
+        }
+        guard model.backupBeforeUpdate() else { return deferInstallation(L10n.text("Settings.update.backup")) }
+        do { installLease = try model.sharing.reserveUpdate() }
+        catch { return deferInstallation(L10n.text("Settings.update.share")) }
+        preparing = true
+        model.refreshClipboard()
+        if canTransfer, let context, let targetBuild {
+            do { handoff = try UpdateContinuity.prepare(model, context: context, target: targetBuild) }
+            catch { return deferInstallation(L10n.text("Settings.update.transferFailed")) }
+        }
+        guard model.testing || model.pauseBackgroundForUpdate() else {
+            return deferInstallation(L10n.text("Settings.update.service"))
+        }
+        preparationTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) }
+            catch { return }
+            self?.cancelPreparation()
+        }
+        return true
+    }
+
+    private func deferInstallation(_ reason: String) -> Bool {
         cancelPreparation()
         explain(reason)
         return false
     }
 
-    private func prepareInstallation() -> Bool {
-        guard let model else { return false }
-        if let reason = model.updateBlocker(unavailable: unavailable()) {
-            explain(reason)
-            return false
-        }
-        guard model.backupBeforeUpdate() else {
-            explain(L10n.text("Settings.update.backup"))
-            return false
-        }
-        do {
-            installLease = try model.sharing.reserveUpdate()
-        } catch {
-            explain(L10n.text("Settings.update.share"))
-            return false
-        }
-        preparing = true
-        guard model.testing || model.pauseBackgroundForUpdate() else {
-            cancelPreparation()
-            explain(L10n.text("Settings.update.service"))
-            return false
-        }
-        return true
-    }
-
     private func cancelPreparation() {
+        relaunch = false
         guard preparing else { return }
+        preparationTimeout?.cancel()
+        preparationTimeout = nil
+        handoff?.cancel()
+        handoff = nil
+        armed = false
         preparing = false
         installLease = nil
         model?.resumeBackgroundAfterUpdate()
+        model?.refreshClipboard()
     }
 
     #if BARSPACE_NATIVE_TESTS
@@ -214,7 +293,11 @@ enum UpdateTrack: String, CaseIterable {
         enabled = true
     }
 
-    func stageForVerification(_ host: AppModel) {
+    func stageForVerification(_ host: AppModel, from source: UpdateContinuity.Context? = nil,
+                              to destination: Int? = nil) {
+        context = source
+        targetBuild = destination
+        relaunch = source != nil
         precondition(host.testing)
         model = host
         unavailable = { false }
@@ -252,11 +335,13 @@ extension SoftwareUpdates: SPUUpdaterDelegate {
     func allowedSystemProfileKeys(for updater: SPUUpdater) -> [String]? { [] }
 
     func updater(_ updater: SPUUpdater, willExtractUpdate item: SUAppcastItem) {
+        targetBuild = Int(item.versionString)
         staged = true
     }
 
     func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
                  forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        if choice == .install { targetBuild = Int(update.versionString) }
         if state.stage == .installing {
             staged = choice != .skip
             if !staged { cancelPreparation() }
@@ -265,7 +350,8 @@ extension SoftwareUpdates: SPUUpdaterDelegate {
 
     func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
         staged = true
-        return allowTermination()
+        relaunch = true
+        return preparing || prepareInstallation()
     }
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
