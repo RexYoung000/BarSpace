@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.4 (5) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 15:09:27 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>9</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (5) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (5) 每日版&lt;br&gt;刘海屏展开灵动岛时，顶部两侧向外弯曲，主体加宽，黑色遮挡从刘海下缘开始淡出，阴影在指标卡片上方结束。&lt;br&gt;减少面板首次打开时的重复布局与曲线刷新开销。移动鼠标查看历史读数时，游标单独更新。采样频率不变。&lt;br&gt;从每日版 (3) 或 (4) 升级时，请用「安装并重启应用」接续剪贴板和防休眠。普通退出会清空暂存。从 (2) 升级请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (5) Daily&lt;br&gt;On displays with a notch, the wider island curves outward at the top and fades into native glass before the metric cards.&lt;br&gt;Panels avoid redundant initial layout. Trend charts refresh more efficiently and update the hover cursor separately. Sampling intervals stay the same.&lt;br&gt;From Daily (3) or (4), choose Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve and clear items and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.9/BarSpace-0.1.4-daily.9.dmg" length="10226198" type="application/octet-stream" sparkle:edSignature="Rx17zSUDNXjZBFb6Gifwj8EomQ0PwW/3jt0jAMdNSiLw2yyz3WwB7amgP6pGUDBGBf2vdl1r3hlILN0XbzgiCA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.4 (4) Daily</title>
             <pubDate>Tue, 29 Dec 2026 13:51:06 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -45,6 +55,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 9eRDuBg2ysrflr08KtyhjKouWtPOda+f5JX2BfPHQv278DdEa7OEZ4cxxQLPjVCilPj0DcHoWY0vob04g1FbDA==
-length: 6578
+edSignature: F1hX0kkYcvJzcSR57qy6GDdU3YCKx4ZO4RUqgbCLqQ80K3eQcBM1SSUbQ4KiuORswx7QqEMQ8mNMuF0YcdNzCg==
+length: 8422
 -->
