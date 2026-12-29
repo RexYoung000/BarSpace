@@ -12,6 +12,21 @@ import Testing
     }
 }
 
+/// Exercise the host shelf without touching the system clipboard.
+@MainActor private final class ShelfShotSink: ScreenshotOutput {
+    let model = AppModel()
+    let board = NSPasteboard.withUniqueName()
+    var receipts: [ScreenshotReceipt] = []
+
+    func publishScreenshot(png: Data, saveToShelf: Bool) async throws -> ScreenshotReceipt {
+        let result = try await model.shelf.publishScreenshot(
+            png: png, saveToShelf: saveToShelf, board: board, enabled: true
+        ) { true }
+        receipts.append(result)
+        return result
+    }
+}
+
 @Suite("原生截图与标注", .serialized)
 @MainActor struct ScreenshotPluginTests {
     private func source(_ gray: CGFloat = 1) throws -> ShotFrame {
@@ -278,6 +293,51 @@ import Testing
         #expect(restored.options.toShelf && restored.options[.arrow].ink == .blue)
         #expect(restored.options[.text].ink == .red)
         #expect(sink.calls.isEmpty)
+    }
+
+    @Test func islandPreservesLatestCopyUntilAnOlderScreenshotIsChosen() async throws {
+        _ = NSApplication.shared
+        let sink = ShelfShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        defer {
+            controller.enable(false)
+            sink.model.stop()
+            sink.board.releaseGlobally()
+        }
+        try #require(sink.model.testing)
+        sink.model.change { prefs in
+            prefs.island.enabled = true
+            prefs.setEnabled(.shelf, true)
+            prefs.show(.shelf, at: .island, true)
+            prefs.clipboardRecording = false
+        }
+        controller.enable(true)
+        let area = CGRect(x: 10, y: 10, width: 180, height: 80)
+        var first: (id: UUID, data: Data)?
+        for (i, save) in [true, false, true].enumerated() {
+            let frame = try source(CGFloat(i) / 2)
+            let canvas = ShotCanvas(frame: frame, windows: [], controller: controller)
+            canvas.selection = area
+            canvas.marks = [
+                ShotMark(tool: .number, style: ShotStyle(), a: CGPoint(x: 40, y: 40), b: .zero, text: String(i + 1))
+            ]
+            let expected = try frame.png(area, marks: canvas.marks)
+            controller.options.toShelf = save
+            controller.finish(canvas, save: false)
+            for _ in 0..<150 where sink.receipts.count == i { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(sink.receipts.count == i + 1)
+            #expect(sink.receipts.last == (save ? .saved : .copied))
+            let generation = sink.board.changeCount
+            let layout = IslandShelfLayout(sink.model, selection: .saved)
+            #expect(layout.group == .saved)
+            #expect(layout.entries.count == (i == 2 ? 2 : 1))
+            #expect(sink.board.changeCount == generation)
+            #expect(sink.board.data(forType: .png) == expected)
+            if i == 0 { first = (try #require(layout.entries.first).id, expected) }
+        }
+        let original = try #require(first)
+        #expect(await sink.model.shelf.copyCurrent(original.id, to: sink.board))
+        #expect(sink.board.data(forType: .png) == original.data)
     }
 
     @Test func cancelAndDoubleConfirmation() async throws {
