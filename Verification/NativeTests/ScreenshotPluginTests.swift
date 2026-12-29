@@ -1,6 +1,7 @@
 import AppKit
 import BarSpaceCore
 import ImageIO
+import SwiftUI
 import Testing
 
 @MainActor private final class ShotSink: ScreenshotOutput {
@@ -273,26 +274,66 @@ import Testing
             try #require(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: flags,
-                    timestamp: 0, windowNumber: 0, context: nil, characters: "a",
+                    timestamp: 0, windowNumber: 0, context: nil, characters: flags == .option ? "å" : "a",
                     charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
         }
         #expect(try ScreenshotShortcut(key([])) == nil)
         #expect(try ScreenshotShortcut(key(.shift)) == nil)
         let shortcut = try #require(ScreenshotShortcut(key([.command, .shift])))
         #expect(shortcut.title == "⇧⌘A")
+        let optionA = try #require(ScreenshotShortcut(key(.option)))
+        #expect(optionA.title == "⌥A" && optionA.code == 0)
         let suite = "test.capture." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sink = ShotSink()
         let first = ScreenshotController(output: sink, defaults: defaults) {}
         first.assign(shortcut)
+        first.assign(optionA)
         first.options.toShelf = true
         first.options[.arrow].ink = .blue
         let restored = ScreenshotController(output: sink, defaults: defaults) {}
-        #expect(restored.shortcut == shortcut)
+        #expect(restored.shortcut == optionA)
+        restored.assign(nil)
+        let cleared = ScreenshotController(output: sink, defaults: defaults) {}
+        #expect(cleared.shortcut == nil)
         #expect(restored.options.toShelf && restored.options[.arrow].ink == .blue)
         #expect(restored.options[.text].ink == .red)
         #expect(sink.calls.isEmpty)
+    }
+
+    @Test func interruptedShortcutRecordingKeepsBinding() throws {
+        _ = NSApplication.shared
+        let sink = ShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let event = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0,
+                windowNumber: 0, context: nil, characters: "å", charactersIgnoringModifiers: "a",
+                isARepeat: false, keyCode: 0))
+        let binding = try #require(ScreenshotShortcut(event))
+        controller.assign(binding)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 450, height: 180),
+            styleMask: .titled, backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: ScreenshotSettings(controller: controller))
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func findButton(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.title == binding.title { return button }
+            for child in view.subviews {
+                if let button = findButton(child) { return button }
+            }
+            return nil
+        }
+        let button = try #require(findButton(host))
+        for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
+            button.performClick(nil)
+            #expect(button.title == L10n.text("Capture.record"))
+            NotificationCenter.default.post(name: name, object: window)
+            #expect(button.title == binding.title)
+            #expect(controller.shortcut == binding)
+        }
     }
 
     @Test func islandPreservesLatestCopyUntilAnOlderScreenshotIsChosen() async throws {

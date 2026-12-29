@@ -130,16 +130,34 @@ private struct ShortcutRecorder: NSViewRepresentable {
             title = L10n.text("Capture.record")
             controller?.recording(true)
         }
-        override func resignFirstResponder() -> Bool {
-            if recording {
-                recording = false
-                title = normalTitle
-                controller?.recording(false)
-            }
-            return super.resignFirstResponder()
+        private func finishRecording() {
+            guard recording else { return }
+            recording = false
+            title = normalTitle
+            controller?.recording(false)
         }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            finishRecording()
+            return true
+        }
+
+        @objc private func cancelRecording(_ note: Notification) {
+            finishRecording()
+        }
+
         override func viewWillMove(toWindow newWindow: NSWindow?) {
-            if newWindow == nil && recording { window?.makeFirstResponder(nil) }
+            // AppKit can keep the first responder when a settings window is
+            // hidden or loses focus. Never leave its previous shortcut suspended.
+            finishRecording()
+            let center = NotificationCenter.default
+            for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
+                if let window { center.removeObserver(self, name: name, object: window) }
+                if let newWindow {
+                    center.addObserver(self, selector: #selector(cancelRecording(_:)), name: name, object: newWindow)
+                }
+            }
             super.viewWillMove(toWindow: newWindow)
         }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -152,6 +170,8 @@ private struct ShortcutRecorder: NSViewRepresentable {
                 super.keyDown(with: event)
                 return
             }
+            // End recording even if the window cannot transfer focus right now.
+            finishRecording()
             window?.makeFirstResponder(nil)
             if event.keyCode == 53 { return }
             guard let shortcut = ScreenshotShortcut(event) else {
