@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.4 (8) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 23:27:51 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (8) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (8) 每日版&lt;br&gt;电池详情分层绘制，打开面板时减少临时内存。灵动岛按需加载展开内容，菜单栏复用文字与图标。监测频率保持不变。&lt;br&gt;从每日版 (3) 至 (7) 升级时，请选择「安装并重启应用」接续剪贴板与防休眠。普通退出或手动换包会清空暂存。每日版 (2) 用户请先取回暂存，清空后停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (8) Daily&lt;br&gt;Battery details now draw in layers to reduce temporary memory use when opening the panel. The Dynamic Island loads expanded content on demand. Sampling intervals are unchanged.&lt;br&gt;From Daily (3) through (7), choose Install and Relaunch to keep Clipboard and Keep Awake. Quitting or replacing the app manually clears temporary items. On Daily (2), retrieve your items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.12/BarSpace-0.1.4-daily.12.dmg" length="10464561" type="application/octet-stream" sparkle:edSignature="NTkjDl7aUFp88JaVKdjyF98naN2qeSgUVGFb6Mq8PezoYnVpZA6EECV8RwBk2DmJS2rflzSxUUAAREgddEwmBQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.4 (7) Daily</title>
             <pubDate>Tue, 29 Dec 2026 22:34:23 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -75,6 +85,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: WGqSy+8/bueelHLYMMgeZ2rX3+RqwwbIQAx2Tfu0cttE7ZKRxS5+ANv5I/JuyZfnQEHLnQ9xAOkJaEdScnzzDw==
-length: 12004
+edSignature: Iay98wBk08o65Y47P5e+mMuz3TCtlHQKUUhHr+A5GSOOs91g/m2SbQtYPZxYGORO6fPjNlY8BvONjGgfiusdDA==
+length: 13653
 -->
