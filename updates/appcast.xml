@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (3) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 04:19:01 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (3) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (3) 每日版&lt;br&gt;现在可以在「最近复制」中重新固定已取消固定的文件夹。栏间只保留引用，不会复制文件夹内容，也不会把同一路径下的新文件夹当成原件。&lt;br&gt;如果暂存的文字或图片失效，重新加入相同内容即可修复原条目，保留原有分组。&lt;br&gt;从 0.1.5 或 0.1.4 每日版 (3) 至 (8) 升级，请选择「安装并重启应用」接续暂存和防休眠。普通退出或手动替换会清空暂存。更早版本请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (3) Daily&lt;br&gt;You can pin a folder again in Recents. BarSpace keeps a reference and will not silently adopt a different folder at the same path.&lt;br&gt;If a temporary text or image file disappears, adding the same content again restores the existing entry without losing its group memberships.&lt;br&gt;From 0.1.5 or 0.1.4 Daily (3) through (8), use Install and Relaunch to keep temporary items and Keep Awake. Quitting or replacing the app manually clears temporary items. On older builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.15/BarSpace-0.1.5-daily.15.dmg" length="10502969" type="application/octet-stream" sparkle:edSignature="aGu8hXeSplLLVM9jFaFzpdUaeGz1QZQr3rRSRehgVHdZa/7ZroJX81itUadKy9h10Aib90uFCnHG4FCRX9VOAQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (2) Daily</title>
             <pubDate>Wed, 30 Dec 2026 03:58:33 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -25,6 +35,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wadavUcGTeKiX8zscHkR6Z+9mpF5YalHPnky7ZotA2Kr1ty4XrsPWQDNYCMiKOAc41Lo2WKgLfjux2oeKxahBg==
-length: 4626
+edSignature: UO+J0aMSplJpeB/iKp10eUQ2DgWsQAZaQ3BBtzrZAsgvwYN0iCLTGJGcYeFLUnJlckVU9ZH8X1M++vTo1jSyBA==
+length: 6569
 -->
