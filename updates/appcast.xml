@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.4 (4) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 13:51:06 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (4) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (4) 每日版&lt;br&gt;降低面板绘制曲线时的内存、打开瞬间的峰值和关闭后的留存。正常监测频率保持不变。&lt;br&gt;从每日版 (3) 升级，请用「安装并重启应用」接续剪贴板与防休眠。普通退出会清空暂存。从 (2) 升级前请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (4) Daily&lt;br&gt;Lower memory use while drawing charts, opening panels and after closing them. Sampling intervals stay the same.&lt;br&gt;From Daily (3), use Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve and clear items and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.8/BarSpace-0.1.4-daily.8.dmg" length="10168790" type="application/octet-stream" sparkle:edSignature="bSxNYFH1nWzapfpAePILZ/TV7MPMSQrM9Kq6qJSQwqHG1T3u6mvPY/VFa3a3rY1zINslV57V7e7CBIOObTnSDg=="></enclosure>
+        </item>
+    <item>
             <title>0.1.4 (3) Daily</title>
             <pubDate>Tue, 29 Dec 2026 13:36:43 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -35,6 +45,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 6SEvvRsS/9FZS3rxvbb4zbaIsFT8+edKJeCUOjnahtHXQDMig79svKu6PzaK3cYzR2JB4ooIOj319jaDNkQABg==
-length: 5109
+edSignature: 9eRDuBg2ysrflr08KtyhjKouWtPOda+f5JX2BfPHQv278DdEa7OEZ4cxxQLPjVCilPj0DcHoWY0vob04g1FbDA==
+length: 6578
 -->
