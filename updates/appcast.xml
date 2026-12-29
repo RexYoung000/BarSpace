@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.4 (6) Daily</title>
+            <pubDate>Tue, 29 Dec 2026 17:31:52 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>0.1.4 (6) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.4 (6) 每日版&lt;br&gt;在「设置 → 灵动岛 → 展开内容」中选择刘海渐变。3 pt 更浅，6 pt 更柔和，默认 3 pt。适用于 macOS 26 及以上的刘海屏。&lt;br&gt;优化电池详情的内存占用、曲线刷新和悬停反馈。保留监测频率和读数精度。&lt;br&gt;从每日版 (3) 至 (5) 升级时选择「安装并重启应用」，接续剪贴板和防休眠。普通退出会清空暂存。从 (2) 升级前请取回重要内容，清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (6) Daily&lt;br&gt;Choose a notch fade from 3 to 6 pt in Settings → Dynamic Island → When Expanded. The default is 3 pt. Available on notched displays with macOS 26 or later.&lt;br&gt;The battery panel uses less memory in testing and handles chart updates and pointer movement more efficiently. Sampling frequency and precision are unchanged.&lt;br&gt;From Daily (3) through (5), choose Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve important items, clear Clipboard and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.10/BarSpace-0.1.4-daily.10.dmg" length="10434212" type="application/octet-stream" sparkle:edSignature="ubLouLqE/PK+uzPqFSBANqkThcjKZNwi0d7pA2TuCRpgUldUuYSsyHSDBbqFLLTp0ADU79YzjC8X9A4EqhPnAA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.4 (5) Daily</title>
             <pubDate>Tue, 29 Dec 2026 15:09:27 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -55,6 +65,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: F1hX0kkYcvJzcSR57qy6GDdU3YCKx4ZO4RUqgbCLqQ80K3eQcBM1SSUbQ4KiuORswx7QqEMQ8mNMuF0YcdNzCg==
-length: 8422
+edSignature: QJhz1uThalGc8fK9Irv5aXxwLIODPYIM12s6hSg7MVaFTeDAUFl0DdnoUx76i3m+hjjYNb09ImgN7U8LoxLjDQ==
+length: 10303
 -->
