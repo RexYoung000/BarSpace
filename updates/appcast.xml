@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>栏间</title>
+        <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
+        <item>
+            <title>0.1.5 (1)</title>
+            <pubDate>Tue, 29 Dec 2026 23:35:07 +0800</pubDate>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (1)</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 稳定版&lt;br&gt;剪贴板可选择自动记录或仅手动暂存。固定后仍可在最近复制里找到。电池详情减少首开时的临时内存。macOS 26 起可调整灵动岛与面板的玻璃背景。&lt;br&gt;从 0.1.4 稳定版或每日版 (2) 升级，旧版无法接续暂存。请先取回重要内容并确认已另存，再清空存放栏并停止防休眠。&lt;br&gt;从每日版 (3) 至 (8) 升级，选择「安装并重启应用」接续剪贴板与防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 Stable&lt;br&gt;Choose clipboard history or manual capture. Pin an item without removing it from Recents. Battery details use less temporary memory on first open. Customize native glass on macOS 26 and later.&lt;br&gt;From 0.1.4 Stable or Daily (2), save important items elsewhere before clearing the shelf and stopping Keep Awake. These versions cannot transfer temporary items.&lt;br&gt;From Daily (3) through (8), choose Install and Relaunch to keep Clipboard and Keep Awake sessions. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5/BarSpace-0.1.5.dmg" length="10464725" type="application/octet-stream" sparkle:edSignature="N3zEfIsqykB5WKC880x1AFTxu3uO2MmWH+tzJRClgoE5S5STE8hombJ09fEU3mV2rkCW1F9cK1AF282BzHCpDw=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: ok1m9pDQ4U/ePOVFltEf7GmnJPo4AmEoDHsFz0XHslFD3rAaO1XzjctWL+P08m6KfxoKcbjjSuACD5Vkoy/1AQ==
+length: 2286
+-->
