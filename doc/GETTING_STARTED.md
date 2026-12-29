@@ -95,7 +95,7 @@ On supported Macs, click a charge limit or drag across the percentages and relea
 
 ## Check for updates
 
-To move from 0.1.4 Stable to the [Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.11), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
+To move from 0.1.4 Stable to the [Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.12), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
 
 Open **Settings → About → Check for Updates**. When upgrading from Daily (2), first retrieve important items, clear the shelf and end Keep Awake. Let file copies, sharing and cleaning finish before installing.
 

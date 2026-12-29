@@ -76,14 +76,14 @@ NSDictionary<NSString *, NSArray<NSNumber *> *> *BSNetworkBytes(void) {
     NSMutableDictionary *counters = [NSMutableDictionary dictionary];
     for (size_t i = 0; i < size / stride; i++) {
         const struct ifmibdata *entry = &entries[i];
-        if (!(entry->ifmd_flags & IFF_UP) || !(entry->ifmd_flags & IFF_RUNNING)) continue;
+        if (!(entry->ifmd_flags & IFF_UP) || !(entry->ifmd_flags & IFF_RUNNING) ||
+            (entry->ifmd_flags & IFF_LOOPBACK) || entry->ifmd_name[0] != 'e' || entry->ifmd_name[1] != 'n') continue;
         size_t count = strnlen(entry->ifmd_name, sizeof entry->ifmd_name);
         if (!count || count == sizeof entry->ifmd_name) continue;
         NSString *name = [[NSString alloc] initWithBytes:entry->ifmd_name length:count encoding:NSUTF8StringEncoding];
-        if ([name hasPrefix:@"en"] && !(entry->ifmd_flags & IFF_LOOPBACK)) {
-            unsigned int index = if_nametoindex(entry->ifmd_name);
-            if (index) counters[name] = @[@(entry->ifmd_data.ifi_obytes), @(entry->ifmd_data.ifi_ibytes), @(index)];
-        }
+        if (!name) continue;
+        unsigned int index = if_nametoindex(entry->ifmd_name);
+        if (index) counters[name] = @[@(entry->ifmd_data.ifi_obytes), @(entry->ifmd_data.ifi_ibytes), @(index)];
     }
     return counters;
 }

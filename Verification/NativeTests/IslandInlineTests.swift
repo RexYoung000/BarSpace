@@ -5,6 +5,59 @@ import Testing
 
 @Suite("灵动岛同页存放栏", .serialized)
 @MainActor struct IslandInlineTests {
+    @Test func compactTriggerKeepsTrackingAndActivatesOnce() throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let plan = IslandGeometry(screen: screen, topInset: 32,
+            leading: CGRect(x: 0, y: 868, width: 620, height: 32),
+            trailing: CGRect(x: 820, y: 868, width: 620, height: 32),
+            showLeft: false, showRight: false, showMetrics: true)
+        state.geometry = plan
+        let content = IslandView(model: model, state: state)
+        let view = IslandTrackingView(rootView: content)
+        view.frame = CGRect(origin: .zero, size: plan.trigger.size)
+        view.updateTrackingAreas()
+        let tracking = try #require(view.trackingAreas.first { $0.owner === view })
+        view.present()
+        view.present()
+        try #require(view.subviews.count == 1)
+        let button = try #require(view.subviews.first as? NSButton)
+        #expect(button.accessibilityLabel() == L10n.format("UI.island.expand", L10n.text("App.name")))
+        #expect(button.frame == view.bounds)
+        var presses = 0
+        state.trigger = { presses += 1 }
+        #expect(button.accessibilityPerformPress())
+        #expect(presses == 1)
+        state.phase = .open
+        view.present()
+        view.frame.size = plan.expanded.size
+        view.updateTrackingAreas()
+        let host = try #require(view.subviews.first as? NSHostingView<IslandView>)
+        #expect(button.superview == nil)
+        #expect(host.frame == view.bounds)
+        #expect(host.rootView.state === state)
+        #expect(view.trackingAreas.contains { $0 === tracking })
+        state.phase = .resting
+        view.present()
+        #expect(view.subviews.first === host)
+
+        let drop = IslandTrackingView(rootView: content)
+        drop.present()
+        state.beginFileOffer()
+        drop.present()
+        #expect(drop.subviews.first is NSHostingView<IslandView>)
+        state.dropActive = false
+        state.geometry = IslandGeometry(screen: screen, topInset: 0, leading: nil, trailing: nil,
+            showLeft: false, showRight: false, showMetrics: true)
+        let floating = IslandTrackingView(rootView: content)
+        floating.present()
+        #expect(floating.subviews.first is NSHostingView<IslandView>)
+    }
+
     @Test func localizedIslandTitlesStayOutsideCameraMask() throws {
         for width: CGFloat in [185, 200, 240] {
             let edge = (1512 - width) / 2
@@ -182,7 +235,7 @@ import Testing
             showLeft: true, showRight: true, showMetrics: true)
         state.geometry = plan
         let view = IslandTrackingView(rootView: IslandView(model: model, state: state))
-        view.sizingOptions = []
+        view.present()
         let bounds = CGRect(origin: .zero, size: plan.expandedSurface.size)
         let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

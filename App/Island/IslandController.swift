@@ -9,7 +9,66 @@ private final class IslandPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-final class IslandTrackingView: NSHostingView<IslandView> {
+/// The unexpanded notch is a single black button. Keep the tracking and drop
+/// target attached to the panel when the animated content first replaces it.
+private final class IslandTrigger: NSButton {
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.setFillColor(NSColor.black.cgColor)
+        // Clip the top two corners above the menu bar. The compact shape
+        // uses the same radius as IslandView, including its lower edge.
+        let r = IslandView.compactNotchRadius
+        let rect = CGRect(x: 0, y: -r, width: bounds.width, height: bounds.height + r)
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil))
+        context.fillPath()
+    }
+    override func accessibilityPerformPress() -> Bool {
+        isEnabled && sendAction(action, to: target)
+    }
+}
+
+final class IslandTrackingView: NSView {
+    let rootView: IslandView
+    private var trigger: IslandTrigger?
+    private var hosting: NSHostingView<IslandView>?
+
+    init(rootView: IslandView) {
+        self.rootView = rootView
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func present() {
+        guard hosting == nil else { return }
+        let state = rootView.state
+        if state.geometry?.notched == true && state.phase == .resting && !state.dropActive {
+            if trigger == nil {
+                let button = IslandTrigger(frame: bounds)
+                button.wantsLayer = true
+                button.autoresizingMask = [.width, .height]
+                button.isBordered = false
+                button.title = ""
+                button.setAccessibilityLabel(IslandView.expandLabel)
+                button.target = self
+                button.action = #selector(activate)
+                addSubview(button)
+                trigger = button
+            }
+            return
+        }
+        trigger?.removeFromSuperview()
+        trigger = nil
+        let content = NSHostingView(rootView: rootView)
+        content.sizingOptions = []
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+        hosting = content
+    }
+    @objc private func activate() { rootView.state.trigger?() }
+
     var movement: ((Bool) -> Void)?
     var offerShelf: (() -> Bool)?
     var receiveFiles: ((NSDraggingInfo) -> Bool)?
@@ -75,6 +134,7 @@ final class IslandTrackingView: NSHostingView<IslandView> {
     private var previousRight: IslandContent?
     private var display: NSScreen?
     private var waitingForMenu = false
+    private var presentationObservation: NSKeyValueObservation?
     var anchor: MenuAnchor? {
         guard !suppressed, model.prefs.island.enabled, panel?.isVisible == true,
               let screen = display, let plan = state.geometry, screen.frame == plan.screen,
@@ -126,8 +186,23 @@ final class IslandTrackingView: NSHostingView<IslandView> {
     func layout() {
         waitingForMenu = false
         let settings = model.prefs.island
-        guard settings.enabled else { setStatus(L10n.text("UI.island.off")); hide(); return }
+        guard settings.enabled else {
+            presentationObservation = nil
+            setStatus(L10n.text("UI.island.off"))
+            hide()
+            return
+        }
         guard !suppressed else { hide(); return }
+        if presentationObservation == nil {
+            // Reading the global presentation options on every sample asks
+            // the system about the active app, even on an unchanged desktop.
+            presentationObservation = NSApp.observe(\.currentSystemPresentationOptions) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.presentationObservation != nil, !self.suppressed else { return }
+                    self.layout()
+                }
+            }
+        }
         let builtIn = NSScreen.screens.first { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
             return CGDisplayIsBuiltin(number.uint32Value) != 0
@@ -191,7 +266,6 @@ final class IslandTrackingView: NSHostingView<IslandView> {
         window.animationBehavior = .none
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let content = IslandTrackingView(rootView: IslandView(model: model, state: state))
-        content.sizingOptions = []
         content.movement = { [weak self] entered in self?.moved(entered) }
         content.offerShelf = { [weak self] in
             guard let self, !self.suppressed,
@@ -228,10 +302,9 @@ final class IslandTrackingView: NSHostingView<IslandView> {
 
     func refresh() {
         guard !suppressed, model.prefs.island.enabled else { return }
-        let hidden = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
-        if hidden && panel?.isVisible == true { layout(); return }
-        if !hidden && waitingForMenu {
-            layout()
+        // The menu bar frame can lag behind the presentation change.
+        if waitingForMenu {
+            if !NSApp.currentSystemPresentationOptions.contains(.fullScreen) { layout() }
             return
         }
         if wings?.isVisible == true || state.left != nil || state.right != nil { updateWings() }
@@ -351,6 +424,7 @@ final class IslandTrackingView: NSHostingView<IslandView> {
 
     private func position(animated: Bool) {
         guard let panel, !suppressed, let frame = state.panelFrame(for: model) else { return }
+        (panel.contentView as? IslandTrackingView)?.present()
         resize(to: frame, animated: animated)
         panel.hasShadow = state.phase.isOpen
         panel.acceptKey = state.phase == .pinned
@@ -456,6 +530,7 @@ final class IslandTrackingView: NSHostingView<IslandView> {
         wings?.contentView = nil
     }
     func stop() {
+        presentationObservation = nil
         relayout?.cancel()
         hide()
         wings?.close()

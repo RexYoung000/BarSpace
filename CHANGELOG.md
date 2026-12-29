@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.4 (8) Daily · 每日版
+
+- Battery details release temporary drawing buffers between layers and reuse text and icon measurements. This reduces memory use when opening the panel on supported Macs.
+- The compact island loads its expanded view on demand. The menu bar reuses text measurements and icons. Sampling intervals remain unchanged.
+
+电池详情分层绘制，及时释放临时绘图内存，复用文字与图标。刘海屏按需加载灵动岛展开内容。菜单栏复用文字排版和图标，监测频率不变。
+
 ## 0.1.4 (7) Daily · 每日版
 
 - The native battery panel skips redundant redraws and tracks continuous pointer movement only over the power chart. Sampling frequency and precision are unchanged.
