@@ -15,13 +15,15 @@
   <a href="README.md">English</a>
 </p>
 
+**[0.1.5 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · 剪贴板可选自动记录，展开的灵动岛与菜单栏面板共用外观设置。[从旧版本升级](doc/GETTING_STARTED-zh.md#updates)
+
 <p align="center">
   <strong>菜单栏</strong><br>
   <img src="doc/images/MenuBar.png" width="480" alt="菜单栏中的 CPU 和内存上下合排，旁边是上传与下载速度、电池电量和预计续航">
 </p>
 
 <p align="center">
-  <strong>灵动岛 · <a href="https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.9">每日版预览</a></strong><br>
+  <strong>灵动岛</strong><br>
   <img src="doc/images/Island-zh.png" width="480" alt="展开灵动岛查看 CPU、内存、磁盘剩余空间、网速和电量，底部可打开剪贴板、擦拭模式和设置">
 </p>
 
@@ -39,7 +41,7 @@
 
 | 插件 | 怎么用 |
 | --- | --- |
-| [复制存放栏](doc/GETTING_STARTED-zh.md#shelf) | 把文件拖到灵动岛，或点「收下剪贴板」暂存刚复制的内容。退出栏间时清空。 |
+| [剪贴板](doc/GETTING_STARTED-zh.md#shelf) | 选择自动记录或手动暂存，固定常用内容后仍可在最近复制里找到。 |
 | [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |

@@ -1,0 +1,162 @@
+#!/usr/bin/python3 -B
+"""Isolated Release clipboard benchmark. Usage: Scripts/check-clipboard [idle rates adaptive image files full ...]
+CSV covers one host PID. CPU is % of one core. Footprint peak is sampled every 50 ms.
+The same main-actor heartbeat runs in each comparison. rates includes a writer-only control.
+"""
+import argparse
+import csv
+import ctypes as C
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+import os
+from pathlib import Path
+import plistlib
+import re
+import selectors
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+loader = SourceFileLoader('settings_perf', str(Path(__file__).resolve().with_name('check-performance')))
+perf = module_from_spec(spec_from_loader(loader.name, loader))
+loader.exec_module(perf)
+base_instrument = perf.instrument
+GROUPS = ('idle', 'rates', 'adaptive', 'image', 'files', 'full')
+
+
+def instrument(folder):
+    ident = base_instrument(folder)
+    # Reuse the existing private bundle, forced testing mode and publish counters.
+    path = folder / 'App/Host/AppDelegate.swift'
+    source = path.read_text()
+    call = 'try await self.measureSettings()'
+    if source.count(call) != 1:
+        raise RuntimeError('check-performance launch hook changed')
+    path.write_text(source.replace(call, 'try await self.measureClipboard()') + '\n' +
+                    (perf.ROOT / 'Verification/ClipboardPerformance.swift').read_text())
+    # Route implicit pasteboard arguments too, including future host startup hooks.
+    for path in (folder / 'App').rglob('*.swift'):
+        source = path.read_text()
+        changed = re.sub(r'\bNSPasteboard\.general\b', 'ClipboardBench.board', source)
+        changed = re.sub(r'((?:from|to|on):\s*|boardProvider = \{ )\.general\b',
+                         r'\1ClipboardBench.board', changed)
+        if changed != source:
+            path.write_text(changed)
+    return ident
+
+
+def measure(app, ident, groups, folder):
+    info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+    if (not ident.startswith('app.barspace.rehearsal.') or info['CFBundleIdentifier'] != ident
+            or info.get('BarSpaceGroup') or info.get('BarSpaceUpdateChannel')):
+        raise ValueError('Not an isolated host')
+    subprocess.run(['codesign', '--verify', '--strict', '--deep', app], check=True)
+    lib = C.CDLL('/usr/lib/libSystem.B.dylib')
+    tb = (C.c_uint32 * 2)()
+    if lib.mach_timebase_info(C.byref(tb)):
+        raise RuntimeError('mach_timebase_info')
+    scale = tb[0] / tb[1] / 1e9
+    env = dict(os.environ, BARSPACE_BENCH_DIR=str(folder), BARSPACE_BENCH_GROUPS=','.join(groups))
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow('phase seconds cpu_pct cpu_ms footprint_start_mib footprint_end_mib peak_mib '
+                    'interrupt_wakes_s idle_wakes_s samples network main_max_late_ms writes hits hit_pct '
+                    'items used_bytes'.split())
+    process = subprocess.Popen([app / 'Contents/MacOS/BarSpace'], env=env, cwd=folder,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+
+    def usage():
+        data = (C.c_uint64 * 64)()
+        if lib.proc_pid_rusage(process.pid, 4, C.byref(data)):
+            raise RuntimeError('proc_pid_rusage')
+        return data
+
+    active = None
+    seen = set()
+    expected = sum(dict(idle=6, rates=10, adaptive=8, image=3, files=4, full=1)[g] for g in groups)
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if not selector.select(0.05):
+                    if active:
+                        peak = max(peak, usage()[9])
+                    continue
+                line = process.stdout.readline().decode().strip()
+                if not line:
+                    raise RuntimeError('Host ended before completion')
+                if not line.startswith('clipboard,'):
+                    continue
+                _, phase, *values = line.split(',')
+                if phase == 'done':
+                    if active or len(seen) != expected or process.wait(timeout=8):
+                        raise RuntimeError('Incomplete clipboard run')
+                    return
+                if phase == 'start' and not active:
+                    active, = values
+                    if active in seen:
+                        raise RuntimeError('Duplicate phase')
+                    print('Measuring', active, 'pid', process.pid, file=sys.stderr, flush=True)
+                    first = usage()
+                    peak = first[9]
+                    start = time.monotonic()
+                    deadline = start + 60
+                    process.stdin.write(b'+')
+                    continue
+                if phase != 'end' or not active or values[0] != active:
+                    raise RuntimeError('Unexpected host marker')
+                last = usage()
+                dt = time.monotonic() - start
+                cpu = (last[2] + last[3] - first[2] - first[3]) * scale
+                samples, frames, late_us, writes, hits, count, used = map(int, values[1:])
+                writer.writerow([active, round(dt, 4), round(cpu * 100 / dt, 4), round(cpu * 1000, 3),
+                                 *[round(x / 1048576, 2) for x in (first[9], last[9], max(peak, last[9]))],
+                                 *[round((last[i] - first[i]) / dt, 3) for i in (5, 4)],
+                                 samples, frames, late_us / 1000, writes, hits,
+                                 round(100 * hits / writes, 2) if writes else '', count, used])
+                sys.stdout.flush()
+                if active.startswith(('idle-', 'fast-', 'slow-')) and (
+                        samples < (dt - 1) / 1.10 or frames != samples):
+                    raise RuntimeError(active + ': incomplete live monitoring')
+                seen.add(active)
+                active = None
+                process.stdin.write(b'+')
+            raise TimeoutError(active or 'clipboard setup')
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('groups', nargs='*', metavar='GROUP')
+    groups = parser.parse_args().groups or GROUPS
+    if len(set(groups)) != len(groups) or not set(groups).issubset(GROUPS):
+        parser.error('Choose unique groups from ' + ', '.join(GROUPS))
+    perf.CACHE.mkdir(exist_ok=True)
+    if 'files' in groups and shutil.disk_usage(perf.CACHE).free < 4_000_000_000:
+        parser.error('files needs 4 GB free for fixtures, copies and build')
+    perf.instrument = instrument
+    with tempfile.TemporaryDirectory(prefix='clipboard-', dir=perf.CACHE) as scratch:
+        folder = Path(scratch)
+        app = folder / 'Derived/Build/Products/Release/BarSpace.app'
+        try:
+            ident, app = perf.build(folder)
+            measure(app, ident, groups, folder)
+        except subprocess.CalledProcessError:
+            log = folder / 'compile.log'
+            if log.exists():
+                for line in log.read_text(errors='replace').splitlines():
+                    if ': error:' in line:
+                        print(line[:250], file=sys.stderr)
+            raise
+        finally:
+            if (app / 'Contents/MacOS/BarSpace').is_file():
+                subprocess.run([perf.REGISTER, '-u', app], check=True)

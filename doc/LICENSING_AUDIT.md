@@ -1,5 +1,9 @@
 # 上游版本与许可说明
 
+## 0.1.4 (2) 每日版
+
+镜像工具在构建时使用 [ds_store 1.3.4](https://github.com/dmgbuild/ds_store)（Copyright (c) 2014 Alastair Houghton）和 [mac_alias 2.2.4](https://github.com/dmgbuild/mac_alias)（Copyright (c) 2014 Alastair Houghton，Copyright (c) 2022 Russell Keith-Magee）。两者按 MIT 许可提供，均未随源码、应用或镜像分发。[安装背景](../design/Installer/Kitty.tiff)使用本项目的拼图猫。布局字段参考及分发边界见[来源说明](SOURCES_AND_DISTRIBUTION.md)。本次未改变应用内嵌第三方依赖或对应声明。
+
 ## 0.1.4 增量
 
 世界时钟示例和插件执行器随本项目提供。执行器使用 macOS 的 JavaScriptCore。未新增第三方包，Sparkle 版本、锁定提交和许可声明沿用原版。

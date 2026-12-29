@@ -6,7 +6,7 @@
 
 ## 随应用编译的功能
 
-栏间只内置 CPU、内存、磁盘、网络和电池五项监测。擦拭模式、微信复制、复制存放栏和睡眠模式由作者作为可选官方插件提供。本机版随包静态注册，用户可分别停用。商店包要按能力和授权决定包含哪些插件。[插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)统一登记能力和入口，[插件页](../App/Settings/PluginSettings.swift)展示启停、显示位置和设置。管理体验与声明方式参考 [Magpie](SOURCES_AND_DISTRIBUTION.md)。本地社区插件使用独立的注册表和执行器，不加入原生枚举。微信有单独的系统分享扩展进程，由 macOS 按需启动。
+栏间只内置 CPU、内存、磁盘、网络和电池五项监测。擦拭模式、微信复制、剪贴板和睡眠模式由作者作为可选官方插件提供。本机版随包静态注册，用户可分别停用。商店包要按能力和授权决定包含哪些插件。[插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)统一登记能力和入口，[插件页](../App/Settings/PluginSettings.swift)展示启停、显示位置和设置。管理体验与声明方式参考 [Magpie](SOURCES_AND_DISTRIBUTION.md)。本地社区插件使用独立的注册表和执行器，不加入原生枚举。微信有单独的系统分享扩展进程，由 macOS 按需启动。
 
 社区插件提案先按[贡献规范](../CONTRIBUTING.md)说明免费使用、代码来源、随收费宿主分发的授权与权限范围。独立插件本地使用无需提交 PR。
 
@@ -17,7 +17,7 @@
 ## 三个容易混淆的概念
 
 - **入口** `PluginSurface` 表示实际发生动作的界面或系统事件。例如灵动岛内的按钮和拖入文件是两个不同入口。
-- **动作** `PluginAction` 表示该入口能触发什么。例如点「收下剪贴板」接收当前复制内容，文件拖入则在松开时接收。擦拭入口只能打开时长选择。
+- **动作** `PluginAction` 表示该入口能触发什么。例如点「加入存放栏」接收当前复制内容，文件拖入则在松开时接收。擦拭入口只能打开时长选择。
 - **位置开关** `Location` 决定哪些入口一起显示或隐藏。两个灵动岛入口共用一个开关。新增入口不一定需要新增开关。所有枚举的存储标识与显示名称分开。
 
 `PluginEntry` 把三者关联。没有位置开关的入口仍需检查插件启用状态。设置管理是例外，停用的插件仍能在管理界面中重新启用。系统分享另由 macOS 管理是否列出，停用本地插件会拒收请求，不能代改系统的列表。
@@ -29,7 +29,7 @@
 | CPU、内存、磁盘、网络、电池 | `menu`、`overview`、`island`、`contextMenu` 打开同一详情。前 3 个位置可以分别隐藏。 | 共用采样。隐藏一处不重置累计量。停用后移除实时曲线、快照并停止采样。[已记录的网络用量](../spec/PRODUCT.md#network-usage)单独保留。电池还要停止健康报告任务，保留系统当前上限。 |
 | 擦拭模式 | `shortcuts`、`island`、`menu`、`contextMenu` 发出 `chooseDuration`。右键与快捷操作共用展示开关。 | 依赖辅助功能、输入监控及安全输入状态。必须再次明确选择时长才能开始。停用撤掉权限拖动条并终止会话。 |
 | 微信复制 | `sharing` 接收当前分享，`island` 只允许反馈结果。 | 依赖系统扩展和同团队应用组。扩展接收和发布时复查共享选项。停用不清除已发布包。 |
-| 复制存放栏 | `island` 在原页直接收下，`islandDrop` 接收本地文件。`shortcuts` 和 `contextMenu` 打开同一工具面板。 | 用户选择「收下剪贴板」时才读当前内容。拖放只读拖放板。隐藏位置保留内容，停用或退出清空内存。 |
+| 剪贴板 | 灵动岛手动加入或拖入文件，面板与插件页共用最近复制和存放栏。 | 首次明确同意后才记录新内容，独立开关可暂停。隐藏保留，停用或普通退出清理临时目录，应用内更新重启时可交接。 |
 | 睡眠模式 | `island` 按当前选择开始或停止，`menu`、`shortcuts` 和 `contextMenu` 打开详情。常驻入口初始隐藏。 | 依赖系统防空闲请求，开关编辑不执行。时长草稿共享，启动前统一验证。隐藏不断会话，手动停止、到期、停用和退出均释放。释放未获确认时保留重试。 |
 | 官方插件的管理链接 | `generalSettings` 进入设置。可从插件列表重新定位。 | 只导航，不能触发读取剪贴板、接收分享、调整上限或全局屏蔽。 |
 
@@ -56,3 +56,25 @@
 ## 存放栏示例
 
 使用 [ShelfStore](../App/Shelf/ShelfStore.swift) 管理条目，[ShelfView](../App/Shelf/ShelfView.swift) 被灵动岛、工具面板和插件设置复用。用户收下、复制回去和外部拖放是三个独立事件。清单对照 [LayoutTests](../Modules/Tests/BarSpaceTests/LayoutTests.swift)，跨入口与停用对照 [HostLifecycleTests](../Verification/NativeTests/HostLifecycleTests.swift)，数据和拖放写出对照 [ShelfStoreTests](../Verification/NativeTests/ShelfStoreTests.swift)。测试使用命名剪贴板和自制文件，手动触发的真实操作另记。
+
+## 截图插件交付成图
+
+适用于随应用编译的 Swift 原生插件。截图开发者负责插件注册与设置、默认关闭、快捷键冲突、按需权限、框选、标注、不可逆打码、确认、取消及停用清理。宿主只提供[成图接收接口](../App/Shelf/ScreenshotOutput.swift)。没有新增 JavaScript 权限、后台采屏、截图快捷键或默认记录行为。
+
+插件通过构造参数接收 `any ScreenshotOutput`，由宿主在集成时注入 AppModel。请勿依赖 AppModel 本身或直接读写系统剪贴板、存放栏和灵动岛。先在后台扁平化标注并移除敏感元数据，得到用户最终确认的单张静态 PNG。宿主保留编码字节，不代为移除图层、校验打码效果或清理元数据。仅确认时调用一次，按顺序等待每次调用结束。取消不调用，停用或关闭时取消进行中的任务。
+
+```swift
+let receipt = try await output.publishScreenshot(png: finalPNG, saveToShelf: saveToShelf)
+```
+
+`saveToShelf` 默认 false。只有用户明确选择「同时加入存放栏」时才传 true。自动记录按用户现有选择执行，调用不会改变偏好。所有成功返回都已经完成本机系统剪贴板复制。
+
+| 返回 | 插件处理 |
+| --- | --- |
+| `.copied` | 只复制。 |
+| `.recorded` | 同时加入最近复制。 |
+| `.saved` | 已加入存放栏。已开启自动记录时两处共用一条。 |
+| `.copiedWithWarning(let message)` | 简短显示暂存失败原因，不重复复制。 |
+| 抛出异常 | 取消时不打扰。其他错误显示本地化原因，不自动重试，不覆盖较新的复制操作。 |
+
+宿主不为此次保存挤掉旧条目。停用、暂存已满或超过本机上限时仍可复制。旧内容浏览和拖出不改系统剪贴板。接口测试见 [ShelfStoreTests](../Verification/NativeTests/ShelfStoreTests.swift)。请基于 [daily 分支](https://github.com/ssdiwu/BarSpace/tree/daily) 开发并向该分支提交 PR。已使用 [#3 临时定义](https://github.com/ssdiwu/BarSpace/issues/3#issuecomment-8173449266) 的贡献者请移除重复定义，直接引用仓库中的协议，测试替身仅用于测试。该接口只对原生协作代码开放，正式发行和权限审核独立进行。

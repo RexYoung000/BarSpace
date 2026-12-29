@@ -44,24 +44,64 @@ private final class DetailPanel: NSPanel {
         origin = anchor
         model.panel = route
         panel.title = L10n.format("UI.window.title", L10n.text("App.name"), route.title)
-        let maxWidth = min(400, max(120, anchor.screen.visibleFrame.width - 12))
+        if #available(macOS 26, *), route == .detail(.battery),
+           let native = NativeBatteryRoot(model: model),
+           fits(native.panelHeight, at: anchor) {
+            native.useStandardPanel = { [weak self, weak native] in
+                guard let self, let native, let window = self.window,
+                      window.contentView === native, self.model.panel == route else { return }
+                self.installStandardPanel(route, in: window)
+            }
+            native.heightChanged = { [weak self, weak native] height in
+                guard let self, let native, self.window?.contentView === native else { return }
+                guard let anchor = self.origin, self.fits(height, at: anchor) else {
+                    native.useStandardPanel?()
+                    return
+                }
+                self.resize(height)
+            }
+            resize(native.panelHeight)
+            native.tip = size.tip
+            panel.contentView = native
+            native.layoutSubtreeIfNeeded()
+            panel.makeFirstResponder(native.battery)
+        } else {
+            installStandardPanel(route, in: panel)
+        }
+        return panel
+    }
+
+    private func installStandardPanel(_ route: PanelRoute, in panel: DetailPanel) {
+        var initialHeight: CGFloat?
+        var measuring = true
         let body = PanelView(model: model, size: size, route: route, navigation: panel.navigation) { [weak self] value in
             guard self?.model.panel == route else { return }
-            self?.resize(value)
+            if measuring { initialHeight = value } else { self?.resize(value) }
         }
-        // Measure the same SwiftUI content before showing the window, avoiding a tall
-        // placeholder on the first click. Later status/permission changes can resize it.
-        let probe = NSHostingView(rootView: body.contents.frame(width: maxWidth))
-        let wanted = ceil(probe.fittingSize.height) + 7
+        // Measure the real content before ordering the window in. Its geometry
+        // callback reports the unconstrained height inside the scroll view.
         let view = NSHostingView(rootView: body)
         view.sizingOptions = []
+        resize(size.height)
         panel.contentView = view
-        resize(wanted)
-        return panel
+        view.layoutSubtreeIfNeeded()
+        measuring = false
+        if let initialHeight { resize(initialHeight) }
+    }
+
+    private func fits(_ height: CGFloat, at anchor: MenuAnchor) -> Bool {
+        let desired = CGSize(width: 400, height: height)
+        return PopoverPlacement(anchor: anchor.column, panel: desired,
+                                visible: anchor.screen.visibleFrame).frame.size == desired
     }
 
     func reposition(_ anchor: MenuAnchor) {
         origin = anchor
+        if #available(macOS 26, *), let native = window?.contentView as? NativeBatteryRoot,
+           !fits(native.panelHeight, at: anchor) {
+            native.useStandardPanel?()
+            return
+        }
         resize(size.height)
     }
 
@@ -71,10 +111,13 @@ private final class DetailPanel: NSPanel {
                                       visible: origin.screen.visibleFrame)
         let pointer = origin.pointsToItem ? result.arrowX : nil
         if size.tip != pointer { size.tip = pointer }
+        if #available(macOS 26, *), let root = panel.contentView as? NativeBatteryRoot {
+            root.tip = pointer
+        }
         if size.height != value { size.height = value }
         if size.maximum != result.frame.height { size.maximum = result.frame.height }
         if panel.frame != result.frame {
-            panel.setFrame(result.frame, display: true)
+            panel.setFrame(result.frame, display: false)
             panel.invalidateShadow()
         }
     }
@@ -84,11 +127,11 @@ private final class DetailPanel: NSPanel {
         if let local { NSEvent.removeMonitor(local); self.local = nil }
         if let global { NSEvent.removeMonitor(global); self.global = nil }
         if let focus { NotificationCenter.default.removeObserver(focus); self.focus = nil }
+        origin = nil
         panel.orderOut(nil)
         panel.contentView = nil
         panel.close()
         window = nil
-        origin = nil
         model.panel = nil
         onDismiss?()
     }
@@ -114,7 +157,10 @@ private final class DetailPanel: NSPanel {
             guard let self else { return event }
             if event.type == .keyDown {
                 if event.keyCode == 53, self.window?.isKeyWindow == true {
-                    if !event.isARepeat { self.close() }
+                    guard !event.isARepeat else { return nil }
+                    if #available(macOS 26, *), let root = self.window?.contentView as? NativeBatteryRoot,
+                       root.battery.cancelPendingEdit() { return nil }
+                    self.close()
                     return nil
                 }
             } else if !self.staysForFileDrop && event.window !== self.window && self.insideStatus?(NSEvent.mouseLocation) != true {

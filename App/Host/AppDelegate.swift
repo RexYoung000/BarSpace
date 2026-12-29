@@ -34,10 +34,6 @@ struct HostSuspension {
     private var previewRoute: PanelRoute?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let icon = Bundle.main.url(forResource: "BarSpace", withExtension: "icns"),
-           let rendered = NSImage(contentsOf: icon) {
-            NSApp.applicationIconImage = rendered
-        }
         model.actions = self
         model.updates.start(for: model) { [weak self] in
             guard let self else { return true }
@@ -142,6 +138,7 @@ struct HostSuspension {
     }
     func applicationWillTerminate(_ notification: Notification) {
         exiting = true
+        model.updates.finishTermination()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         wipe.end(.quit)
@@ -271,7 +268,10 @@ struct HostSuspension {
 
     private func applyAppearance() {
         let target: NSApplication.ActivationPolicy = model.prefs.dock ? .regular : .accessory
-        if NSApp.activationPolicy() != target { NSApp.setActivationPolicy(target) }
+        if NSApp.activationPolicy() != target {
+            if target == .regular { NSApp.applicationIconImage = .barSpaceIcon }
+            NSApp.setActivationPolicy(target)
+        }
         switch model.prefs.appearance {
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)

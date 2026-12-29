@@ -4,6 +4,39 @@ import ServiceManagement
 
 struct GeneralSettings: View {
     let model: AppModel
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var editingOpacity: Double?
+
+    private var opacityControl: some View {
+        let bounds = Preferences.panelOpacityRange
+        let value = Binding<Double>(
+            get: { editingOpacity ?? Double(model.prefs.panelOpacity) },
+            set: { newValue in
+                if editingOpacity != nil { editingOpacity = newValue }
+                else { model.change { $0.panelOpacity = Int(newValue.rounded()) } }
+            })
+        let label = L10n.text("Settings.general.panelOpacity")
+        let percent = Int(value.wrappedValue.rounded()).formatted(.percent.scale(1))
+        return SettingLine(label, note: reduceTransparency ? L10n.text("Settings.general.reduced")
+                                                           : L10n.text("Settings.general.nativeGlass")) {
+            HStack(spacing: 8) {
+                Slider(value: value, in: Double(bounds.lowerBound)...Double(bounds.upperBound), step: 1) { editing in
+                    if editing {
+                        editingOpacity = value.wrappedValue
+                    } else if let final = editingOpacity {
+                        editingOpacity = nil
+                        model.change { $0.panelOpacity = Int(final.rounded()) }
+                    }
+                }
+                .accessibilityLabel(label)
+                .accessibilityValue(percent)
+                .accessibilityIdentifier("BarSpace.PanelOpacity")
+                Text(percent).monospacedDigit().frame(width: 52, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }.frame(width: 244).disabled(reduceTransparency)
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+
     var body: some View {
         SettingSection(L10n.text("Settings.general.startup")) {
             SwitchLine(L10n.text("Settings.general.login"), note: loginNote, value: Binding(
@@ -21,6 +54,10 @@ struct GeneralSettings: View {
                 Picker(L10n.text("Settings.general.appearance"), selection: model.binding(\.appearance)) {
                     ForEach(Appearance.allCases) { item in Text(item.title).tag(item) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 244)
+            }
+            if #available(macOS 26.0, *) {
+                Divider()
+                opacityControl
             }
         }
         SettingSection(L10n.text("Settings.general.links")) {
@@ -63,6 +100,7 @@ struct GeneralSettings: View {
 
 struct AboutSettings: View {
     static let github = URL(string: "https://github.com/ssdiwu")!
+    static let x = URL(string: "https://x.com/ssdiwu")!
     static let rednote = URL(string: "https://www.xiaohongshu.com/user/profile/5f82b0c7000000000101fd4b")!
 
     let updates: SoftwareUpdates
@@ -70,21 +108,53 @@ struct AboutSettings: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "—"
         let build = info?["CFBundleVersion"] as? String ?? "—"
+        let iteration = info?["BarSpaceBuildIteration"] as? String ?? build
         VStack(spacing: 6) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 83, height: 83)
+            Image(nsImage: NSImage.barSpaceIcon).resizable().frame(width: 83, height: 83)
             Text(L10n.text("Settings.about.heading")).font(.system(size: 20, weight: .semibold))
-            Text(L10n.format("Settings.about.version", version, build)).font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text(version).font(.system(size: 14, weight: .medium)).monospacedDigit()
+                if let track = updates.enabled ? updates.installed : (info?["BarSpaceBuildTrack"] as? String).flatMap(UpdateTrack.init(rawValue:)) {
+                    let tint: Color = track == .stable ? .blue : .purple
+                    HStack(spacing: 4) {
+                        Image(systemName: track == .stable ? "checkmark.circle.fill" : "sunrise.fill")
+                            .accessibilityHidden(true)
+                        Text(track.title)
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 8).frame(height: 20)
+                    .foregroundStyle(tint)
+                    .background(tint.opacity(0.12), in: Capsule())
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("BarSpace.InstalledVersion")
+            .help(L10n.format("Settings.about.internalBuild", iteration, build))
             HStack(spacing: 12) {
                 Text(L10n.text("Settings.about.author")).foregroundStyle(.secondary)
                 Divider().frame(height: 12)
                 authorLink(L10n.text("Settings.about.github"), to: Self.github)
                 authorLink(L10n.text("Settings.about.rednote"), to: Self.rednote)
+                authorLink(L10n.text("Settings.about.x"), to: Self.x)
             }
             .font(.system(size: 13))
             .padding(.top, 6)
         }.frame(maxWidth: .infinity).padding(.bottom, 4)
         if updates.enabled {
             SettingSection(L10n.text("Settings.update.title")) {
+                SettingLine(L10n.text("Settings.update.track"), note: updates.trackNote) {
+                    Picker(L10n.text("Settings.update.track"), selection: Binding(
+                        get: { updates.selected }, set: updates.select)) {
+                        ForEach(UpdateTrack.allCases, id: \.self) { track in
+                            Text(track.title).tag(track)
+                        }
+                    }
+                    .labelsHidden().pickerStyle(.segmented).fixedSize()
+                    .accessibilityIdentifier("BarSpace.UpdateTrack")
+                    .disabled(updates.preparing)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Divider()
                 SettingLine(L10n.text("Settings.update.last"),
                             note: updates.lastCheck?.formatted(date: .abbreviated, time: .shortened)
                                 ?? L10n.text("Settings.update.never")) {

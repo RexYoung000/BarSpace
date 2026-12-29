@@ -1,4 +1,4 @@
-"App.name" = "栏间";
+"App.name" = "BarSpace";
 "App.permission.drag" = "Drag to the list above";
 "App.permission.title" = "BarSpace · %@";
 "App.permission.close" = "Close drag bar";

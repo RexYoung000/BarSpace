@@ -35,7 +35,7 @@ struct LayoutTests {
         #expect(prefs.action(.wechat, at: .shortcuts) == nil)
         #expect(prefs.action(.wipe, at: .contextMenu) == .chooseDuration)
         #expect(PluginID.wipe.manifest.requirements == [.accessibility, .inputMonitoring])
-        #expect(PluginID.shelf.manifest.requirements == [.manualPasteboard])
+        #expect(PluginID.shelf.manifest.requirements == [.clipboardAccess])
         var hidden = prefs
         hidden.island.enabled = false
         #expect(hidden.tools(at: .island).isEmpty)
@@ -45,9 +45,14 @@ struct LayoutTests {
 
     @Test func localizationsAreIndependentOfStoredIdentifiers() throws {
         #expect(L10n.string("App.name", language: "zh-Hans") == "栏间")
-        #expect(L10n.string("App.name", language: "en") == "栏间")
-        #expect(L10n.string("Shelf.title", language: "zh-Hans") == "复制存放栏")
-        #expect(L10n.string("Shelf.title", language: "en") == "Clipboard Shelf")
+        #expect(L10n.string("App.name", language: "en") == "BarSpace")
+        for (language, label) in [("zh-Hans", "在程序坞显示栏间"), ("en", "Show BarSpace in the Dock")] {
+            let format = try #require(L10n.string("Settings.general.dock", language: language))
+            let appName = try #require(L10n.string("App.name", language: language))
+            #expect(String(format: format, appName) == label)
+        }
+        #expect(L10n.string("Shelf.title", language: "zh-Hans") == "剪贴板")
+        #expect(L10n.string("Shelf.title", language: "en") == "Clipboard")
         #expect(L10n.string("Transfer.share.menuTitle", language: "en") == "Copy Chat ZIP")
         var p = Preferences()
         p.setEnabled(.shelf, false)
@@ -61,6 +66,12 @@ struct LayoutTests {
         let legacy = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(old))
         #expect(legacy.isEnabled(.shelf) && !legacy.isEnabled(.wechat))
         #expect(legacy.isShown(.wipe, at: .menu))
+        #expect(legacy.clipboardRecording == nil)
+        for decision in [false, true] {
+            old.clipboardRecording = decision
+            let roundTrip = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(old))
+            #expect(roundTrip.clipboardRecording == decision)
+        }
     }
 
     @Test func manifest() {

@@ -12,6 +12,13 @@ public enum NetworkWidth: String, Codable, CaseIterable, Sendable {
 
 public struct Preferences: Codable, Equatable, Sendable {
     public var appearance = Appearance.system
+    /// Percentage of the native Regular glass material, never of the panel's contents.
+    public static let panelOpacityRange = 70...100
+    public var panelOpacity = Self.panelOpacityRange.upperBound
+    /// How far the notch fade reaches into the cards, in logical points.
+    /// Keep it top-level so older v1 readers preserve it on save.
+    public static let islandFadeDepthRange = 3...6
+    public var islandFadeDepth = Self.islandFadeDepthRange.lowerBound
     public var dock = false
     public var plugins = Dictionary(uniqueKeysWithValues: PluginID.allCases.map { ($0, PluginPreferences($0)) })
     public var order = PluginID.metrics
@@ -31,6 +38,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// input to require correction in the sleep editor, never coerce it to zero.
     public var awakeMinutes = 0
     public var hasValidAwakeDuration: Bool { AwakeMode.durationRange.contains(awakeMinutes) }
+    /// nil means no decision, including upgrades from manual-only versions.
+    public var clipboardRecording: Bool?
     public var retention = Retention.day
 
     public init() {}
@@ -41,6 +50,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if c.contains(.appearance) { appearance = try c.decode(Appearance.self, forKey: .appearance) }
+        if c.contains(.panelOpacity) { panelOpacity = try c.decode(Int.self, forKey: .panelOpacity) }
+        if c.contains(.islandFadeDepth) { islandFadeDepth = try c.decode(Int.self, forKey: .islandFadeDepth) }
         if c.contains(.dock) { dock = try c.decode(Bool.self, forKey: .dock) }
         if c.contains(.plugins) { plugins = try c.decode([PluginID: PluginPreferences].self, forKey: .plugins) }
         if c.contains(.order) { order = try c.decode([PluginID].self, forKey: .order) }
@@ -56,8 +67,13 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.wipeDuration) { wipeDuration = try c.decode(WipeDuration.self, forKey: .wipeDuration) }
         if c.contains(.awakeMode) { awakeMode = try c.decode(AwakeMode.self, forKey: .awakeMode) }
         if c.contains(.awakeMinutes) { awakeMinutes = try c.decode(Int.self, forKey: .awakeMinutes) }
+        clipboardRecording = try c.decodeIfPresent(Bool.self, forKey: .clipboardRecording)
         if c.contains(.retention) { retention = try c.decode(Retention.self, forKey: .retention) }
         normalize()
+    }
+
+    fileprivate static func recognizes(_ key: String) -> Bool {
+        CodingKeys(stringValue: key) != nil
     }
 
     public func isEnabled(_ id: PluginID) -> Bool { plugins[id]?.enabled == true }
@@ -213,6 +229,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     }
 
     public mutating func normalize() {
+        panelOpacity = min(Self.panelOpacityRange.upperBound, max(Self.panelOpacityRange.lowerBound, panelOpacity))
+        islandFadeDepth = min(Self.islandFadeDepthRange.upperBound, max(Self.islandFadeDepthRange.lowerBound, islandFadeDepth))
         gap = min(9, max(1, gap))
         markGap = min(6, max(0, markGap))
         extraWidth = min(144, max(0, extraWidth))
@@ -257,8 +275,171 @@ public struct PreferencesFile: Codable, Sendable {
     public func data() throws -> Data { try JSONEncoder().encode(self) }
 
     public static func decode(_ data: Data) throws -> Preferences {
+        try checked(data).preferences
+    }
+
+    /// One validation path for loading, updating and saving. Retain only the
+    /// opaque values that the v1 encoder cannot reproduce itself.
+    private struct Checked {
+        let preferences: Preferences
+        var outer: JSONMembers
+        var extra: [String: Data]
+    }
+
+    private static func checked(_ data: Data) throws -> Checked {
         let file = try JSONDecoder().decode(Self.self, from: data)
         guard file.version == 1 else { throw CocoaError(.fileReadUnsupportedScheme) }
-        return file.preferences
+        var outer = try JSONMembers(data)
+        guard let payload = outer.fields.removeValue(forKey: "preferences") else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        outer.fields.removeValue(forKey: "version")
+        let fields = try JSONMembers(payload)
+        var extra: [String: Data] = [:]
+        for (name, raw) in fields.fields {
+            if let shape = nested[name] {
+                try shape.check(JSONSerialization.jsonObject(with: raw))
+            } else if !Preferences.recognizes(name) {
+                extra[name] = raw
+            }
+        }
+        return Checked(preferences: file.preferences, outer: outer, extra: extra)
+    }
+
+    /// Recheck the file actually on disk, even if it changed after load. For a
+    /// normal v1 save, encode the new file once and never re-encode the old one.
+    func data(preserving original: Data) throws -> Data {
+        let prior = try Self.checked(original)
+        guard !prior.outer.fields.isEmpty || !prior.extra.isEmpty else { return try data() }
+        var result = prior.outer
+        result.fields["version"] = try JSONEncoder().encode(version)
+        var updated = try JSONMembers(JSONEncoder().encode(preferences))
+        updated.fields.merge(prior.extra) { current, _ in current }
+        result.fields["preferences"] = try updated.encoded()
+        return try result.encoded()
+    }
+
+    /// Codable validates types, required fields and enum values. It ignores
+    /// additional object members, so separately check only the nested keys
+    /// present in the source. Missing legacy fields still use Codable defaults.
+    private enum Shape: Sendable {
+        case leaf
+        case object([String: Shape])
+        indirect case array(Shape)
+        indirect case pluginMap(Shape, metricsOnly: Bool)
+
+        func check(_ value: Any) throws {
+            let unsupported = CocoaError(.fileReadUnsupportedScheme)
+            switch self {
+            case .leaf: break
+            case let .object(known):
+                if value is NSNull { return } // Optional island wing.
+                guard let object = value as? [String: Any] else { throw unsupported }
+                for (name, member) in object {
+                    guard let child = known[name] else { throw unsupported }
+                    try child.check(member)
+                }
+            case let .array(element):
+                guard let array = value as? [Any] else { throw unsupported }
+                for member in array { try element.check(member) }
+            case let .pluginMap(element, metricsOnly):
+                // Enum-keyed dictionaries use alternating IDs and values.
+                guard let array = value as? [Any], array.count.isMultiple(of: 2) else { throw unsupported }
+                var seen = Set<PluginID>()
+                for i in stride(from: 0, to: array.count, by: 2) {
+                    guard let name = array[i] as? String, let id = PluginID(rawValue: name),
+                          seen.insert(id).inserted, !metricsOnly || id.isMetric else { throw unsupported }
+                    try element.check(array[i + 1])
+                }
+            }
+        }
+    }
+
+    // v1 nested wire keys only. The envelope and top-level preferences remain
+    // extensible because we can preserve their unknown members verbatim.
+    private static let nested: [String: Shape] = {
+        let wing = Shape.object(["plugin": .leaf, "field": .leaf])
+        let part = Shape.object(["hidden": .object([:]), "icon": .object([:]), "field": .object(["_0": .leaf])])
+        let dial = Shape.object(["outer": part, "inner": part, "center": part,
+                                 "top": part, "bottom": part, "hideText": .leaf])
+        return [
+            "plugins": .pluginMap(.object(["enabled": .leaf, "locations": .leaf]), metricsOnly: false),
+            "lines": .pluginMap(.object(["mark": .leaf, "field": .leaf, "unit": .leaf]), metricsOnly: true),
+            "singles": .pluginMap(.object(["mark": .leaf, "first": .leaf, "second": .leaf, "vertically": .leaf,
+                                           "unit": .leaf, "hideText": .leaf, "dial": dial]), metricsOnly: true),
+            "pairs": .array(.object(["top": .leaf, "bottom": .leaf])),
+            "island": .object(["enabled": .leaf, "hover": .leaf, "feedback": .leaf, "allowWithoutNotch": .leaf,
+                               "left": wing, "right": wing, "onPowerChange": .leaf, "onChargeLimit": .leaf,
+                               "onCopySuccess": .leaf, "onCopyFailure": .leaf, "order": .leaf])
+        ]
+    }()
+}
+
+/// Split only the two already decoded JSON objects. Keep unknown payloads as
+/// original bytes: converting an opaque number through Double can change it.
+private struct JSONMembers {
+    var fields: [String: Data] = [:]
+
+    init(_ data: Data) throws {
+        let bytes = Array(data)
+        let corrupt = CocoaError(.fileReadCorruptFile)
+        var index = 0
+        func whitespace() {
+            while index < bytes.count, [9, 10, 13, 32].contains(bytes[index]) { index += 1 }
+        }
+        func consume(_ byte: UInt8) -> Bool {
+            whitespace()
+            guard index < bytes.count, bytes[index] == byte else { return false }
+            index += 1
+            return true
+        }
+        func stringEnd() throws {
+            guard consume(34) else { throw corrupt }
+            while index < bytes.count {
+                let byte = bytes[index]
+                index += 1
+                if byte == 34 { return }
+                if byte == 92 { index += 1 }
+            }
+            throw corrupt
+        }
+        guard consume(123) else { throw corrupt }
+        if !consume(125) {
+            repeat {
+                whitespace()
+                let keyStart = index
+                try stringEnd()
+                let key = try JSONDecoder().decode(String.self, from: Data(bytes[keyStart..<index]))
+                guard fields[key] == nil, consume(58) else { throw corrupt }
+                whitespace()
+                let start = index
+                var depth = 0
+                while index < bytes.count {
+                    let byte = bytes[index]
+                    if depth == 0 && (byte == 44 || byte == 125) { break }
+                    if byte == 34 { try stringEnd(); continue }
+                    if byte == 91 || byte == 123 { depth += 1 }
+                    if byte == 93 || byte == 125 { depth -= 1 }
+                    index += 1
+                }
+                guard start < index, depth == 0 else { throw corrupt }
+                fields[key] = Data(bytes[start..<index])
+            } while consume(44)
+            guard consume(125) else { throw corrupt }
+        }
+        whitespace()
+        guard index == bytes.count else { throw corrupt }
+    }
+
+    func encoded() throws -> Data {
+        var data = Data([123])
+        for (key, value) in fields {
+            if data.count > 1 { data.append(44) }
+            data.append(try JSONEncoder().encode(key))
+            data.append(58)
+            data.append(value)
+        }
+        data.append(125)
+        return data
     }
 }

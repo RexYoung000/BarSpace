@@ -1,10 +1,24 @@
 import SwiftUI
 import BarSpaceCore
 
-/// A slider may be dragging without owning keyboard focus. Observe only its
+/// A pointer may be dragging without owning keyboard focus. Observe only its
 /// containing window so another window's resign event cannot cancel this edit.
 @MainActor final class ChargeWindowProbe: NSView {
+    enum Phase { case began, moved, ended }
+    var pointer: ((Phase, CGFloat) -> Void)?
     var interrupted: (() -> Void)?
+
+    // A new edit can only start on mouseDown. A late drag or mouseUp
+    // after Esc, a window change or sleep must not recreate the draft.
+    private func send(_ phase: Phase, _ event: NSEvent) {
+        guard bounds.width > 0 else { return }
+        let x = convert(event.locationInWindow, from: nil).x
+        pointer?(phase, (x - bounds.minX) / bounds.width)
+    }
+    override func mouseDown(with event: NSEvent) { send(.began, event) }
+    override func mouseDragged(with event: NSEvent) { send(.moved, event) }
+    override func mouseUp(with event: NSEvent) { send(.ended, event) }
+
     private static let names = [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification,
                                 NSWindow.willMiniaturizeNotification]
     private weak var watched: NSWindow?
@@ -31,24 +45,40 @@ import BarSpaceCore
 }
 
 private struct ChargeWindowEvents: NSViewRepresentable {
+    var pointer: (ChargeWindowProbe.Phase, CGFloat) -> Void
     var interrupted: () -> Void
     func makeNSView(context: Context) -> ChargeWindowProbe { ChargeWindowProbe(frame: .zero) }
-    func updateNSView(_ view: ChargeWindowProbe, context: Context) { view.interrupted = interrupted }
+    func updateNSView(_ view: ChargeWindowProbe, context: Context) {
+        view.interrupted = interrupted
+        view.pointer = pointer
+    }
     static func dismantleNSView(_ view: ChargeWindowProbe, coordinator: ()) {
         view.detach()
         view.interrupted = nil
+        view.pointer = nil
     }
 }
 
 struct ChargeLimitView: View {
     let model: AppModel
+
+    var body: some View {
+        ChargeControls(model: model, state: model.readings.battery.charge)
+    }
+}
+
+// Unrelated samples need not rebuild the charge editor. Keep the live model
+// for busy/error updates and for validation at the time of each pointer event.
+private struct ChargeControls: View {
+    let model: AppModel
+    let state: ChargeLimitState
     @State private var draft = ChargeDraft()
-    @State private var cancelled = false
+    @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
 
     var body: some View {
         controls
-            .background { ChargeWindowEvents { cancel() }.frame(width: 0, height: 0).allowsHitTesting(false) }
+            .onChange(of: model.busyCharging) { _, busy in if busy { cancel() } }
             .onExitCommand(perform: exitAction)
             .onChange(of: focused) { _, active in if !active && draft.active { cancel() } }
             .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in cancel() }
@@ -61,7 +91,6 @@ struct ChargeLimitView: View {
     }
 
     private var controls: some View {
-        let state = model.readings.battery.charge
         let steps = draft.active ? draft.options : state.supported
         let actual = state.value
         let initial = actual.flatMap { steps.firstIndex(of: $0) }
@@ -86,62 +115,66 @@ struct ChargeLimitView: View {
                 }
             }
             if (state.writable && initial != nil || draft.active) && steps.count >= 2 {
-                VStack(spacing: 2) {
-                    Slider(value: Binding(get: { Double(draft.index ?? initial ?? 0) }, set: { value in
-                        guard !cancelled, !draft.keyboardActive else { return }
-                        draft.begin(state)
-                        draft.move(to: value)
-                    }), in: 0...Double(steps.count - 1), step: 1, onEditingChanged: { editing in
-                        if editing {
-                            if draft.keyboardActive { draft.cancel() }
-                            cancelled = false
-                            draft.begin(state)
-                        } else if !draft.keyboardActive { finish() }
-                    })
-                    .disabled(model.busyCharging)
-                    .focused($focused)
-                    .onKeyPress(phases: [.down, .repeat, .up]) { key in
-                        if key.key == .escape && draft.active { cancel(); return .handled }
-                        let arrow: ChargeDraft.Arrow
-                        switch key.key {
-                        case .rightArrow: arrow = .right
-                        case .upArrow: arrow = .up
-                        case .leftArrow: arrow = .left
-                        case .downArrow: arrow = .down
-                        default: return .ignored
-                        }
-                        guard key.modifiers.intersection([.command, .control, .option]).isEmpty else {
-                            if draft.keyboardActive { cancel(); return .handled }
-                            return .ignored
-                        }
-                        if key.phase == .up {
-                            if let submission = draft.release(arrow) {
-                                model.commitLimit(submission.target, expected: submission.expected)
+                HStack(spacing: 0) {
+                    ForEach(steps, id: \.self) { step in
+                        let selected = step == current
+                        Text(verbatim: String(step))
+                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(selected ? Color(red: 0.04, green: 0.31, blue: 0.71) : .primary)
+                            .frame(maxWidth: .infinity, minHeight: 26)
+                            .background {
+                                if selected {
+                                    Capsule().fill(.white)
+                                        .shadow(color: .black.opacity(0.16), radius: 1.5, y: 1)
+                                }
                             }
-                        } else if !model.busyCharging {
-                            draft.press(arrow, repeating: key.phase.contains(.repeat), in: state)
-                        }
-                        return .handled
                     }
-                    .accessibilityLabel(L10n.text("UI.charge.systemLimit"))
-                    .accessibilityValue(current.map { "\($0)%" } ?? L10n.text("UI.charge.unreadable"))
-                    .accessibilityAdjustableAction { direction in
-                        guard !model.busyCharging, !draft.active else { return }
-                        cancelled = false
-                        draft.begin(state)
-                        switch direction {
-                        case .increment: draft.step(1)
-                        case .decrement: draft.step(-1)
-                        @unknown default: cancel(); return
-                        }
-                        finish()
+                }
+                .padding(2)
+                .background(scheme == .dark ? Color.black.opacity(0.32) : Color.primary.opacity(0.075), in: Capsule())
+                .overlay { ChargeWindowEvents(pointer: point, interrupted: cancel) }
+                .contentShape(Capsule())
+                .opacity(model.busyCharging ? 0.65 : 1)
+                .focusable()
+                .accessibilityElement(children: .ignore)
+                .disabled(model.busyCharging)
+                .focused($focused)
+                .onKeyPress(phases: [.down, .repeat, .up]) { key in
+                    if key.key == .escape && draft.active { cancel(); return .handled }
+                    let arrow: ChargeDraft.Arrow
+                    switch key.key {
+                    case .rightArrow: arrow = .right
+                    case .upArrow: arrow = .up
+                    case .leftArrow: arrow = .left
+                    case .downArrow: arrow = .down
+                    default: return .ignored
                     }
-                    HStack(spacing: 0) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                            if i > 0 { Spacer(minLength: 0) }
-                            Text("\(step)%").foregroundStyle(step == current ? Color.primary : .caption)
+                    guard key.modifiers.intersection([.command, .control, .option]).isEmpty else {
+                        if draft.keyboardActive { cancel(); return .handled }
+                        return .ignored
+                    }
+                    if key.phase == .up {
+                        if let submission = draft.release(arrow) {
+                            model.commitLimit(submission.target, expected: submission.expected)
                         }
-                    }.font(.system(size: 10.5)).monospacedDigit().accessibilityHidden(true)
+                    } else if !model.busyCharging {
+                        draft.press(arrow, repeating: key.phase.contains(.repeat), in: state)
+                    }
+                    return .handled
+                }
+                .accessibilityIdentifier("BarSpace.ChargeLimit")
+                .accessibilityLabel(L10n.text("UI.charge.systemLimit"))
+                .accessibilityValue(current.map { "\($0)%" } ?? L10n.text("UI.charge.unreadable"))
+                .accessibilityAdjustableAction { direction in
+                    guard !model.busyCharging, !draft.active else { return }
+                    draft.begin(state)
+                    switch direction {
+                    case .increment: draft.step(1)
+                    case .decrement: draft.step(-1)
+                    @unknown default: cancel(); return
+                    }
+                    finish()
                 }
             } else if let error = state.error {
                 Hint(error, icon: "info.circle")
@@ -154,14 +187,34 @@ struct ChargeLimitView: View {
         }
     }
 
+    private func point(_ phase: ChargeWindowProbe.Phase, _ fraction: CGFloat) {
+        guard !model.busyCharging else { cancel(); return }
+        if phase == .began { focused = true }
+        if let edit = draft.track(phase, fraction: fraction, state: model.readings.battery.charge) {
+            model.commitLimit(edit.target, expected: edit.expected)
+        }
+    }
+
     private func finish() {
-        defer { cancelled = false }
-        guard !cancelled, let submission = draft.finish() else { return }
+        guard !model.busyCharging, let submission = draft.finish() else { return }
         model.commitLimit(submission.target, expected: submission.expected)
     }
 
-    private func cancel() {
-        if draft.active && !draft.keyboardActive { cancelled = true }
-        draft.cancel()
+    private func cancel() { draft.cancel() }
+}
+
+extension ChargeDraft {
+    mutating func track(_ phase: ChargeWindowProbe.Phase, fraction: CGFloat,
+                        state: ChargeLimitState) -> Submission? {
+        if phase == .began {
+            cancel()
+            begin(state)
+        }
+        guard active, !keyboardActive else { return nil }
+        guard fraction.isFinite, state.writable, state.value == original,
+              state.supported == options else { cancel(); return nil }
+        let target = min(options.count - 1, Int(min(1, max(0, fraction)) * CGFloat(options.count)))
+        move(to: Double(target))
+        return phase == .ended ? finish() : nil
     }
 }

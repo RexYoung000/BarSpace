@@ -43,6 +43,42 @@ import BarSpaceTransfer
         #expect(bytes.count > 1_000)
     }
 
+    @Test func updateChannelAlignsWithTrailingEdge() async throws {
+        let suite = "app.barspace.test.alignment." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updates = SoftwareUpdates()
+        updates.configureForVerification(defaults)
+        func picker(_ view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl { return control }
+            for child in view.subviews { if let found = picker(child) { return found } }
+            return nil
+        }
+        for (width,track) in [(CGFloat(610),UpdateTrack.stable),(CGFloat(520),.daily)] {
+            updates.select(track)
+            let frame = NSRect(x: 0, y: 0, width: width, height: 455)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.contentView = nil; window.close() }
+            let view = NSHostingView(rootView: VStack {
+                AboutSettings(updates: updates)
+            }.padding(24).frame(width: width, height: frame.height))
+            view.sizingOptions = []
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            let control = try #require(picker(view))
+            let edge = control.convert(control.alignmentRect(forFrame: control.frame), from: control.superview)
+            let right = control.convert(edge, to: view).maxX
+            // About inset plus SettingSection's content padding. Check the real
+            // control, so centering it in a larger wrapper cannot pass.
+            #expect(abs(right - (width - 24 - 14)) <= 1.0)
+            #expect(control.selectedSegment == UpdateTrack.allCases.firstIndex(of: track))
+            #expect(!window.isVisible)
+        }
+    }
+
     @Test func localPluginViews() async throws {
         let app = NSApplication.shared
         let original = app.applicationIconImage
@@ -400,6 +436,10 @@ import BarSpaceTransfer
         let normal = CGSize(width: 914, height: 706)
         try await draw(SettingsRoot(model: model), as: "Menu", size: normal)
         model.page = .about
+        let suiteName = "app.barspace.test.about." + UUID().uuidString
+        let isolated = try #require(UserDefaults(suiteName: suiteName))
+        defer { isolated.removePersistentDomain(forName: suiteName) }
+        model.updates.configureForVerification(isolated, installed: .daily)
         try await draw(SettingsRoot(model: model), as: "About", size: normal, dark: false)
         try await draw(SettingsRoot(model: model), as: "AboutNarrow", size: CGSize(width: 768, height: 536))
         model.page = .plugins
@@ -465,7 +505,8 @@ import BarSpaceTransfer
         try #require(model.prefs.action(.awake, at: .island) == .keepAwake)
         let island = IslandView(model: model, state: state)
         let empty = profile.expandedFrame(shelf: IslandShelfLayout(model))
-        #expect(empty == profile.expanded)
+        #expect(profile.interactionFrame(in: empty) == profile.expanded)
+        #expect(empty == profile.expandedSurface)
         try await draw(island, as: "Island", size: empty.size)
         let shelfBoard = NSPasteboard.withUniqueName()
         defer { shelfBoard.releaseGlobally() }
@@ -481,6 +522,31 @@ import BarSpaceTransfer
         model.change { $0.plugins[.awake] = originalAwake }
         model.page = .plugin(.shelf)
         try await draw(SettingsRoot(model: model), as: "ShelfSettings", size: normal, dark: false)
+        model.shelf.chooseRecording(true)
+        for sample in ["海盐蓝 · #619BCB", "天晴时沿木栈道向北走，灯塔在左手边。",
+                       "https://example.org/spring", "周五下午三点，在海边书店碰面。记得带上相机。",
+                       "周末拍摄清单\n相机、备用电池、三脚架、偏振镜和地图"] {
+            shelfBoard.clearContents()
+            try #require(shelfBoard.setString(sample, forType: .string))
+            let accepted = await model.shelf.record(from: shelfBoard)
+            try #require(accepted)
+        }
+        let recent = profile.expandedFrame(shelf: IslandShelfLayout(model))
+        #expect(recent.height == filled.height + IslandShelfLayout.rowHeight && recent.maxY == filled.maxY)
+        #expect(profile.expandedFrame(shelf: IslandShelfLayout(model, selection: .saved)) == filled)
+        let marked = try #require(model.shelf.items.first?.id)
+        model.shelf.togglePin(marked)
+        #expect(IslandShelfLayout(model).entries.first?.id == marked)
+        #expect(IslandShelfLayout(model, selection: .saved).entries.first?.id == marked)
+        try await draw(island, as: "ClipboardIsland", size: recent.size)
+        state.shelfGroup = .saved
+        try await draw(island, as: "ClipboardSaved", size: recent.size)
+        state.shelfGroup = nil
+        try await draw(SettingsRoot(model: model), as: "ClipboardSettings", size: normal, dark: false)
+        let clipboardSize = PanelSize()
+        let clipboardPanel = PanelView(model: model, size: clipboardSize, route: .detail(.shelf), resize: { _ in })
+        clipboardSize.height = min(650, ceil(NSHostingView(rootView: clipboardPanel.contents.frame(width: 400)).fittingSize.height) + 7)
+        try await draw(clipboardPanel, as: "ClipboardPanel", size: .init(width: 400, height: clipboardSize.height))
         model.shelf.clear()
         let wipe = WipeDisplay()
         wipe.seconds = 57

@@ -9,26 +9,103 @@ private final class IslandPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-private final class IslandTrackingView: NSHostingView<IslandView> {
+/// The unexpanded notch is a single black button. Keep the tracking and drop
+/// target attached to the panel when the animated content first replaces it.
+private final class IslandTrigger: NSButton {
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.setFillColor(NSColor.black.cgColor)
+        // Clip the top two corners above the menu bar. The compact shape
+        // uses the same radius as IslandView, including its lower edge.
+        let r = IslandView.compactNotchRadius
+        let rect = CGRect(x: 0, y: -r, width: bounds.width, height: bounds.height + r)
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil))
+        context.fillPath()
+    }
+    override func accessibilityPerformPress() -> Bool {
+        isEnabled && sendAction(action, to: target)
+    }
+}
+
+final class IslandTrackingView: NSView {
+    let rootView: IslandView
+    private var trigger: IslandTrigger?
+    private var hosting: NSHostingView<IslandView>?
+
+    init(rootView: IslandView) {
+        self.rootView = rootView
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func present() {
+        guard hosting == nil else { return }
+        let state = rootView.state
+        if state.geometry?.notched == true && state.phase == .resting && !state.dropActive {
+            if trigger == nil {
+                let button = IslandTrigger(frame: bounds)
+                button.wantsLayer = true
+                button.autoresizingMask = [.width, .height]
+                button.isBordered = false
+                button.title = ""
+                button.setAccessibilityLabel(IslandView.expandLabel)
+                button.target = self
+                button.action = #selector(activate)
+                addSubview(button)
+                trigger = button
+            }
+            return
+        }
+        trigger?.removeFromSuperview()
+        trigger = nil
+        let content = NSHostingView(rootView: rootView)
+        content.sizingOptions = []
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+        hosting = content
+    }
+    @objc private func activate() { rootView.state.trigger?() }
+
     var movement: ((Bool) -> Void)?
     var offerShelf: (() -> Bool)?
     var receiveFiles: ((NSDraggingInfo) -> Bool)?
     var endOffer: (() -> Void)?
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard ShelfDrop.supports(sender), offerShelf?() == true else { return [] }
-        return .copy
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let plan = rootView.state.geometry, frame.width > plan.expanded.width,
+           !plan.interactionFrame(in: frame).contains(point) { return nil }
+        return super.hitTest(point)
     }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        ShelfDrop.supports(sender) && rootView.state.dropActive ? .copy : []
+
+    private func acceptsLocation(_ sender: NSDraggingInfo) -> Bool {
+        guard let plan = rootView.state.geometry, bounds.width > plan.expanded.width else { return true }
+        return plan.interactionFrame(in: bounds).contains(convert(sender.draggingLocation, from: nil))
     }
+
+    // A drag can cross the decorative margin without leaving the window.
+    // AppKit may only send draggingUpdated when it reaches the body again.
+    private func updateOffer(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard acceptsLocation(sender), ShelfDrop.supports(sender) else {
+            if rootView.state.dropActive { endOffer?() }
+            return []
+        }
+        return rootView.state.dropActive || offerShelf?() == true ? .copy : []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { updateOffer(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { updateOffer(sender) }
     override func draggingExited(_ sender: NSDraggingInfo?) { endOffer?() }
     override func draggingEnded(_ sender: NSDraggingInfo) { endOffer?() }
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard rootView.state.dropActive, ShelfDrop.supports(sender) else { endOffer?(); return false }
+        guard rootView.state.dropActive, acceptsLocation(sender), ShelfDrop.supports(sender) else { endOffer?(); return false }
         return true
     }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        receiveFiles?(sender) == true
+        guard rootView.state.dropActive, acceptsLocation(sender) else { endOffer?(); return false }
+        return receiveFiles?(sender) == true
     }
     private var area: NSTrackingArea?
     override func updateTrackingAreas() {
@@ -57,6 +134,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
     private var previousRight: IslandContent?
     private var display: NSScreen?
     private var waitingForMenu = false
+    private var presentationObservation: NSKeyValueObservation?
     var anchor: MenuAnchor? {
         guard !suppressed, model.prefs.island.enabled, panel?.isVisible == true,
               let screen = display, let plan = state.geometry, screen.frame == plan.screen,
@@ -88,8 +166,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         }
         state.resizeShelf = { [weak self] in
             guard let self, self.state.phase.isOpen, !self.state.dropActive,
-                  let plan = self.state.geometry else { return }
-            let frame = plan.expandedFrame(shelf: IslandShelfLayout(self.model))
+                  let frame = self.state.panelFrame(for: self.model) else { return }
             if self.targetFrame != frame { self.resize(to: frame, animated: true) }
         }
         state.jump = { [weak self] route in
@@ -109,8 +186,23 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
     func layout() {
         waitingForMenu = false
         let settings = model.prefs.island
-        guard settings.enabled else { setStatus(L10n.text("UI.island.off")); hide(); return }
+        guard settings.enabled else {
+            presentationObservation = nil
+            setStatus(L10n.text("UI.island.off"))
+            hide()
+            return
+        }
         guard !suppressed else { hide(); return }
+        if presentationObservation == nil {
+            // Reading the global presentation options on every sample asks
+            // the system about the active app, even on an unchanged desktop.
+            presentationObservation = NSApp.observe(\.currentSystemPresentationOptions) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.presentationObservation != nil, !self.suppressed else { return }
+                    self.layout()
+                }
+            }
+        }
         let builtIn = NSScreen.screens.first { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
             return CGDisplayIsBuiltin(number.uint32Value) != 0
@@ -174,7 +266,6 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         window.animationBehavior = .none
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let content = IslandTrackingView(rootView: IslandView(model: model, state: state))
-        content.sizingOptions = []
         content.movement = { [weak self] entered in self?.moved(entered) }
         content.offerShelf = { [weak self] in
             guard let self, !self.suppressed,
@@ -198,6 +289,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
                 return false
             }
             let success = ShelfDrop.receive(info, in: self.model.shelf)
+            if success { self.state.shelfGroup = .saved }
             self.state.dropActive = false
             // Stay open for the result, including a rejection from the store.
             if self.state.phase == .pinned { self.position(animated: false) }
@@ -210,18 +302,22 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
 
     func refresh() {
         guard !suppressed, model.prefs.island.enabled else { return }
-        let hidden = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
-        if hidden && panel?.isVisible == true { layout(); return }
-        if !hidden && waitingForMenu {
-            layout()
+        // The menu bar frame can lag behind the presentation change.
+        if waitingForMenu {
+            if !NSApp.currentSystemPresentationOptions.contains(.fullScreen) { layout() }
             return
         }
         if wings?.isVisible == true || state.left != nil || state.right != nil { updateWings() }
     }
 
+    private var interactionFrame: CGRect? {
+        guard let panel, let plan = state.geometry else { return nil }
+        return plan.interactionFrame(in: panel.frame)
+    }
+
     private func moved(_ entered: Bool) {
         guard !suppressed, !state.dropActive, let panel, panel.isVisible else { return }
-        let inside = panel.frame.contains(NSEvent.mouseLocation)
+        let inside = interactionFrame?.contains(NSEvent.mouseLocation) == true
         if !entered && inside { return }
         wasMouseInside = entered
         if !entered { suppressUntilExit = false }
@@ -230,7 +326,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
             delayed = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled, let self, self.wasMouseInside,
-                      self.panel?.frame.contains(NSEvent.mouseLocation) == true,
+                      self.interactionFrame?.contains(NSEvent.mouseLocation) == true,
                       self.state.phase == .resting, self.model.prefs.island.hover else { return }
                 self.setPhase(.open)
             }
@@ -238,7 +334,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
             delayed = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(330))
                 guard !Task.isCancelled, let self, self.state.phase == .open,
-                      self.panel?.frame.contains(NSEvent.mouseLocation) == false else { return }
+                      self.interactionFrame?.contains(NSEvent.mouseLocation) == false else { return }
                 self.collapse()
             }
         }
@@ -252,7 +348,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
     }
     private func togglePin() {
         if state.phase == .pinned {
-            if model.prefs.island.hover && panel?.frame.contains(NSEvent.mouseLocation) == true {
+            if model.prefs.island.hover && interactionFrame?.contains(NSEvent.mouseLocation) == true {
                 setPhase(.open)
             } else { collapse() }
         } else { _ = openPinned() }
@@ -290,7 +386,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         }
         let wasOpen = state.phase.isOpen
         state.phase = phase
-        if !phase.isOpen { state.dropActive = false }
+        if !phase.isOpen { state.dropActive = false; state.shelfGroup = nil }
         model.islandExpanded = phase.isOpen
         hoverGuard?.cancel()
         if phase == .open { monitorOpenHover() }
@@ -311,7 +407,8 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
                 try? await Task.sleep(for: .milliseconds(115), tolerance: .milliseconds(15))
                 guard !Task.isCancelled, let self, self.state.phase == .open, !self.suppressed,
                       let window = self.panel, window.isVisible else { return }
-                if self.state.dropActive || window.frame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) {
+                if self.state.dropActive ||
+                    self.interactionFrame?.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) == true {
                     outsideSince = nil
                 } else {
                     let now = ProcessInfo.processInfo.systemUptime
@@ -326,19 +423,8 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
     }
 
     private func position(animated: Bool) {
-        guard let panel, let plan = state.geometry, !suppressed else { return }
-        let frame: CGRect
-        if state.dropActive && !state.phase.isOpen {
-            let height = plan.headerHeight + 60
-            frame = CGRect(x: plan.expanded.minX, y: plan.expanded.maxY - height,
-                           width: plan.expanded.width, height: height)
-        } else {
-            switch state.phase {
-            case .resting: frame = plan.trigger
-            case .open, .pinned: frame = plan.expandedFrame(shelf: IslandShelfLayout(model))
-            case .notice: frame = plan.message
-            }
-        }
+        guard let panel, !suppressed, let frame = state.panelFrame(for: model) else { return }
+        (panel.contentView as? IslandTrackingView)?.present()
         resize(to: frame, animated: animated)
         panel.hasShadow = state.phase.isOpen
         panel.acceptKey = state.phase == .pinned
@@ -444,6 +530,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         wings?.contentView = nil
     }
     func stop() {
+        presentationObservation = nil
         relayout?.cancel()
         hide()
         wings?.close()

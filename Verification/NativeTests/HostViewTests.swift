@@ -384,6 +384,90 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         #expect(Bool(expanded != original))
     }
 
+    @Test func powerPlotKeepsOnlyTheUnchangedGrid() async throws {
+        _ = NSApplication.shared
+        func plot(_ watts: Double) -> TrendView {
+            var history = History()
+            var reading = Readings()
+            for second in 0...60 {
+                reading[.watts] = second == 60 ? watts : 1
+                history.add(reading, at: Double(second), enabled: [.battery])
+            }
+            return TrendView(history: history, primary: .watts, color: .green)
+        }
+
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 364, height: 180),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let host = NSHostingView(rootView: plot(5))
+        host.sizingOptions = []
+        window.contentView = host
+        func images() async throws -> [AnyObject] {
+            try await Task.sleep(for: .milliseconds(80))
+            host.layoutSubtreeIfNeeded()
+            func collect(_ view: NSView) -> [AnyObject] {
+                var result = view.subviews.flatMap(collect)
+                if view.bounds.height == 122, let contents = view.layer?.contents {
+                    result.append(contents as AnyObject)
+                }
+                return result
+            }
+            let result = collect(host)
+            try #require(result.count == 2)
+            return result
+        }
+        let first = try await images()
+        host.rootView = plot(5.5) // Same ±6 W range, different trace.
+        let changed = try await images()
+        #expect(first.filter { old in changed.contains { $0 === old } }.count == 1)
+        host.rootView = plot(14) // New ±15 W labels and grid positions.
+        let rescaled = try await images()
+        #expect(!changed.contains { old in rescaled.contains { $0 === old } })
+        #expect(!window.isVisible)
+    }
+
+    @Test func compactTrendRedrawsWithGapsInTheSameView() async throws {
+        _ = NSApplication.shared
+        func plot(gap: ClosedRange<Int>) -> TrendView {
+            var readings = Readings()
+            var history = History()
+            for second in 0...60 {
+                readings[.cpuLoad] = gap.contains(second) ? nil : 50
+                history.add(readings, at: Double(second), enabled: [.cpu])
+            }
+            return TrendView(history: history, primary: .cpuLoad, color: .blue, small: true)
+        }
+
+        let bounds = CGRect(x: 0, y: 0, width: 180, height: 36)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: plot(gap: 25...35))
+        view.sizingOptions = []
+        window.contentView = view
+        func paintedColumns() async throws -> [Bool] {
+            try await Task.sleep(for: .milliseconds(80))
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return [1, 2, 3].map { quarter in
+                let x = quarter * bitmap.pixelsWide / 4
+                return (0..<bitmap.pixelsHigh).contains { y in
+                    (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5
+                }
+            }
+        }
+        let first = try await paintedColumns()
+        #expect(first == [true, false, true])
+        view.rootView = plot(gap: 10...20)
+        let next = try await paintedColumns()
+        #expect(next == [false, true, true])
+        #expect(!window.isVisible)
+    }
+
     @Test func sparklineRemainsVisibleWithoutData() throws {
         _ = NSApplication.shared
         var p = Preferences()
@@ -472,6 +556,93 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
             root.layoutSubtreeIfNeeded()
             #expect(root.bounds.width == 768)
         }
+    }
+
+    @Test func chargeControlReceivesPointerAndCancelsInPanelAndSettings() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        var sample = Readings()
+        sample.battery.present = true
+        sample.battery.charge = .init(value: 95, supported: [80, 85, 90, 95, 100])
+        model.setBatteryPreview(sample, history: History())
+        model.page = .plugin(.battery)
+        func find(_ root: NSView) -> ChargeWindowProbe? {
+            if let probe = root as? ChargeWindowProbe { return probe }
+            for child in root.subviews { if let hit = find(child) { return hit } }
+            return nil
+        }
+        for settings in [false, true] {
+            let size = settings ? CGSize(width: 768, height: 820) : CGSize(width: 400, height: 690)
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.contentView = nil; window.close() }
+            let root = settings ? AnyView(SettingsRoot(model: model)) :
+                AnyView(PanelView(model: model, size: PanelSize(), route: .detail(.battery), resize: { _ in }))
+            let host = NSHostingView(rootView: root)
+            host.sizingOptions = []
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(130))
+            let probe = try #require(find(host))
+            try #require(probe.bounds.width > 200 && probe.bounds.height >= 26)
+            var submissions: [[Int]] = []
+            model.onChargeSubmission = { submissions.append([$0, $1]) }
+            let original = try #require(probe.pointer)
+            var phases: [ChargeWindowProbe.Phase] = []
+            probe.pointer = { phase, fraction in phases.append(phase); original(phase, fraction) }
+            let r = probe.convert(probe.bounds, to: nil)
+            func local(_ type: NSEvent.EventType, _ fraction: CGFloat) throws {
+                let pt = CGPoint(x: r.minX + fraction * r.width, y: r.midY)
+                let event = try #require(NSEvent.mouseEvent(with: type, location: pt, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                if type == .leftMouseDown {
+                    try #require(host.hitTest(pt) === probe)
+                    probe.mouseDown(with: event)
+                } else if type == .leftMouseDragged { probe.mouseDragged(with: event) }
+                else { probe.mouseUp(with: event) }
+            }
+            try local(.leftMouseDown, 0.7)
+            try local(.leftMouseDragged, 0.3)
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+            try local(.leftMouseUp, 0.3)
+            #expect(phases == [.began, .moved, .ended])
+            #expect(submissions.isEmpty)
+            try local(.leftMouseDown, 0.9)
+            try local(.leftMouseDragged, 0.1)
+            #expect(submissions.isEmpty)
+            try local(.leftMouseUp, 0.1)
+            #expect(submissions == [[80, 95]])
+            try local(.leftMouseDown, 0.5)
+            try local(.leftMouseUp, 0.5)
+            #expect(submissions == [[80, 95], [90, 95]])
+            #expect(model.readings.battery.charge.value == 95 && !model.busyCharging && !window.isVisible)
+        }
+    }
+
+    @Test func chargeSegmentsFollowSupportedValuesAndOnlyReleaseOnce() {
+        let state = ChargeLimitState(value: 95, supported: [80, 90, 95, 100])
+        var draft = ChargeDraft()
+        let down = draft.track(.began, fraction: 0, state: state)
+        #expect(down == nil && draft.value == 80)
+        let move = draft.track(.moved, fraction: 0.3, state: state)
+        #expect(move == nil && draft.value == 90)
+        let end = draft.track(.ended, fraction: 1, state: state)
+        #expect(end?.target == 100 && end?.expected == 95)
+        let late = draft.track(.ended, fraction: 1, state: state)
+        #expect(late == nil)
+        _ = draft.track(.began, fraction: 0.1, state: state)
+        draft.cancel()
+        _ = draft.track(.moved, fraction: 0.2, state: state)
+        let cancelled = draft.track(.ended, fraction: 0.2, state: state)
+        #expect(cancelled == nil && !draft.active)
+        _ = draft.track(.began, fraction: 0.8, state: state)
+        let changed = draft.track(.ended, fraction: 0.8, state: .init(value: 80, supported: state.supported))
+        #expect(changed == nil && !draft.active)
+        _ = draft.track(.began, fraction: 0.8, state: .init(value: 90, supported: [90]))
+        #expect(!draft.active)
     }
 
     @Test func chargeEditCancellationIsScopedToItsOwnWindow() throws {

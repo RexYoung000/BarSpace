@@ -10,6 +10,7 @@ struct PowerAxis {
     let latest: History.Sample
     static let leading: CGFloat = 50
     static let trailing: CGFloat = 4
+    static let verticalInset: CGFloat = 7
 
     init?(_ samples: [History.Sample]) {
         guard let last = samples.last, let latest = samples.last(where: { $0.value != nil }) else { return nil }
@@ -96,108 +97,20 @@ struct TrendView: View {
                 }
                 .font(.system(size: 11)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
             }
-            Canvas { context, size in
-                let base = middle ? size.height / 2 : size.height - 1
-                let amplitude = max(1, base - (axis == nil ? 2 : 7))
-                let left = axis == nil ? 1.0 : PowerAxis.leading
-                let right = size.width - (axis == nil ? 2 : PowerAxis.trailing)
-                func x(_ time: TimeInterval) -> CGFloat {
-                    left + max(0, 1 - (end - time) / History.length) * (right - left)
+            let scale = PlotScale(end: end, span: span, middle: middle, labeled: axis != nil)
+            TrendTrace(series: series, companion: companion, color: color, secondColor: secondColor,
+                       power: power, small: small, hasSamples: hasSamples, scale: scale)
+            .equatable()
+            .overlay {
+                if let selection, hasSamples {
+                    PowerMarker(point: selection, color: color, scale: scale)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                func y(_ value: Double, down: Bool = false) -> CGFloat {
-                    let plotted = axis != nil && abs(value) < 0.05 ? 0 : value
-                    return base + (down ? 1 : -1) * amplitude * max(-1, min(1, plotted / span))
-                }
-                if let axis {
-                    for tick in axis.ticks {
-                        let zero = tick == 0
-                        let label = Text(PowerAxis.label(tick))
-                            .font(.system(size: 10.5, weight: zero ? .semibold : .regular))
-                            .monospacedDigit().foregroundColor(.primary.opacity(zero ? 0.9 : 0.7))
-                        context.draw(label, at: CGPoint(x: left - 8, y: y(tick)), anchor: .trailing)
-                        var line = Path()
-                        line.move(to: CGPoint(x: left, y: y(tick)))
-                        line.addLine(to: CGPoint(x: right, y: y(tick)))
-                        context.stroke(line, with: .color(.primary.opacity(zero ? 0.24 : 0.1)),
-                                       style: StrokeStyle(lineWidth: zero ? 1 : 0.7, dash: zero ? [] : [3, 3]))
-                    }
-                } else if !small {
-                    for n in 0...4 where !power || n == 0 || n == 4 {
-                        let y = (size.height - 1) * Double(n) / 4.0 + 0.5
-                        var line = Path()
-                        line.move(to: CGPoint(x: 0, y: y))
-                        line.addLine(to: CGPoint(x: size.width, y: y))
-                        context.stroke(line, with: .color(.primary.opacity(middle && n == 2 ? 0.19 : 0.08)),
-                                       style: StrokeStyle(lineWidth: 0.65, dash: middle && n == 2 ? [] : [3, 3]))
-                    }
-                }
-                func draw(_ data: [History.Sample], _ tint: Color, _ down: Bool) {
-                    var points = [CGPoint]()
-                    var dashed = false
-                    func flush() {
-                        guard let first = points.first, let last = points.last else { return }
-                        defer { points.removeAll(keepingCapacity: true) }
-                        if power && points.count == 1 {
-                            context.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)),
-                                         with: .color(tint))
-                            return
-                        }
-                        var edge = Path()
-                        edge.addLines(points)
-                        if dashed {
-                            context.stroke(edge, with: .color(tint), style: StrokeStyle(
-                                lineWidth: 1.6, lineCap: .round, dash: [5, 4]))
-                            return
-                        }
-                        var fill = edge
-                        fill.addLine(to: CGPoint(x: last.x, y: base))
-                        fill.addLine(to: CGPoint(x: first.x, y: base))
-                        fill.closeSubpath()
-                        let gradient = Gradient(colors: [tint.opacity(0.27), tint.opacity(0.04)])
-                        context.fill(fill, with: .linearGradient(gradient,
-                            startPoint: CGPoint(x: 0, y: down ? size.height : 0),
-                            endPoint: CGPoint(x: 0, y: base)))
-                        context.stroke(edge, with: .color(tint), style: StrokeStyle(
-                            lineWidth: small ? 1.35 : 1.7, lineCap: .round, lineJoin: .round))
-                        if !small && last.x >= right {
-                            context.fill(Path(ellipseIn: CGRect(x: last.x - 2, y: last.y - 2, width: 4, height: 4)),
-                                         with: .color(tint))
-                        }
-                    }
-                    var previous: History.Sample?
-                    for sample in data {
-                        guard let value = sample.value else { flush(); previous = nil; continue }
-                        if let previous, sample.connects(to: previous) {
-                            let zero = power && Self.zeroSegment(from: previous, to: sample)
-                            if zero != dashed, let joint = points.last {
-                                flush()
-                                points.append(joint)
-                            }
-                            dashed = zero
-                        } else {
-                            flush()
-                            dashed = false
-                        }
-                        points.append(CGPoint(x: x(sample.time), y: y(value, down: down)))
-                        previous = sample
-                    }
-                    flush()
-                }
-                if hasSamples {
-                    draw(series, color, false)
-                    draw(companion, secondColor, true)
-                    if let selection {
-                        let cursor = x(selection.time)
-                        var rule = Path()
-                        rule.move(to: CGPoint(x: cursor, y: base - amplitude))
-                        rule.addLine(to: CGPoint(x: cursor, y: base + amplitude))
-                        context.stroke(rule, with: .color(.primary.opacity(0.36)), lineWidth: 0.8)
-                        if let value = selection.value {
-                            let dot = Path(ellipseIn: CGRect(x: cursor - 3, y: y(value) - 3, width: 6, height: 6))
-                            context.fill(dot, with: .color(color))
-                            context.stroke(dot, with: .color(.primary), lineWidth: 1)
-                        }
-                    }
+            }
+            .background {
+                if !small {
+                    PlotGrid(limit: axis?.limit, ticks: axis?.ticks ?? [], power: power, middle: middle)
                 }
             }
             .frame(height: height).clipped()
@@ -254,5 +167,227 @@ struct TrendView: View {
             return Format.whole(number) + "%"
         }
         return L10n.format("UI.trend.range", field.title, describe(low), describe(high))
+    }
+}
+
+/// The trace and the hover marker use the same mapping, including gaps
+/// and the rounded zero used by the power legend.
+private struct PlotScale: Equatable {
+    let end: TimeInterval
+    let span: Double
+    let middle: Bool
+    let labeled: Bool
+
+    func base(_ height: CGFloat) -> CGFloat { middle ? height / 2 : height - 1 }
+    func amplitude(_ height: CGFloat) -> CGFloat { max(1, base(height) - (labeled ? PowerAxis.verticalInset : 2)) }
+    func right(_ width: CGFloat) -> CGFloat { width - (labeled ? PowerAxis.trailing : 2) }
+    func x(_ time: TimeInterval, width: CGFloat) -> CGFloat {
+        let left = labeled ? PowerAxis.leading : 1
+        return left + max(0, 1 - (end - time) / History.length) * (right(width) - left)
+    }
+    func y(_ value: Double, height: CGFloat, down: Bool = false) -> CGFloat {
+        let plotted = labeled && abs(value) < 0.05 ? 0 : value
+        return base(height) + (down ? 1 : -1) * amplitude(height) * max(-1, min(1, plotted / span))
+    }
+}
+
+private struct PowerMarker: View {
+    let point: History.Sample
+    let color: Color
+    let scale: PlotScale
+
+    var body: some View {
+        GeometryReader { proxy in
+            let height = proxy.size.height
+            let cursor = scale.x(point.time, width: proxy.size.width)
+            Path { rule in
+                rule.move(to: CGPoint(x: cursor, y: scale.base(height) - scale.amplitude(height)))
+                rule.addLine(to: CGPoint(x: cursor, y: scale.base(height) + scale.amplitude(height)))
+            }.stroke(.primary.opacity(0.36), lineWidth: 0.8)
+            if let value = point.value {
+                Circle().fill(color).overlay(Circle().stroke(.primary, lineWidth: 1))
+                    .frame(width: 6, height: 6)
+                    .position(x: cursor, y: scale.y(value, height: height))
+            }
+        }
+    }
+}
+
+/// Moving the cursor changes only the marker and legend. Keep the trace
+/// bitmap until its samples, colors, scale or layout change.
+private struct TrendTrace: View, Equatable {
+    let series: [History.Sample]
+    let companion: [History.Sample]
+    let color: Color
+    let secondColor: Color
+    let power: Bool
+    let small: Bool
+    let hasSamples: Bool
+    let scale: PlotScale
+
+    var body: some View {
+        TrendPlot { context, size in
+            let base = scale.base(size.height)
+            let right = scale.right(size.width)
+            func draw(_ data: [History.Sample], _ tint: Color, _ down: Bool) {
+                var points = [CGPoint]()
+                var dashed = false
+                func flush() {
+                    guard let first = points.first, let last = points.last else { return }
+                    defer { points.removeAll(keepingCapacity: true) }
+                    if power && points.count == 1 {
+                        context.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)),
+                                     with: .color(tint))
+                        return
+                    }
+                    var edge = Path()
+                    edge.addLines(points)
+                    if dashed {
+                        context.stroke(edge, with: .color(tint), style: StrokeStyle(
+                            lineWidth: 1.6, lineCap: .round, dash: [5, 4]))
+                        return
+                    }
+                    var fill = edge
+                    fill.addLine(to: CGPoint(x: last.x, y: base))
+                    fill.addLine(to: CGPoint(x: first.x, y: base))
+                    fill.closeSubpath()
+                    let gradient = Gradient(colors: [tint.opacity(0.27), tint.opacity(0.04)])
+                    context.fill(fill, with: .linearGradient(gradient,
+                        startPoint: CGPoint(x: 0, y: down ? size.height : 0),
+                        endPoint: CGPoint(x: 0, y: base)))
+                    context.stroke(edge, with: .color(tint), style: StrokeStyle(
+                        lineWidth: small ? 1.35 : 1.7, lineCap: .round, lineJoin: .round))
+                    if !small && last.x >= right {
+                        context.fill(Path(ellipseIn: CGRect(x: last.x - 2, y: last.y - 2, width: 4, height: 4)),
+                                     with: .color(tint))
+                    }
+                }
+                var previous: History.Sample?
+                for sample in data {
+                    guard let value = sample.value else { flush(); previous = nil; continue }
+                    if let previous, sample.connects(to: previous) {
+                        let zero = power && TrendView.zeroSegment(from: previous, to: sample)
+                        if zero != dashed, let joint = points.last {
+                            flush()
+                            points.append(joint)
+                        }
+                        dashed = zero
+                    } else {
+                        flush()
+                        dashed = false
+                    }
+                    points.append(CGPoint(x: scale.x(sample.time, width: size.width), y: scale.y(value, height: size.height, down: down)))
+                    previous = sample
+                }
+                flush()
+            }
+            if hasSamples {
+                draw(series, color, false)
+                draw(companion, secondColor, true)
+            }
+        }
+    }
+}
+
+/// Keep the original Canvas drawing commands but limit their target to the
+/// plot's pixel bounds. Even ImageRenderer.cgImage alone kept a large graphics
+/// allocation live on macOS 27. Each layer presents its bitmap without
+/// another SwiftUI image surface. The enclosing view owns hover and VoiceOver.
+private struct TrendPlot: NSViewRepresentable {
+    let draw: (inout GraphicsContext, CGSize) -> Void
+
+    final class PlotView: NSView {
+        var render: ((CGSize, CGColorSpace?) -> CGImage?)?
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            needsLayout = true
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            guard let layer, bounds.width > 0, bounds.height > 0 else { return }
+            let image = render?(bounds.size, window?.colorSpace?.cgColorSpace)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.contents = image
+            CATransaction.commit()
+        }
+    }
+
+    func makeNSView(context: Context) -> PlotView {
+        let view = PlotView(frame: .zero)
+        view.layer = CALayer()
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ view: PlotView, context: Context) {
+        let scale = context.environment.displayScale
+        let plot = Canvas(renderer: draw).environment(\.self, context.environment)
+        view.layer?.contentsScale = scale
+        view.render = { size, colorSpace in
+            let renderer = ImageRenderer(content: plot)
+            renderer.proposedSize = ProposedViewSize(size)
+            renderer.scale = scale
+            // Match the window so Core Animation can present the image without
+            // converting a full sRGB buffer on every sample.
+            let rgb = colorSpace?.model == .rgb ? colorSpace : nil
+            guard let space = rgb ?? CGColorSpace(name: CGColorSpace.sRGB),
+                  let target = CGContext(data: nil, width: Int(ceil(size.width * scale)),
+                                         height: Int(ceil(size.height * scale)), bitsPerComponent: 8,
+                                         bytesPerRow: 0, space: space,
+                                         bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue |
+                                            CGImageAlphaInfo.premultipliedFirst.rawValue) else {
+                return renderer.cgImage
+            }
+            target.scaleBy(x: scale, y: scale)
+            renderer.render(rasterizationScale: scale) { _, render in render(target) }
+            return target.makeImage() ?? renderer.cgImage
+        }
+        view.needsLayout = true
+    }
+}
+
+/// No history or hover state here. Redraw the grid when the scale, size,
+/// tick labels or appearance change, independently of the moving traces.
+private struct PlotGrid: View {
+    let limit: Double?
+    let ticks: [Double]
+    let power: Bool
+    let middle: Bool
+
+    var body: some View {
+        TrendPlot { context, size in
+            if let limit {
+                let left = PowerAxis.leading
+                let right = size.width - PowerAxis.trailing
+                let base = size.height / 2
+                func y(_ tick: Double) -> CGFloat { base - max(1, base - PowerAxis.verticalInset) * (tick / limit) }
+                for tick in ticks {
+                    let zero = tick == 0
+                    let label = Text(PowerAxis.label(tick))
+                        .font(.system(size: 10.5, weight: zero ? .semibold : .regular))
+                        .monospacedDigit().foregroundColor(.primary.opacity(zero ? 0.9 : 0.7))
+                    context.draw(label, at: CGPoint(x: left - 8, y: y(tick)), anchor: .trailing)
+                    var line = Path()
+                    line.move(to: CGPoint(x: left, y: y(tick)))
+                    line.addLine(to: CGPoint(x: right, y: y(tick)))
+                    context.stroke(line, with: .color(.primary.opacity(zero ? 0.24 : 0.1)),
+                                   style: StrokeStyle(lineWidth: zero ? 1 : 0.7, dash: zero ? [] : [3, 3]))
+                }
+            } else {
+                for n in 0...4 where !power || n == 0 || n == 4 {
+                    let y = (size.height - 1) * Double(n) / 4.0 + 0.5
+                    var line = Path()
+                    line.move(to: CGPoint(x: 0, y: y))
+                    line.addLine(to: CGPoint(x: size.width, y: y))
+                    context.stroke(line, with: .color(.primary.opacity(middle && n == 2 ? 0.19 : 0.08)),
+                                   style: StrokeStyle(lineWidth: 0.65, dash: middle && n == 2 ? [] : [3, 3]))
+                }
+            }
+        }
     }
 }

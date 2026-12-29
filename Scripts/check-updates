@@ -1,0 +1,417 @@
+#!/usr/bin/python3 -B
+"""Build and serve disposable, locally signed Sparkle releases. Never touches a daily install."""
+import argparse
+import base64
+import hashlib
+import http.server
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+REGISTER = Path('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister')
+RELEASES = {6: ('0.1.5', 'stable', 1), 7: ('0.1.5', 'daily', 2),
+            8: ('0.1.5', 'daily', 3), 9: ('0.1.6', 'stable', 1)}
+APP = 'BarSpace Lab.app'
+
+
+def require(value, reason):
+    if not value:
+        raise SystemExit(reason)
+
+
+def settings(folder):
+    require(folder.is_dir() and folder.resolve() == folder and
+            folder.parent == ROOT / 'build' and re.fullmatch(r'update-lab-[a-z0-9_-]{8,}', folder.name),
+            'Use the directory printed by init')
+    for name in ['lab.json','lab.key','data','data/Preferences.json','current', *map(str, RELEASES)]:
+        path = folder / name
+        require(not path.is_symlink(), 'Unexpected link in rehearsal directory')
+    data = json.loads((folder / 'lab.json').read_bytes())
+    require(re.fullmatch('app[.]barspace[.]rehearsal[.][a-f0-9]{32}', data['id']) and
+            1024 < data['port'] < 65536 and len(base64.b64decode(data['public'], validate=True)) == 32,
+            'Invalid rehearsal configuration')
+    require(type(data.get('continuity', False)) is bool, 'Invalid continuity flag')
+    return data
+
+
+def fixture(continuity):
+    prefs = {'gap': 6, 'clipboardRecording': False, 'labFuture': {'preserve': [1, True, 'test']}}
+    if continuity:
+        plugins = []
+        for name in ('cpu','memory','disk','network','battery','wechat','wipe','shelf','awake'):
+            enabled = name in ('shelf','awake')
+            plugins.extend([name, dict(enabled=enabled, locations=['shortcuts'] if enabled else [])])
+        prefs.update(plugins=plugins, awakeMode='system', awakeMinutes=0)
+    return dict(version=1, labEnvelope='keep', preferences=prefs)
+
+
+def setup(continuity=False):
+    require(not (ROOT / 'build').is_symlink(), 'Expected a local build directory')
+    (ROOT / 'build').mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix='update-lab-', dir=ROOT / 'build'))
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    ident = 'app.barspace.rehearsal.' + uuid.uuid4().hex
+    # A fresh Ed25519 key on disk for this lab only. Never reuse a keychain signing key.
+    script = """
+import Foundation
+import CryptoKit
+let key = Curve25519.Signing.PrivateKey()
+try key.rawRepresentation.base64EncodedData().write(to: URL(fileURLWithPath: "lab.key"), options: .withoutOverwriting)
+print(key.publicKey.rawRepresentation.base64EncodedString())
+"""
+    public = subprocess.check_output(['swift','-'], input=script, text=True, cwd=folder).strip()
+    config = dict(id=ident, port=port, public=public)
+    if continuity:
+        config['continuity'] = True
+    (folder / 'lab.json').write_text(json.dumps(config))
+    (folder / 'data').mkdir()
+    # A v1 fixture with unknown keys, not copied from the user's settings.
+    (folder / 'data/Preferences.json').write_text(json.dumps(fixture(continuity)))
+    print(folder)
+
+
+def instrument(src, folder, ident):
+    def inject(name, anchor, addition, before=False):
+        path = src / name
+        text = path.read_text()
+        require(text.count(anchor) == 1, 'Recheck continuity instrumentation in ' + name)
+        path.write_text(text.replace(anchor, addition + anchor if before else anchor + addition))
+
+    for name, destination in [('ContinuityRehearsal.swift', 'App/Host'),
+                              ('ContinuityPower.swift', 'Modules/Sources/BarSpaceSystem')]:
+        code = (ROOT / 'Verification' / name).read_text()
+        with (src / destination / name).open('x') as output:
+            output.write(code.replace('__LAB_IDENTIFIER__', ident)
+                         .replace('__LAB_DIRECTORY__', json.dumps(str(folder), ensure_ascii=False)))
+
+    inject('App/Host/AppDelegate.swift', '        model.start()',
+           '\n        Task { await ContinuityRehearsal.start(self.model) }')
+    inject('App/Host/SoftwareUpdates.swift', '        handleAbort(error as NSError)',
+           '\n        ContinuityRehearsal.aborted(model, error as NSError)')
+    # Keep UsageAgent and its handoff CLI intact. Never opt the lab into startup services.
+    for method in ['resumeBackgroundAfterUpdate()', 'setLogin(_ value: Bool)']:
+        inject('App/Host/AppModel.swift', 'func ' + method + ' {',
+               '\n        guard Bundle.main.bundleIdentifier != "' + ident + '" else { return }')
+    # Cover manual capture, copying, publishing, and future startup reads as well as the monitor.
+    for path in (src / 'App').rglob('*.swift'):
+        text = path.read_text()
+        changed = re.sub(r'\bNSPasteboard\.general\b', 'ContinuityRehearsal.board', text)
+        changed = re.sub(r'((?:from|to|on|board):\s*|boardProvider = \{ )\.general\b',
+                         r'\1ContinuityRehearsal.board', changed)
+        if changed != text:
+            path.write_text(changed)
+
+    power = 'Modules/Sources/BarSpaceSystem/AwakePower.swift'
+    inject(power, '        return level.intValue == kIOPMAssertionLevelOn',
+           '        ContinuityPower.sample(token, "confirm")\n', before=True)
+    release = '        let result = IOPMAssertionRelease(id)'
+    inject(power, release, '        ContinuityPower.sample(id, "beforeRelease")\n'
+           '        let releaseStart = DispatchTime.now().uptimeNanoseconds\n', before=True)
+    inject(power, release, '\n        ContinuityPower.released(id, result, since: releaseStart)')
+    path = src / power
+    cleanup = 'if let token { IOPMAssertionRelease(token) }'
+    code = path.read_text()
+    if cleanup in code:
+        path.write_text(code.replace(cleanup, '''if let token {
+            ContinuityPower.sample(token, "beforeRelease")
+            let start = DispatchTime.now().uptimeNanoseconds
+            let result = IOPMAssertionRelease(token)
+            ContinuityPower.released(token, result, since: start)
+        }'''))
+
+
+def prepare(folder, info):
+    src = folder / 'source'
+    # Never refresh an existing tree: it may contain a symlink or unfinished work.
+    require(not any(os.path.lexists(folder / child) for child in
+                    ['source','Derived','Installed', 'build.log', *map(str, RELEASES)]),
+            'Use a fresh rehearsal directory')
+    src.mkdir(mode=0o700)
+    ident = info['id']
+    for name in ['App','Config','Modules','Examples','Share','UsageAgent','PluginRunner','BarSpace.xcodeproj']:
+        dst = src / name
+        shutil.copytree(ROOT / name, dst, ignore=shutil.ignore_patterns(
+            'Local.xcconfig', '.build', '.swiftpm', 'xcuserdata', '.DS_Store'))
+    for name in ['LICENSE','THIRD_PARTY_NOTICES.md']:
+        shutil.copyfile(ROOT / name, src / name)
+
+    def patch(name, old, new):
+        path = src / name
+        text = path.read_text()
+        require(old in text, 'Recheck isolation in ' + name)
+        path.write_text(text.replace(old, new))
+
+    patch('BarSpace.xcodeproj/project.pbxproj', 'PRODUCT_BUNDLE_IDENTIFIER = app.barspace.mac',
+          'PRODUCT_BUNDLE_IDENTIFIER = ' + ident)
+    # A bridge may derive its identifier from Bundle.main rather than a literal.
+    agent = 'UsageAgent/UsageAgent.swift'
+    if 'app.barspace.mac' in (src / agent).read_text():
+        patch(agent, 'app.barspace.mac', ident)
+    for name in ['Config/app.barspace.mac.usage.plist',
+                 'Modules/Sources/BarSpaceCore/UsageFiles.swift','App/Shelf/ShelfStorage.swift',
+                 'App/Community/PluginRenderer.swift','App/Host/SharingService.swift']:
+        patch(name, 'app.barspace.mac', ident)
+    patch('Modules/Sources/BarSpaceCore/PreferencesRepository.swift',
+          'return Self(directory: base.appendingPathComponent("BarSpace", isDirectory: true))',
+          '_ = base\n        return Self(directory: URL(fileURLWithPath: ' + json.dumps(str(folder / 'data'),ensure_ascii=False) + '))')
+    patch('App/Host/AppModel.swift','guard !testing, let repository, !enabled ||',
+          'guard Bundle.main.bundleIdentifier?.hasPrefix("app.barspace.rehearsal.") == false, !testing, let repository, !enabled ||')
+    patch('App/Host/AppDelegate.swift','if CommandLine.arguments.contains("--settings") || model.recoveryRequired {',
+          'model.page = .about\n        if true {')
+    patch('App/Host/AppModel.swift','!testing && !recoveryRequired &&\n                        phase == .running',
+          'false && !testing && !recoveryRequired &&\n                        phase == .running')
+    if info.get('continuity'):
+        instrument(src, folder, ident)
+    for key in ['App', 'Share']:
+        path = src / ('Config/' + key + '.plist')
+        plist = plistlib.loads(path.read_bytes())
+        if key == 'Share':
+            plist['NSExtension']['NSExtensionAttributes']['NSExtensionActivationRule'] = 'FALSEPREDICATE'
+        else:
+            plist['SUEnableAutomaticChecks'] = False
+            plist['CFBundleDisplayName'] = 'BarSpace Lab'
+            plist['NSAppTransportSecurity'] = {'NSAllowsLocalNetworking': True}
+        path.write_bytes(plistlib.dumps(plist))
+    return src
+
+
+def build(folder, info):
+    src = prepare(folder, info)
+    team, identity = subprocess.check_output(
+        [sys.executable,'-B',ROOT/'Scripts/local_identity.py','--github'], text=True).split()
+    derived = folder/'Derived'
+    product = derived/'Build/Products/Release/BarSpace.app'
+    args = ['xcodebuild','-project','BarSpace.xcodeproj','-scheme','BarSpace','-configuration','Release',
+            '-destination','platform=macOS,arch='+os.uname().machine, '-jobs','3',
+            '-derivedDataPath',derived,'-clonedSourcePackagesDirPath',ROOT/'.build/Xcode/SourcePackages',
+            '-disableAutomaticPackageResolution','-skipPackageUpdates','DEVELOPMENT_TEAM='+team,
+            'BARSPACE_SIGNING_IDENTITY='+identity, 'ONLY_ACTIVE_ARCH=YES', 'BARSPACE_GROUP=', 'BARSPACE_HOST_PERMISSIONS=',
+            'BARSPACE_SHARE_PERMISSIONS=Config/ShareStandalone.entitlements','BARSPACE_UPDATE_CHANNEL=rehearsal',
+            'BARSPACE_UPDATE_FEED=http://127.0.0.1:%s/appcast.xml'%info['port'],'BARSPACE_UPDATE_KEY='+info['public']]
+    for n,(version,track,iteration) in RELEASES.items():
+        target = folder / str(n)
+        target.mkdir()
+        print('Building',version,track,iteration,'build',n,flush=True)
+        with (folder/'build.log').open('w') as log:
+            result = subprocess.run(args+['CURRENT_PROJECT_VERSION='+str(n),'MARKETING_VERSION='+version,
+                                    'BARSPACE_BUILD_ITERATION='+str(iteration),'BARSPACE_BUILD_TRACK='+track,'build'],
+                                    cwd=src,stdout=log,stderr=subprocess.STDOUT)
+        if result.returncode:
+            for line in (folder/'build.log').read_text(errors='replace').splitlines():
+                if ': error:' in line: print(line[:250])
+            raise SystemExit('Rehearsal build failed')
+        p = plistlib.loads((product/'Contents/Info.plist').read_bytes())
+        require(p['CFBundleIdentifier']==info['id'] and p['CFBundleVersion']==str(n)
+                and p['BarSpaceBuildTrack']==track and p['BarSpaceBuildIteration']==str(iteration)
+                and p['BarSpaceUpdateChannel']=='rehearsal' and p['SUPublicEDKey']==info['public']
+                and p['SUFeedURL'] == 'http://127.0.0.1:%s/appcast.xml'%info['port']
+                and p['SUEnableAutomaticChecks'] is False
+                and not p.get('BarSpaceGroup'), 'Build configuration mismatch')
+        subprocess.run([REGISTER,'-u',product],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run([ROOT/'Scripts/sign-updater', product,identity],check=True,stderr=subprocess.DEVNULL)
+        payload = target/'image'/APP
+        subprocess.run(['ditto',product,payload],check=True)
+        subprocess.run(['codesign','--verify','--strict','--deep',payload],check=True)
+        label = version if track=='stable' else version+'-daily.'+str(n)
+        dmg = target / ('BarSpace-'+label+'.dmg')
+        subprocess.run(['hdiutil','create','-srcfolder',payload.parent,'-format','UDZO','-fs','HFS+',
+                        '-volname','BarSpaceLab'+str(n),dmg],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run(['codesign','--sign',identity,'--timestamp',dmg],check=True)
+        (target/'notes.txt').write_text(f'BarSpace Lab · {version} ({iteration}) {track} · build {n}')
+        (target/'ready').touch()
+    install = folder/'Installed'/APP
+    require(not install.exists(),'Existing installation preserved')
+    subprocess.run(['ditto',folder/'6/image'/APP,install],check=True)
+
+
+def feeds(folder):
+    previous = None
+    for n in RELEASES:
+        d = folder/str(n)
+        require((d/'ready').is_file() and (d/'notes.txt').is_file() and not (d/'notes.txt').is_symlink(),
+                'Build the test products first')
+        image, = d.glob('*.dmg')
+        require(image.is_file() and not image.is_symlink(), 'Expected an isolated test image')
+        subprocess.run([ROOT/'Scripts/prepare-update','--rehearsal-key',folder/'lab.key',
+                        *(['--previous',previous] if previous else []), image, d/'notes.txt'],check=True)
+        previous=d/'appcast.xml'
+
+
+def send_artifact(source, destination, corrupt):
+    # Alter one byte on the wire only. Preserve the signed feed, originals and Content-Length.
+    if not corrupt:
+        shutil.copyfileobj(source, destination)
+        return None
+    body = bytearray(source.read())
+    require(body, 'Empty rehearsal DMG')
+    body[0] ^= 1
+    # The system Python may report monotonic_ns relative to process start.
+    # Use the boot-relative clock paired with DispatchTime.uptimeNanoseconds.
+    receipt = dict(sha256=hashlib.sha256(body).hexdigest(), beginNS=time.clock_gettime_ns(time.CLOCK_UPTIME_RAW))
+    require(destination.write(body) == len(body), 'Incomplete rehearsal DMG response')
+    destination.flush()
+    return receipt
+
+
+def verify_rejection(folder, info, before, abort):
+    # Bind the actual HTTP response to this attempt, then independently check both byte streams.
+    receipt = folder / 'bad-response.json'
+    require(receipt.is_file() and not receipt.is_symlink(), 'Missing bad DMG delivery')
+    sent = json.loads(receipt.read_bytes())
+    require(before['endNS'] <= sent['beginNS'] <= abort['beginNS'], 'Stale bad DMG delivery')
+    image = folder / '9' / ('BarSpace-' + RELEASES[9][0] + '.dmg')
+    feed = image.parent / 'appcast.xml'
+    require(all(f.is_file() and not f.is_symlink() for f in (image, feed)), 'Missing original artifacts')
+    ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+    channel = ET.parse(feed).getroot().find('channel')
+    require(channel is not None and channel.findtext(ns+'bundleIdentifier') == info['id']
+            and len(channel.findall('item')) == 1 and channel.findtext('item/'+ns+'version') == '9'
+            and len(channel.findall('item/enclosure')) == 1, 'Unexpected rehearsal appcast')
+    entry = channel.find('item/enclosure')
+    original = image.read_bytes()
+    require(original and entry.get('length') == str(len(original))
+            and entry.get('url') == 'http://127.0.0.1:%s/%s' % (info['port'], image.name),
+            'Unexpected rehearsal enclosure')
+    changed = bytearray(original)
+    changed[0] ^= 1
+    require(hashlib.sha256(changed).hexdigest() == sent['sha256'], 'Unexpected delivered bytes')
+    public = base64.b64decode(info['public'], validate=True)
+    signature = base64.b64decode(entry.get(ns+'edSignature', ''), validate=True)
+    require(len(public) == 32 and len(signature) == 64, 'Invalid public verification material')
+    # The public key and signature are inputs only. Do not load the lab private key or Keychain.
+    program = """
+import Foundation
+import CryptoKit
+let data = FileHandle.standardInput.readDataToEndOfFile()
+guard data.count > 96, let key = try? Curve25519.Signing.PublicKey(rawRepresentation: data.prefix(32)) else { exit(2) }
+let signature = data[32..<96]
+var body = Data(data.dropFirst(96))
+guard key.isValidSignature(signature, for: body) else { exit(3) }
+body[0] ^= 1
+guard !key.isValidSignature(signature, for: body) else { exit(4) }
+"""
+    checked = subprocess.run(['swift', '-e', program], input=public+signature+original,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45)
+    require(checked.returncode == 0, 'Independent DMG signature check failed')
+    print('originalValid=true deliveredMatchesSingleBitFlip=true deliveredSignatureRejected=true')
+
+
+def serve(folder, info):
+    require((folder/'current').is_file(), 'Set current to the desired test build first')
+    images = {'/'+f.name:f for n in RELEASES for f in (folder/str(n)).glob('*.dmg')}
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            mode=(folder/'current').read_text().strip()
+            corrupt = info.get('continuity') and mode == 'bad'
+            if not corrupt and mode not in {str(n) for n in RELEASES}:
+                self.send_error(503); return
+            target = '9' if corrupt else mode
+            path=folder/target/'appcast.xml' if self.path=='/appcast.xml' else images.get(self.path)
+            if corrupt and path and path.parent != folder/'9':
+                self.send_error(404); return
+            if not path or not path.is_file() or path.is_symlink():
+                self.send_error(404); return
+            with path.open('rb') as f:
+                self.send_response(200)
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Content-Type','application/xml' if path.suffix=='.xml' else 'application/octet-stream')
+                self.send_header('Content-Length',str(os.fstat(f.fileno()).st_size))
+                self.end_headers()
+                receipt = send_artifact(f, self.wfile, corrupt and path.suffix == '.dmg')
+            if receipt:
+                with tempfile.NamedTemporaryFile(mode='w', dir=folder, delete=False) as record:
+                    json.dump(receipt, record)
+                os.replace(record.name, folder/'bad-response.json')
+            if info.get('continuity'):
+                print(mode, 'feed' if path.suffix == '.xml' else 'dmg', flush=True)
+            else:
+                print(mode,path.name,flush=True)
+        def log_message(self,*args):
+            pass
+    with http.server.ThreadingHTTPServer(('127.0.0.1',info['port']),Handler) as server:
+        if info.get('continuity'):
+            # A refused download can close the socket. Avoid the default traceback with local paths.
+            server.handle_error = lambda *_: print('responseError=true', flush=True)
+        print('Serving signed test artifacts on loopback',flush=True)
+        server.serve_forever()
+
+
+def verify(folder, info, failure):
+    require(info.get('continuity'), 'Requires init --continuity')
+
+    def observation(stage, build):
+        path = folder / (stage + '.json')
+        require(path.is_file() and not path.is_symlink(), 'Missing ' + stage + ' observation')
+        row = json.loads(path.read_bytes())
+        require(row['bundle'] == info['id'] and row['build'] == build and row['intact'] is True
+                and type(row['pid']) is int and row['pid'] > 0, 'Unexpected state: ' + stage)
+        log = folder / ('power-%d.jsonl' % row['pid'])
+        require(log.is_file() and not log.is_symlink(), 'Missing IOPM samples')
+        samples = [json.loads(line) for line in log.read_bytes().splitlines(keepends=True)
+                   if line.endswith(b'\n')]
+        matches = [item for item in samples if item['event'] == 'confirm' and item['pid'] == row['pid']
+                   and item['bundle'] == row['bundle'] and item['build'] == build and item['on'] is True
+                   and item['type'] == 'PreventUserIdleSystemSleep'
+                   and row['beginNS'] <= item['beginNS'] <= item['endNS'] <= row['endNS']]
+        require(len(matches) == 1, 'Missing or ambiguous IOPM confirmation during ' + stage)
+        print(stage, json.dumps(matches[0], sort_keys=True))
+        return row, matches[0]['token'], samples
+
+    before, token, _ = observation('before', '6')
+    if failure:
+        abort, same, samples = observation('abort', '6')
+        chain = abort.get('errorChain', [])
+        signature_code = any(c.get('sparkle') is True and c.get('code') == 3001 for c in chain)
+        message = any(c.get(field) is True for c in chain
+                      for field in ('signatureDescription', 'signatureReason', 'signatureRecovery'))
+        wrapped = abort.get('errorDomain') == 'Sparkle' and abort.get('errorCode') == 4005
+        require(abort['signatureError'] is True and (signature_code or (wrapped and message))
+                and before['pid'] == abort['pid'] and token == same
+                and before['endNS'] <= abort['beginNS'], 'Expected signature failure in original host')
+        require(not any(item['event'] == 'release' and item['token'] == token
+                        and before['endNS'] <= item['beginNS'] <= abort['beginNS'] for item in samples),
+                'Original assertion released before failure observation')
+        verify_rejection(folder, info, before, abort)
+    else:
+        after, _, _ = observation('after', '9')
+        require(before['pid'] != after['pid'] and before['endNS'] <= after['beginNS'],
+                'Missing new installation process')
+    print('Verified host snapshots only. Inspect bridge samples separately.')
+
+
+if __name__=='__main__':
+    os.umask(0o077)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['init','build','feeds','serve','verify-failure','verify-success'])
+    parser.add_argument('directory',nargs='?',type=Path)
+    parser.add_argument('--continuity', action='store_true',
+                        help='init only: prepare the opt-in clipboard and idle-system rehearsal')
+    args=parser.parse_args()
+    require(not args.continuity or args.action == 'init', 'Use init --continuity')
+    if args.action=='init':
+        setup(args.continuity)
+    else:
+        folder=args.directory
+        require(folder is not None, 'Supply the absolute lab path')
+        info=settings(folder)
+        if args.action=='build': build(folder,info)
+        if args.action=='feeds': feeds(folder)
+        if args.action=='serve': serve(folder,info)
+        if args.action.startswith('verify-'):
+            try:
+                verify(folder, info, args.action == 'verify-failure')
+            except (OSError, ValueError, KeyError, TypeError, ET.ParseError, subprocess.SubprocessError) as error:
+                raise SystemExit('verificationError=' + type(error).__name__) from None

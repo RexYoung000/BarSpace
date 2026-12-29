@@ -46,12 +46,14 @@ public struct IslandGeometry: Sendable, Equatable {
         // The side readings stay in a passive window on either kind of display.
         trigger = CGRect(x: exclusion.minX, y: compact.minY, width: exclusion.width,
                          height: compact.height)
-        let room = min(420, max(346, safeWidth + 176))
+        // Leave 116 pt per wing on a notched display. Keep the floating
+        // layout and notice widths independent of the expanded camera surface.
+        let room = hasCamera ? min(476, max(402, safeWidth + 232)) : 346
         let width = min(screen.width - 12, room)
         let height = head + (showMetrics ? 86 : 0) + (showActions ? 46 : 0) + 5
         expanded = CGRect(x: (middle - width / 2).rounded(), y: top - height,
                           width: width, height: height)
-        let messageWidth = min(width, max(254, safeWidth + 71))
+        let messageWidth = min(420, width, max(254, safeWidth + 71))
         let messageHeight: CGFloat = hasCamera ? head + 43 : 45
         message = CGRect(x: (middle - messageWidth / 2).rounded(), y: top - messageHeight,
                          width: messageWidth, height: messageHeight)

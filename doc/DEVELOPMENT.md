@@ -2,6 +2,12 @@
 
 开发环境为 Apple 芯片 Mac、完整 Xcode 和 Swift 6。部署目标为 macOS 14。主程序首次构建会下载锁定的 Sparkle 2.11.1。普通开发副本不连接更新通道。部署目标不代表所有系统版本都经过测试。
 
+## 每日版与插件
+
+0.1.5 稳定版对应全局 13。源码构建号由 Scripts/build_number.py 校验。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。原生插件协作基于 daily 分支，参见[截图插件接口](PLUGINS.md#截图插件交付成图)。
+
+[安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
+
 ## 无团队构建
 
 不同副本共用标识和用量目录。已有栏间副本时，先取回存放栏内容，结束分享、擦拭和防休眠会话。若要替换应用，先从原版网络设置关闭后台统计，确认已注销后再退出。推荐在独立测试环境中操作。请在源码根目录执行：
@@ -42,9 +48,11 @@ BARSPACE_SHARE_PERMISSIONS = Config/Share.entitlements
 
 后台统计默认关闭，由「设置 → 插件 → 网络」单独控制，与主应用登录启动相互独立。仅在本人同意的测试环境中启用。系统要求批准时，从提示进入登录项。无团队构建用于验证编译和打包，实际登记及跨进程交接请用自己签名的应用单独验证。
 
-随应用编译的 [栏间网络统计](../UsageAgent/UsageAgent.swift) 由 [LaunchAgent 配置](../Config/app.barspace.mac.usage.plist) 指向。它只为当前登录用户工作。退出主程序结束防休眠，服务不阻止系统睡眠。关闭开关或停用网络后确认服务消失，重新启用插件不自动登记。卸载、替换或回退前均先注销，更新后按需重新开启。不要手动复制服务到系统目录。
+随应用编译的 [栏间网络统计](../UsageAgent/UsageAgent.swift) 由 [LaunchAgent 配置](../Config/app.barspace.mac.usage.plist) 指向。它只为当前登录用户工作。普通退出会结束防休眠。日常统计服务不阻止系统睡眠。更新重启时，由同一可执行文件的独立进程短时保护现有会话，不启动流量采集。关闭开关或停用网络后确认服务消失，重新启用插件不自动登记。卸载、替换或回退前均先注销，更新后按需重新开启。不要手动复制服务到系统目录。
 
 ## 验证
+
+[自动接续演练](../Verification/ContinuityRehearsal.md)使用专属标识、临时密钥、回环服务、合成数据和实际的系统空闲休眠断言。仅在授权的测试设备运行。
 
 | 命令 | 检查范围 |
 | --- | --- |
@@ -72,3 +80,7 @@ TEST_RUNNER_BARSPACE_CLOCK_MINUTE=1 Scripts/check-native '-only-testing:BarSpace
 ## 设置关闭后的性能复测
 
 在项目根目录运行 `Scripts/check-performance`。使用隔离的 Release 进程，保持同样的供电与菜单栏布局，交替从「菜单栏」和「通用」关闭设置。对比 CPU、预览生成次数与含网络读数的采样，另查隐藏、最小化、恢复和重复开合。
+
+## 剪贴板性能复测
+
+用 `Scripts/check-clipboard` 构建隔离的 Release 宿主，只在独立命名板上写合成数据。可指定 `idle rates` 对照固定间隔、`adaptive` 对照三轮开启与关闭及连续复制、`image files full` 验证大图、近 1 GB 文件副本和条数上限。运行期间避免并行编译。输出 CSV，CPU 以单核为 100%，主线程延迟是测试心跳超出预定时刻的时间。先看 samples 和 network 是否同步，再比较各轮均值和遗漏。

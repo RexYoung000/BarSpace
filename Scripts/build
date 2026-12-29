@@ -12,7 +12,11 @@ for arg in "$@"; do
         *) echo "用法：Scripts/build [--development | --standalone | --github] [--release]" >&2; exit 64 ;;
     esac
 done
-extra=()
+# Freeze version inputs before signing selection, even with Local.xcconfig.
+version_input="$(/usr/bin/python3 -B Scripts/build_number.py check)"
+read -r marketing number track iteration <<<"$version_input"
+extra=("MARKETING_VERSION=$marketing" "CURRENT_PROJECT_VERSION=$number" "BARSPACE_BUILD_TRACK=$track"
+       "BARSPACE_BUILD_ITERATION=$iteration")
 if [[ $mode == github ]]; then
     # Do not ship debug map entries containing the build machine's paths.
     extra+=(BARSPACE_UPDATE_CHANNEL=github ONLY_ACTIVE_ARCH=NO "ARCHS=arm64 x86_64"
@@ -116,4 +120,5 @@ PYTHON
 else
     [[ -z $(plutil -extract BarSpaceUpdateChannel raw "$plist") ]]
 fi
+/usr/bin/python3 -B Scripts/build_number.py verify "$product" "$marketing" "$number" "$track" "$iteration"
 echo "已构建并核验 $product"

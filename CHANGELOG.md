@@ -1,5 +1,66 @@
 # BarSpace · 栏间
 
+## 0.1.5 Stable · 稳定版
+
+- Choose manual clipboard capture or opt in to recent history. Pin items without removing them from Recents.
+- Use native glass on macOS 26 and later, adjust panel opacity and tune the fade below the notch.
+- Battery details draw in layers to reduce temporary memory use. Monitoring intervals are unchanged.
+- Choose Stable or Daily in About. Compatible in-app updates keep temporary clipboard items and Keep Awake sessions.
+
+剪贴板支持手动暂存和自选的自动记录，固定后仍保留最近复制。macOS 26 起可调节原生玻璃背景和刘海渐变。电池详情分层绘制，保留原有监测频率。关于页可选择更新通道。支持接续的版本通过应用内更新保留暂存和防休眠。
+
+## 0.1.4 (8) Daily · 每日版
+
+- Battery details release temporary drawing buffers between layers and reuse text and icon measurements. This reduces memory use when opening the panel on supported Macs.
+- The compact island loads its expanded view on demand. The menu bar reuses text measurements and icons. Sampling intervals remain unchanged.
+
+电池详情分层绘制，及时释放临时绘图内存，复用文字与图标。刘海屏按需加载灵动岛展开内容。菜单栏复用文字排版和图标，监测频率不变。
+
+## 0.1.4 (7) Daily · 每日版
+
+- The native battery panel skips redundant redraws and tracks continuous pointer movement only over the power chart. Sampling frequency and precision are unchanged.
+- Power labels keep their units visible. Buttons clear their hover highlight when the layout changes.
+
+原生电池详情减少重复绘制，仅在功率曲线区域连续跟踪鼠标。修复功率单位显示不全、布局变化后按钮悬停高亮残留的问题。保留原有监测频率和读数精度。
+
+## 0.1.4 (6) Daily · 每日版
+
+- On notched displays with macOS 26 or later, choose a fade depth of 3, 4, 5 or 6 pt in Dynamic Island settings. The default is 3 pt.
+- The battery panel uses a lighter native view on supported systems. It keeps the existing sampling interval and updates the cursor independently of the chart.
+
+在 macOS 26 及以上的刘海屏上，可在「设置 → 灵动岛 → 展开内容」调节刘海渐变。默认 3 pt 更浅，6 pt 更柔和。优化电池详情的内存占用、曲线刷新和悬停反馈，保留采样间隔和读数精度。
+
+## 0.1.4 (5) Daily · 每日版
+
+- On macOS 26 and later, the expanded island curves outward at the top and blends the camera area into the glass below.
+- Panels avoid repeated layout on first open. Trend charts reuse the plotted line while the pointer moves. Charge limit controls skip unnecessary refreshes. Sampling intervals and precision stay the same.
+
+macOS 26 起，刘海屏展开灵动岛时，上沿向外弯曲，主体加宽，标题栏从刘海下缘淡入玻璃，阴影在指标卡片上方结束。减少面板首开的重复布局、移动游标时的曲线重绘和充电上限控件的不必要刷新，保留原有监测间隔与精度。
+
+## 0.1.4 (4) Daily · 每日版
+
+- Panels draw trend lines at the display scale and reuse a standard glass surface clipped to the menu pointer. App icons load on demand. This reduces panel memory use without changing the sampling interval.
+- From Daily (3), use Install and Relaunch to transfer temporary clipboard items and Keep Awake. A normal quit clears temporary items.
+
+趋势图按屏幕倍率绘制，菜单栏面板以标准玻璃裁出箭尖，应用图标按需加载。降低开窗峰值和关闭后的内存占用，保留原采样间隔。从每日版 (3) 升级请使用应用内的「安装并重启应用」，普通退出仍会清空暂存。
+
+## 0.1.4 (3) Daily · 每日版
+
+- On macOS 26 and later, the expanded Dynamic Island shares the menu panel’s native Regular glass and opacity setting.
+- In-app restarts from this build can transfer clipboard history, pins, file backups and Keep Awake to the next compatible build. Timers keep their original end time. Quitting still clears temporary items.
+- Daily (2) needs one last manual preparation before upgrading. Retrieve important items and end Keep Awake first.
+
+macOS 26 起，展开灵动岛与面板共用原生玻璃和不透明度设置。从本版开始，后续应用内安装并重启会接续剪贴板和防休眠。限时防休眠保留原截止时间。普通退出仍会清空暂存。首次从每日版 (2) 升级时，请先取回重要内容并结束防休眠。
+
+## 0.1.4 (2) Daily · 每日版 · 2026-12-29
+
+- Opt in to recent clipboard history or keep manual capture. Scroll vertically and pin an item without removing it from Recents. Quitting or disabling Clipboard clears temporary items, including pins.
+- On macOS 26 and later, adjust native Regular glass in Settings → General. The charging limit now uses separate buttons.
+- Select Stable or Daily in About. Global build 6 follows Stable build 5. The first Daily requires manual installation.
+- The [native screenshot output API](App/Shelf/ScreenshotOutput.swift) accepts finished PNGs. Capture and annotation tools are not included.
+
+可选自动记录剪贴板，纵向查看，固定后在最近复制与存放栏都能找到。退出或停用时清空所有暂存，包括固定项。macOS 26 起可调原生玻璃背景，充电上限改用分段按钮。「关于」可选择更新通道。首次试用每日版需手动安装。为[截图插件](doc/PLUGINS.md#截图插件交付成图)提供成图接口，未内置截图和标注工具。
+
 ## 0.1.4 (5) · 2026-12-29
 
 - 关闭或最小化设置后，菜单栏预览停止绘制，监测继续刷新。[#1](https://github.com/ssdiwu/BarSpace/issues/1)

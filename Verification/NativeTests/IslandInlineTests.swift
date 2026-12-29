@@ -1,9 +1,277 @@
 import AppKit
+import SwiftUI
 import BarSpaceCore
 import Testing
 
 @Suite("灵动岛同页存放栏", .serialized)
 @MainActor struct IslandInlineTests {
+    @Test func compactTriggerKeepsTrackingAndActivatesOnce() throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let plan = IslandGeometry(screen: screen, topInset: 32,
+            leading: CGRect(x: 0, y: 868, width: 620, height: 32),
+            trailing: CGRect(x: 820, y: 868, width: 620, height: 32),
+            showLeft: false, showRight: false, showMetrics: true)
+        state.geometry = plan
+        let content = IslandView(model: model, state: state)
+        let view = IslandTrackingView(rootView: content)
+        view.frame = CGRect(origin: .zero, size: plan.trigger.size)
+        view.updateTrackingAreas()
+        let tracking = try #require(view.trackingAreas.first { $0.owner === view })
+        view.present()
+        view.present()
+        try #require(view.subviews.count == 1)
+        let button = try #require(view.subviews.first as? NSButton)
+        #expect(button.accessibilityLabel() == L10n.format("UI.island.expand", L10n.text("App.name")))
+        #expect(button.frame == view.bounds)
+        var presses = 0
+        state.trigger = { presses += 1 }
+        #expect(button.accessibilityPerformPress())
+        #expect(presses == 1)
+        state.phase = .open
+        view.present()
+        view.frame.size = plan.expanded.size
+        view.updateTrackingAreas()
+        let host = try #require(view.subviews.first as? NSHostingView<IslandView>)
+        #expect(button.superview == nil)
+        #expect(host.frame == view.bounds)
+        #expect(host.rootView.state === state)
+        #expect(view.trackingAreas.contains { $0 === tracking })
+        state.phase = .resting
+        view.present()
+        #expect(view.subviews.first === host)
+
+        let drop = IslandTrackingView(rootView: content)
+        drop.present()
+        state.beginFileOffer()
+        drop.present()
+        #expect(drop.subviews.first is NSHostingView<IslandView>)
+        state.dropActive = false
+        state.geometry = IslandGeometry(screen: screen, topInset: 0, leading: nil, trailing: nil,
+            showLeft: false, showRight: false, showMetrics: true)
+        let floating = IslandTrackingView(rootView: content)
+        floating.present()
+        #expect(floating.subviews.first is NSHostingView<IslandView>)
+    }
+
+    @Test func localizedIslandTitlesStayOutsideCameraMask() throws {
+        for width: CGFloat in [185, 200, 240] {
+            let edge = (1512 - width) / 2
+            let plan = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), topInset: 32,
+                leading: CGRect(x: 0, y: 950, width: edge, height: 32),
+                trailing: CGRect(x: 1512 - edge, y: 950, width: edge, height: 32),
+                showLeft: false, showRight: false, showMetrics: true)
+            for name in ["BarSpace", "栏间"] {
+                let title = IslandHeaderTitle(name: name, geometry: plan)
+                    .padding(.leading, IslandHeaderTitle.inset)
+                    .frame(width: plan.expanded.width, height: plan.headerHeight, alignment: .leading)
+                    .background(Color.black)
+                let renderer = ImageRenderer(content: title)
+                renderer.scale = 2
+                let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+                let start = Int((plan.exclusion.minX - plan.expanded.minX - CameraShade.overscan) * 2)
+                var rightmost = 0
+                for y in 0..<image.pixelsHigh {
+                    for x in 0..<min(image.pixelsWide, start + 80) {
+                        if (image.colorAt(x: x, y: y)?.redComponent ?? 0) > 0.1 { rightmost = max(rightmost, x) }
+                    }
+                }
+                #expect(rightmost > 50 && rightmost < start)
+            }
+        }
+    }
+
+    @Test func cameraShadeTracksCardEdgeDuringEntry() throws {
+        for (height, offset) in [(32, 0), (34, 0), (38, 0), (32, -5), (32, -2)] {
+            var previous: CGFloat = 0
+            for depth in 3...6 {
+                let shade = CameraShade(width: 200, height: CGFloat(height), depth: depth, contentOffset: CGFloat(offset))
+                    .frame(width: 450, height: CGFloat(height + 32), alignment: .top)
+                let renderer = ImageRenderer(content: shade)
+                renderer.scale = 2
+                let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+                #expect(image.pixelsWide == 900 && image.pixelsHigh == 2 * (height + 32))
+                let card = 2 * (height + 9 + offset)
+                for x in [242, 450, 657] {
+                    #expect(image.colorAt(x: x, y: 2 * height - 1)?.alphaComponent == 1)
+                    let fade = try #require(image.colorAt(x: x, y: 2 * height + 3)?.alphaComponent)
+                    #expect(fade > 0 && fade < 1)
+                }
+                for x in [16, 882] {
+                    let top = try #require(image.colorAt(x: x, y: 2)?.alphaComponent)
+                    let title = try #require(image.colorAt(x: x, y: 40)?.alphaComponent)
+                    #expect(top > title && title < 0.5)
+                }
+                let edge = try #require(image.colorAt(x: 450, y: card)?.alphaComponent)
+                #expect(edge > previous && edge < 0.4)
+                // First pixel center sits 0.25 pt below the edge at 2x.
+                // These are the reviewed prototype endpoints with quantization tolerance.
+                if depth == 3 { #expect(abs(edge - 0.067) < 0.012) }
+                if depth == 6 { #expect(abs(edge - 0.227) < 0.012) }
+                previous = edge
+                // Every column must be clear beyond the selected overlap,
+                // including the entire icon, title, value and meter area.
+                var shaded = 0
+                for y in (card + 2 * depth)..<image.pixelsHigh {
+                    for x in 0..<image.pixelsWide {
+                        if image.colorAt(x: x, y: y)?.alphaComponent != 0 { shaded += 1 }
+                    }
+                }
+                #expect(shaded == 0)
+            }
+        }
+    }
+
+    @Test func islandFadePickerPersistsOnlyOnSupportedDisplays() async throws {
+        guard #available(macOS 26.0, *) else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreferencesRepository(directory: folder)
+        let model = AppModel(sharing: SharingService(testing: true), verificationStorage: store)
+        defer { model.stop() }
+        model.islandHasNotch = true
+        let frame = NSRect(x: 0, y: 0, width: 520, height: 1200)
+        let panel = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.contentView = nil; panel.close() }
+        let view = NSHostingView(rootView: VStack { IslandSettings(model: model) }.frame(width: frame.width))
+        view.sizingOptions = []
+        panel.contentView = view
+        func picker(_ v: NSView) -> NSSegmentedControl? {
+            if let control = v as? NSSegmentedControl, control.segmentCount == 4 { return control }
+            return v.subviews.lazy.compactMap { picker($0) }.first
+        }
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(80))
+            view.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        let initial = try #require(picker(view))
+        #expect(initial.selectedSegment == 0)
+        for depth in [6, 3, 4, 5] {
+            let control = try #require(picker(view))
+            let index = depth - 3
+            #expect(control.label(forSegment: index) == L10n.format("Settings.island.fadeValue", depth))
+            control.selectedSegment = index
+            #expect(control.sendAction(control.action, to: control.target))
+            try await settle()
+            #expect(model.prefs.islandFadeDepth == depth)
+            #expect(picker(view)?.selectedSegment == index)
+            model.flush()
+            #expect(try store.load().islandFadeDepth == depth)
+        }
+        model.islandHasNotch = false
+        try await settle()
+        #expect(picker(view) == nil)
+        model.islandHasNotch = true
+        try await settle()
+        #expect(picker(view)?.selectedSegment == 2)
+        let reopened = AppModel(sharing: SharingService(testing: true), verificationStorage: store)
+        defer { reopened.stop() }
+        #expect(reopened.prefs.islandFadeDepth == 5 && !reopened.recoveryRequired)
+        #expect(!panel.isVisible)
+    }
+
+    @Test func shoulderGeometryAndShelfKeepTheOriginalBody() throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        let plan = IslandGeometry(screen: CGRect(x: -1440, y: 0, width: 1440, height: 900), topInset: 34,
+            leading: CGRect(x: -1440, y: 866, width: 620, height: 34),
+            trailing: CGRect(x: -620, y: 866, width: 620, height: 34),
+            showLeft: false, showRight: true, showMetrics: true)
+        try #require(plan.notched && plan.exclusion.width == 200)
+        state.geometry = plan
+        #expect(state.panelFrame(for: model) == plan.trigger)
+        state.phase = .notice(.copied)
+        #expect(state.panelFrame(for: model) == plan.message)
+        state.beginFileOffer()
+        let drop = try #require(state.panelFrame(for: model))
+        #expect(drop.width == plan.expanded.width && drop.height == 94 && drop.maxY == 900)
+        state.dropActive = false
+        state.phase = .open
+        let open = try #require(state.panelFrame(for: model))
+        #expect(plan.interactionFrame(in: open) == plan.expanded)
+        #expect(plan.interactionFrame(in: plan.trigger) == plan.trigger)
+        if #available(macOS 26.0, *) {
+            #expect(open == plan.expanded.insetBy(dx: -9, dy: 0))
+            let path = IslandOutline(reach: plan.shoulderReach).path(in: CGRect(origin: .zero, size: open.size))
+            for x in [CGFloat(6), open.width - 6] {
+                #expect(path.contains(CGPoint(x: x, y: 1)))
+                #expect(!path.contains(CGPoint(x: x, y: 10)))
+            }
+        } else {
+            #expect(open == plan.expanded)
+        }
+        state.phase = .pinned
+        #expect(state.panelFrame(for: model) == open)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try #require(board.setString("Synthetic row", forType: .string))
+        try #require(model.shelf.capture(from: board))
+        let filled = try #require(state.panelFrame(for: model))
+        #expect(filled.minX == open.minX && filled.width == open.width)
+        #expect(filled.maxY == open.maxY && filled.height > open.height)
+        #expect(plan.interactionFrame(in: filled).width == plan.expanded.width)
+        state.phase = .resting
+        #expect(state.panelFrame(for: model) == plan.trigger)
+    }
+
+    @Test func fileOfferCanCrossBothShouldersWithoutExiting() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        state.phase = .pinned
+        let plan = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), topInset: 32,
+            leading: CGRect(x: 0, y: 868, width: 620, height: 32),
+            trailing: CGRect(x: 820, y: 868, width: 620, height: 32),
+            showLeft: true, showRight: true, showMetrics: true)
+        state.geometry = plan
+        let view = IslandTrackingView(rootView: IslandView(model: model, state: state))
+        view.present()
+        let bounds = CGRect(origin: .zero, size: plan.expandedSurface.size)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.frame = bounds
+        let drag = ShoulderDrag()
+        defer { window.contentView = nil; window.close(); drag.draggingPasteboard.releaseGlobally() }
+        try #require(drag.draggingPasteboard.setString("file:///BarSpace-test.txt", forType: .fileURL))
+        var offers = 0, receives = 0
+        view.offerShelf = { offers += 1; state.beginFileOffer(); return true }
+        view.endOffer = { state.dropActive = false }
+        view.receiveFiles = { _ in receives += 1; state.dropActive = false; return true }
+        let left = CGPoint(x: 3, y: 30), right = CGPoint(x: bounds.width - 3, y: 30)
+        let body = CGPoint(x: bounds.midX, y: 30)
+        #expect(view.hitTest(left) == nil && view.hitTest(right) == nil)
+        drag.draggingLocation = left
+        #expect(view.draggingEntered(drag).isEmpty && !state.dropActive)
+        drag.draggingLocation = body
+        #expect(view.draggingUpdated(drag) == .copy && state.dropActive)
+        #expect(view.draggingUpdated(drag) == .copy && offers == 1)
+        drag.draggingLocation = right
+        #expect(view.draggingUpdated(drag).isEmpty && !state.dropActive)
+        #expect(!view.prepareForDragOperation(drag) && !view.performDragOperation(drag))
+        drag.draggingLocation = body
+        #expect(view.draggingUpdated(drag) == .copy && offers == 2)
+        #expect(view.prepareForDragOperation(drag) && view.performDragOperation(drag))
+        #expect(receives == 1 && !state.dropActive)
+        #expect(view.draggingEntered(drag) == .copy)
+        drag.draggingSourceOperationMask = .move
+        #expect(view.draggingUpdated(drag).isEmpty && !state.dropActive)
+        drag.draggingSourceOperationMask = .copy
+        #expect(view.draggingUpdated(drag) == .copy)
+        view.draggingExited(drag)
+        #expect(!state.dropActive && !window.isVisible)
+    }
+
     @Test func accessibleNetworkValueIncludesBothDirections() {
         var data = Readings()
         data.values[.upload] = 640_000
@@ -14,7 +282,57 @@ import Testing
         }
     }
 
-    @Test func rowsGrowDownwardThenScrollAndRespectVisibility() throws {
+    @Test func glassKeepsIslandActionsAccessibleWhenOpacityChanges() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let state = IslandPresentation()
+        let geometry = IslandGeometry(screen: .init(x: 0, y: 0, width: 1440, height: 900), topInset: 32,
+                                      leading: .init(x: 0, y: 868, width: 620, height: 32),
+                                      trailing: .init(x: 820, y: 868, width: 620, height: 32),
+                                      showLeft: true, showRight: true, showMetrics: true)
+        state.geometry = geometry
+        state.visible = true
+        state.phase = .open
+        state.trigger = { [weak state] in state?.phase = .pinned }
+        state.dismiss = { [weak state] in state?.phase = .resting }
+        var route: PanelRoute?
+        state.jump = { route = $0 }
+        let bounds = CGRect(origin: .zero, size: geometry.expandedFrame(shelf: IslandShelfLayout(model)).size)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: IslandView(model: model, state: state).environment(\.accessibilityEnabled, true))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        view.layoutSubtreeIfNeeded()
+
+        func button(_ title: String, in view: NSView) -> AnyObject? {
+            let elements = (view.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            return elements.first {
+                $0.accessibilityRole?() == .button &&
+                ($0.accessibilityLabel?() == title || $0.accessibilityTitle?() == title)
+            }
+        }
+        for value in [100, 70] {
+            model.change { $0.panelOpacity = value }
+            try await Task.sleep(for: .milliseconds(100))
+            view.layoutSubtreeIfNeeded()
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: bounds))
+            view.cacheDisplay(in: bounds, to: image)
+            let detail = try #require(button(L10n.format("UI.island.details", PluginID.network.title), in: view))
+            route = nil
+            _ = detail.accessibilityPerformPress?()
+            #expect(route == .detail(.network))
+            let control = try #require(button(L10n.text(value == 100 ? "UI.island.pin" : "UI.island.collapse"), in: view))
+            _ = control.accessibilityPerformPress?()
+            #expect(state.phase == (value == 100 ? .pinned : .resting))
+            #expect(view.frame == bounds && !window.isVisible)
+        }
+    }
+
+    @Test func verticalRowsGrowToThreeAndRespectVisibility() throws {
         let model = AppModel()
         try #require(model.testing)
         defer { model.stop() }
@@ -40,7 +358,7 @@ import Testing
             if index == 2 { #expect(model.shelf.countLabel == expectedLabel("2 项", "2 items")) }
             let next = frame()
             #expect(next.maxY == empty.maxY && next.width == empty.width)
-            if index <= 4 { #expect(next.height > previous.height) }
+            if index <= 3 { #expect(next.height == empty.height + 40 + CGFloat(index) * 58) }
             else { #expect(next == previous) }
             previous = next
         }
@@ -53,9 +371,85 @@ import Testing
         model.shelf.remove(ids[0])
         #expect(frame() == previous)
         model.shelf.remove(ids[1])
-        #expect(frame().height < previous.height)
+        #expect(frame() == previous)
+        model.shelf.remove(ids[2])
+        #expect(frame().height == empty.height + 40 + 2 * 58)
+        model.shelf.remove(ids[3])
+        #expect(frame().height == empty.height + 40 + 58)
+        model.shelf.remove(ids[4])
+        #expect(frame() == empty)
+        try #require(model.shelf.capture(from: board))
         model.enabled(.shelf).wrappedValue = false
         #expect(frame() == empty && model.shelf.items.isEmpty)
+    }
+
+    @Test func wheelOverTextAndButtonsScrollsTheSameList() async throws {
+        let model = AppModel()
+        let board = NSPasteboard.withUniqueName()
+        defer { model.stop(); board.releaseGlobally() }
+        try #require(model.testing)
+        for index in 1...8 {
+            board.clearContents()
+            if index == 7 {
+                let thumb = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 8, bitsPerPixel: 32))
+                let data = try #require(thumb.representation(using: .png, properties: [:]))
+                try #require(board.setData(data, forType: .png))
+            } else {
+                try #require(board.setString("Line \(index) · a longer clipboard preview", forType: .string))
+            }
+            try #require(model.shelf.capture(from: board))
+        }
+        let state = IslandPresentation()
+        state.visible = true
+        state.phase = .pinned
+        let geometry = IslandGeometry(screen: .init(x: 0, y: 0, width: 1280, height: 800),
+                                      topInset: 0, leading: nil, trailing: nil, showLeft: false,
+                                      showRight: false, showMetrics: !model.prefs.islandItems.isEmpty, menuBarBottom: 774)
+        state.geometry = geometry
+        let bounds = CGRect(origin: .zero, size: geometry.expandedFrame(shelf: IslandShelfLayout(model)).size)
+        let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: IslandView(model: model, state: state))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(120))
+        func scroller(_ root: NSView) -> NSScrollView? {
+            if let scroll = root as? NSScrollView { return scroll }
+            for child in root.subviews { if let found = scroller(child) { return found } }
+            return nil
+        }
+        let scroll = try #require(scroller(view))
+        let document = try #require(scroll.documentView)
+        try #require(document.bounds.height > scroll.contentSize.height)
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        let base = scroll.contentView.bounds.origin.y
+        let thumbnail = try #require(view.hitTest(CGPoint(x: frame.minX + 25, y: frame.midY)))
+        let title = try #require(view.hitTest(CGPoint(x: frame.minX + 85, y: frame.midY)))
+        let buttons = try #require(view.hitTest(CGPoint(x: frame.maxX - 48, y: frame.midY)))
+        #expect(thumbnail === title && thumbnail is any NSDraggingSource)
+        #expect(buttons !== thumbnail)
+        func wheel(x: CGFloat, delta: Int32) throws {
+            let point = CGPoint(x: x, y: frame.midY)
+            let hit = try #require(view.hitTest(point))
+            // Local responder delivery only. Never post input to the desktop.
+            let raw = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                                           wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+            let event = try #require(NSEvent(cgEvent: raw))
+            hit.scrollWheel(with: event)
+        }
+        try wheel(x: frame.minX + 65, delta: -158)
+        try await Task.sleep(for: .milliseconds(200))
+        let down = scroll.contentView.bounds.origin.y
+        #expect(down > base + 58)
+        try wheel(x: frame.maxX - 48, delta: 158)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(scroll.contentView.bounds.origin.y < down - 58)
+        #expect(!window.isVisible && model.shelf.items.count == 8)
     }
 
     @Test func protectedContentHasDismissibleFeedbackEvenWithoutRows() throws {
@@ -82,4 +476,24 @@ import Testing
             #expect(IslandShelfLayout(model).height == before.height)
         }
     }
+}
+
+@MainActor private final class ShoulderDrag: NSObject, NSDraggingInfo {
+    var draggingDestinationWindow: NSWindow? { nil }
+    var draggingSourceOperationMask: NSDragOperation = .copy
+    var draggingLocation = CGPoint.zero
+    var draggedImageLocation = CGPoint.zero
+    nonisolated var draggedImage: NSImage? { nil }
+    let draggingPasteboard = NSPasteboard.withUniqueName()
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber = 1
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    var draggingFormation: NSDraggingFormation = .none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?,
+        classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
 }

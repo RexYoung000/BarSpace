@@ -15,13 +15,15 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
+**[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
+
 <p align="center">
   <strong>Menu bar</strong><br>
   <img src="doc/images/MenuBar.png" width="480" alt="CPU stacked above memory in the menu bar, alongside upload and download speeds, battery level and estimated runtime">
 </p>
 
 <p align="center">
-  <strong>Dynamic Island · <a href="https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.9">Daily preview</a></strong><br>
+  <strong>Dynamic Island</strong><br>
   <img src="doc/images/Island.png" width="480" alt="The expanded island shows CPU, memory, free disk space, network speeds and battery, with shortcuts to Clipboard, Cleaning Mode and Settings">
 </p>
 
@@ -39,7 +41,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 
 | Plugin | What you can do |
 | --- | --- |
-| [Clipboard Shelf](doc/GETTING_STARTED.md#shelf) | Drop files on the island, or click **Save Clipboard** to keep the current item handy until you quit. |
+| [Clipboard](doc/GETTING_STARTED.md#shelf) | Choose optional history or manual capture. Pin an item to the Shelf and keep it in Recents. |
 | [WeChat Copy](doc/GETTING_STARTED.md#wechat) | Share selected messages and attachments, then paste one ZIP into an app of your choice. |
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |

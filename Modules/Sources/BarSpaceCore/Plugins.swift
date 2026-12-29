@@ -61,7 +61,7 @@ public enum PluginAction: Equatable, Sendable {
 }
 
 public enum PluginRequirement: Hashable, Sendable {
-    case accessibility, inputMonitoring, shareExtension, appGroup, manualPasteboard, powerAssertion
+    case accessibility, inputMonitoring, shareExtension, appGroup, clipboardAccess, powerAssertion
 }
 
 /// A surface can share an existing visibility preference without adding another
@@ -184,7 +184,7 @@ public enum PluginCatalog {
                             .init(.shortcuts, .shelf, visibility: .shortcuts),
                             .init(.contextMenu, .shelf, visibility: .shortcuts),
                             .init(.generalSettings, .settings)
-                           ], requirements: [.manualPasteboard])
+                           ], requirements: [.clipboardAccess])
         case .awake:
             PluginManifest(id, L10n.text("Awake.title"), L10n.text("Awake.subtitle"), "cup.and.saucer",
                            kind: .action, entries: [
