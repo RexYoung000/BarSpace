@@ -10,6 +10,10 @@
 
 [源码许可](../LICENSE)允许个人非商业自用、编译、修改和社区协作。即使免费，公开分发完整安装包也需要单独授权。第三方素材和代码继续适用各自条款。请在引入新依赖时更新[第三方声明](../THIRD_PARTY_NOTICES.md)，提交前阅读[贡献规范](../CONTRIBUTING.md)及[贡献者协议](../CLA.md)。
 
+## 快速截图
+
+原生贡献插件源自 [功能讨论 #3](https://github.com/ssdiwu/BarSpace/issues/3)。使用系统 ScreenCaptureKit、AppKit、Core Graphics 和系统符号，未引入第三方截图代码、图像或服务。
+
 ## 产品与工程参考
 
 - MacWake、腾讯柠檬清理 Lite 和 iPhone Duo 用于交互研究。MacWake 保留所有权利。请勿复制这些产品的源码、图形、商标或二进制。

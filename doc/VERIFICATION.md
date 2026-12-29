@@ -1,5 +1,13 @@
 # 源码预览的验证范围
 
+## 快速截图 Q1–Q3
+
+[清单与迁移测试](../Modules/Tests/BarSpaceTests/ScreenshotTests.swift)验证旧配置升级、默认停用与入口隔离。[原生截图测试](../Verification/NativeTests/ScreenshotPluginTests.swift)用合成图和离屏 AppKit 窗口覆盖点窗、框选、八点缩放、逐像素移动、文字焦点与换行、七种工具、重复确认及停用取消。纯黑与纯白底图被同一块马赛克全部覆盖后，导出的 PNG 字节相同。检查图像只有一帧，不含透明通道、EXIF 或 GPS。
+
+英文环境下截图和[存放栏](../Verification/NativeTests/ShelfStoreTests.swift)共 36 项测试通过。宿主测试使用独立粘贴板。真实全局热键、屏幕录制授权、混合缩放多屏、输入法候选窗、另存面板与灵动岛联动仍需实机验收。
+
+本机独立构建通过。全量原生测试 121 项通过、1 项定时测试按默认条件跳过、6 项涉及社区插件的用例失败。用未修改的 daily 基线 `32f34c5` 单独复跑对应测试套件，复现相同的 7 个失败断言。崩溃日志指向插件运行进程初始化应用沙盒。该环境下仍需复核社区插件。
+
 ## 0.1.4 (2) 每日版
 
 [偏好测试](../Modules/Tests/BarSpaceTests/ConfigurationTests.swift)覆盖旧数据默认值、面板不透明度及异常字段。[通道测试](../Verification/NativeTests/UpdateTests.swift)核对选择、固定地址与版本顺序。[清单测试](../Verification/test_update_feed.py)核对旧稳定版迁移与前序清单。剪贴板和成图接口使用合成数据、独立粘贴板与临时目录。测试不会申请屏幕录制权限。

@@ -96,6 +96,14 @@ enum SettingsLink: CaseIterable {
     let sharing: SharingService
     let updates = SoftwareUpdates()
     let shelf = ShelfStore()
+    @ObservationIgnored lazy var screenshot = ScreenshotController(output: self, defaults: testing ? nil : .standard) { [weak self] in
+        self?.openTool(.screenshot, at: .hotKey)
+    }
+
+    private func syncScreenshot() {
+        screenshot.enable(!testing && !recoveryRequired && phase == .running && prefs.isEnabled(.screenshot))
+    }
+
     let awake: AwakeController
     /// A draft belongs to all entry points but never to the saved preferences.
     private(set) var awakeDraft: String?
@@ -188,6 +196,7 @@ enum SettingsLink: CaseIterable {
     func start() {
         guard phase == .idle else { return }
         phase = .running
+        syncScreenshot()
         refreshClipboard()
         if !testing {
             Task { [weak self] in
@@ -205,6 +214,7 @@ enum SettingsLink: CaseIterable {
         awake.stop()
         guard phase != .stopped else { return }
         phase = .stopped
+        syncScreenshot()
         community.stop()
         handoff?.cancel()
         revision &+= 1
@@ -220,6 +230,7 @@ enum SettingsLink: CaseIterable {
     func suspend(displayOnly: Bool = false) {
         guard phase == .running || (phase == .suspended && self.displayOnly != displayOnly) else { return }
         phase = .suspended
+        syncScreenshot()
         shelf.stopRecording()
         community.stop()
         self.displayOnly = displayOnly
@@ -234,6 +245,7 @@ enum SettingsLink: CaseIterable {
     func resume() {
         guard phase == .suspended else { return }
         phase = .running
+        syncScreenshot()
         refreshClipboard()
         community.start()
         displayOnly = false
@@ -421,6 +433,9 @@ enum SettingsLink: CaseIterable {
     func openTool(_ id: PluginID, at surface: PluginSurface) {
         switch prefs.action(id, at: surface) {
         case .details, .chooseDuration, .shelf: reveal(.detail(id))
+        case .capture:
+            guard phase == .running, !recoveryRequired, !updates.preparing else { return }
+            screenshot.capture()
         case .keepAwake: toggleAwake()
         case .settings: go(.plugin(id))
         case .acceptFiles, .notify, .receiveShare, nil: break
@@ -560,6 +575,7 @@ enum SettingsLink: CaseIterable {
         guard prefs.isEnabled(plugin) else { return .off }
         if let reason = readings.unavailable[plugin] { return .limited(reason) }
         switch plugin {
+        case .screenshot: return screenshot.status
         case .awake:
             if let reason = awake.failureText { return .failed(reason) }
         case .wechat:
@@ -595,6 +611,7 @@ enum SettingsLink: CaseIterable {
             }
         }
         prefs = value
+        syncScreenshot()
         if !value.isEnabled(.awake) || previous.awakeMinutes != value.awakeMinutes {
             awakeDraft = nil
             awake.validateDuration(value.hasValidAwakeDuration)
@@ -652,6 +669,7 @@ enum SettingsLink: CaseIterable {
         do {
             try repository.recover(prefs)
             recoveryRequired = false
+            syncScreenshot()
             refreshClipboard()
             pendingSave = false
             errorMessage = nil
@@ -769,11 +787,11 @@ enum SettingsLink: CaseIterable {
 
 extension AppModel: ScreenshotOutput {
     func publishScreenshot(png: Data, saveToShelf: Bool) async throws -> ScreenshotReceipt {
-        guard !testing, phase == .running, !updates.preparing else { throw CancellationError() }
+        guard !testing, phase == .running, !updates.preparing, prefs.isEnabled(.screenshot), !recoveryRequired else { throw CancellationError() }
         return try await shelf.publishScreenshot(png: png, saveToShelf: saveToShelf, board: .general,
             enabled: prefs.isEnabled(.shelf) && !recoveryRequired) { [weak self] in
                 guard let self else { return false }
-                return phase == .running && !updates.preparing
+                return phase == .running && !updates.preparing && prefs.isEnabled(.screenshot) && !recoveryRequired
             }
     }
 }

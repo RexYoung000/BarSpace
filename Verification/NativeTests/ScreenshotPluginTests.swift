@@ -1,0 +1,224 @@
+import AppKit
+import BarSpaceCore
+import ImageIO
+import Testing
+
+@MainActor private final class ShotSink: ScreenshotOutput {
+    var calls: [(Data, Bool)] = []
+    var answer: ScreenshotReceipt = .copied
+    func publishScreenshot(png: Data, saveToShelf: Bool) async throws -> ScreenshotReceipt {
+        calls.append((png, saveToShelf))
+        return answer
+    }
+}
+
+@Suite("原生截图与标注", .serialized)
+@MainActor struct ScreenshotPluginTests {
+    private func source(_ gray: CGFloat = 1) throws -> ShotFrame {
+        let c = try #require(
+            CGContext(
+                data: nil, width: 1280, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        c.setFillColor(gray: gray, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: 1280, height: 800))
+        return ShotFrame(image: try #require(c.makeImage()), size: CGSize(width: 640, height: 400))
+    }
+
+    @Test func scaledCropAndOpaqueRedaction() throws {
+        let white = try source()
+        let black = try source(0)
+        let area = CGRect(x: 30.5, y: 33.5, width: 75, height: 50)
+        #expect(white.pixels(area) == CGRect(x: 61, y: 67, width: 150, height: 100))
+        let cover = ShotMark(tool: .mosaic, style: ShotStyle(), a: area.origin, b: CGPoint(x: area.maxX, y: area.maxY))
+        let first = try white.png(area, marks: [cover])
+        let other = try black.png(area, marks: [cover])
+        #expect(first == other)
+        let src = try #require(CGImageSourceCreateWithData(first as CFData, nil))
+        #expect(CGImageSourceGetCount(src) == 1)
+        let info = try #require(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any])
+        #expect(info[kCGImagePropertyGPSDictionary as String] == nil)
+        #expect(info[kCGImagePropertyExifDictionary as String] == nil)
+        let flat = try #require(CGImageSourceCreateImageAtIndex(src, 0, nil))
+        #expect(flat.width == 150 && flat.height == 100)
+        #expect(flat.alphaInfo == .none || flat.alphaInfo == .noneSkipLast || flat.alphaInfo == .noneSkipFirst)
+        let partial = try white.png(
+            area,
+            marks: [
+                ShotMark(
+                    tool: .mosaic, style: ShotStyle(), a: area.origin,
+                    b: CGPoint(x: area.midX, y: area.midY))
+            ])
+        let rep = try #require(NSBitmapImageRep(data: partial))
+        #expect(try #require(rep.colorAt(x: 8, y: 8)).redComponent < 0.7)
+        #expect(try #require(rep.colorAt(x: 8, y: 90)).redComponent > 0.9)
+    }
+
+    @Test func clickToolTypeAndEdit() throws {
+        _ = NSApplication.shared
+        let sink = ShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let rect = CGRect(x: 44, y: 33, width: 430, height: 195)
+        let view = ShotCanvas(frame: try source(), windows: [rect], controller: controller)
+        let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.contentView = view
+        defer { panel.contentView = nil }
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: view.convert(CGPoint(x: x, y: y), to: nil), modifierFlags: [],
+                    timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                    eventNumber: 1, clickCount: clicks, pressure: 1))
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown, 120, 86))
+        view.mouseUp(with: try mouse(.leftMouseUp, 120, 86))
+        #expect(view.selection == rect)
+        let button = try #require(
+            view.bars.first?.subviews.compactMap { $0 as? NSButton }
+                .first { $0.toolTip == L10n.text("Capture.text") })
+        button.performClick(nil)
+        #expect(view.tool == .text)
+        view.mouseDown(with: try mouse(.leftMouseDown, 160, 110))
+        view.mouseUp(with: try mouse(.leftMouseUp, 160, 110))
+        let edit = try #require(view.edit)
+        #expect(panel.firstResponder === edit.field)
+        edit.field.insertText("中文输入\n第二行", replacementRange: NSRange(location: 0, length: 0))
+        view.restyle { $0.alternate = true }
+        #expect(panel.firstResponder === edit.field)
+        view.commitText()
+        #expect(view.marks.first?.text == "中文输入\n第二行")
+        #expect(view.marks.first?.style.alternate == true)
+        view.mouseDown(with: try mouse(.leftMouseDown, 171, 121, clicks: 2))
+        #expect(view.edit != nil)
+        view.endText(accept: false)
+        #expect(view.marks.count == 1)
+        view.undoMark(false)
+        #expect(view.marks.isEmpty)
+        view.undoMark(true)
+        #expect(view.marks.count == 1)
+        #expect(sink.calls.isEmpty)
+    }
+
+    @Test func everyToolRendersAndMoves() throws {
+        let frame = try source()
+        let rect = CGRect(x: 30, y: 20, width: 300, height: 240)
+        let base = try frame.png(rect, marks: [])
+        for tool in ShotTool.allCases {
+            let a = CGPoint(x: 80, y: 60)
+            let b = CGPoint(x: 180, y: 138)
+            let mark = ShotMark(tool: tool, style: ShotStyle(), a: a, b: b, path: [a, b], text: "1")
+            let moved = mark.moved(9, 13)
+            #expect(moved.box.origin.x == mark.box.origin.x + 9)
+            #expect(moved.box.origin.y == mark.box.origin.y + 13)
+            #expect(try frame.png(rect, marks: [moved]) != base)
+            if !mark.handles.isEmpty {
+                let changed = mark.resized(0, to: CGPoint(x: 66, y: 40))
+                #expect(changed != mark)
+            }
+        }
+    }
+
+    @Test func dragResizeAndPixelSteps() throws {
+        _ = NSApplication.shared
+        let sink = ShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        let view = ShotCanvas(frame: try source(), windows: [], controller: controller)
+        let panel = NSPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.contentView = view
+        defer { panel.contentView = nil }
+        func drag(_ a: CGPoint, _ b: CGPoint, shift: Bool = false) throws {
+            func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+                try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: view.convert(point, to: nil),
+                        modifierFlags: shift ? .shift : [], timestamp: 0,
+                        windowNumber: panel.windowNumber, context: nil, eventNumber: 1,
+                        clickCount: 1, pressure: 1))
+            }
+            view.mouseDown(with: try event(.leftMouseDown, a))
+            view.mouseDragged(with: try event(.leftMouseDragged, b))
+            view.mouseUp(with: try event(.leftMouseUp, b))
+        }
+        try drag(CGPoint(x: 510, y: 220), CGPoint(x: 20, y: 25))
+        let rect = try #require(view.selection)
+        #expect(rect == CGRect(x: 20, y: 25, width: 490, height: 195))
+        for (i, p) in rect.anchors.enumerated() {
+            try drag(p, CGPoint(x: p.x + 8, y: p.y + 12))
+            let opposite = (i + 4) % 8
+            #expect(view.selection?.anchors[opposite] == rect.anchors[opposite])
+            #expect(view.selection != rect)
+            view.selection = rect
+        }
+        for shift in [false, true] {
+            let key = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [],
+                    timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                    characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 124))
+            view.keyDown(with: key)
+        }
+        #expect(try #require(view.selection).minX == 25.5)
+        view.choose(.rect)
+        try drag(CGPoint(x: 60, y: 70), CGPoint(x: 116, y: 160), shift: true)
+        let first = try #require(view.marks.first)
+        #expect(first.box.width == 56 && first.box.height == 56)
+        try drag(first.box.anchors[4], CGPoint(x: 166, y: 170))
+        #expect(view.marks.first?.box.width == 106)
+        view.undoMark(false)
+        #expect(view.marks.first == first)
+        #expect(sink.calls.isEmpty)
+    }
+
+    @Test func shortcutValidationAndSettings() throws {
+        _ = NSApplication.shared
+        func key(_ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+            try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags,
+                    timestamp: 0, windowNumber: 0, context: nil, characters: "a",
+                    charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        }
+        #expect(try ScreenshotShortcut(key([])) == nil)
+        #expect(try ScreenshotShortcut(key(.shift)) == nil)
+        let shortcut = try #require(ScreenshotShortcut(key([.command, .shift])))
+        #expect(shortcut.title == "⇧⌘A")
+        let suite = "test.capture." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let sink = ShotSink()
+        let first = ScreenshotController(output: sink, defaults: defaults) {}
+        first.assign(shortcut)
+        first.options.toShelf = true
+        first.options[.arrow].ink = .blue
+        let restored = ScreenshotController(output: sink, defaults: defaults) {}
+        #expect(restored.shortcut == shortcut)
+        #expect(restored.options.toShelf && restored.options[.arrow].ink == .blue)
+        #expect(restored.options[.text].ink == .red)
+        #expect(sink.calls.isEmpty)
+    }
+
+    @Test func cancelAndDoubleConfirmation() async throws {
+        _ = NSApplication.shared
+        let sink = ShotSink()
+        let controller = ScreenshotController(output: sink, defaults: nil) {}
+        controller.enable(true)
+        defer { controller.enable(false) }
+        #expect(!controller.options.toShelf && controller.shortcut == nil)
+        let canvas = ShotCanvas(frame: try source(), windows: [], controller: controller)
+        canvas.selection = CGRect(x: 2, y: 2, width: 36, height: 45)
+        controller.finish(canvas, save: false)
+        controller.enable(false)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(sink.calls.isEmpty)
+        controller.enable(true)
+        controller.options.toShelf = true
+        controller.finish(canvas, save: false)
+        controller.finish(canvas, save: false)
+        for _ in 0..<100 where sink.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(sink.calls.count == 1)
+        #expect(sink.calls.first?.1 == true)
+        let data = try #require(sink.calls.first?.0)
+        #expect(NSBitmapImageRep(data: data)?.pixelsWide == 72)
+        #expect(ScreenshotController.message(.copiedWithWarning("reason")).contains("reason"))
+        #expect(ScreenshotController.message(.saved) != ScreenshotController.message(.recorded))
+    }
+}

@@ -12,6 +12,7 @@ extension PluginID {
         case .wechat: Color(nsColor: .systemGreen)
         case .wipe: Color(nsColor: .systemIndigo)
         case .shelf: Color(nsColor: .systemTeal)
+        case .screenshot: Color(nsColor: .systemBlue)
         case .awake: Color(nsColor: .systemOrange)
         }
     }

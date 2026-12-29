@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PluginID: String, CaseIterable, Codable, Identifiable, Sendable {
-    case cpu, memory, disk, network, battery, wechat, wipe, shelf, awake
+    case cpu, memory, disk, network, battery, wechat, wipe, shelf, awake, screenshot
 
     public var id: Self { self }
     public var manifest: PluginManifest { PluginCatalog.manifest(self) }
@@ -12,6 +12,7 @@ public enum PluginID: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .cpu, .memory, .disk, .network, .battery: .system
         case .wechat, .wipe, .shelf, .awake: .official
+        case .screenshot: .contributed
         }
     }
     public static let metrics: [PluginID] = allCases.filter(\.isMetric)
@@ -19,11 +20,12 @@ public enum PluginID: String, CaseIterable, Codable, Identifiable, Sendable {
 
 /// Product origin is independent of a plugin's function or runtime entry point.
 public enum PluginOrigin: String, CaseIterable, Identifiable, Sendable {
-    case system, official
+    case system, official, contributed
     public var id: Self { self }
     public var title: String {
         switch self {
         case .system: L10n.text("Core.origin.system")
+        case .contributed: L10n.text("Core.origin.contributed")
         case .official: L10n.text("Core.origin.official")
         }
     }
@@ -57,17 +59,17 @@ public enum PluginKind: String, CaseIterable, Identifiable, Sendable {
 
 /// Stable command identities. A destination is never a script or a method name.
 public enum PluginAction: Equatable, Sendable {
-    case details, settings, chooseDuration, shelf, acceptFiles, receiveShare, notify, keepAwake
+    case details, settings, chooseDuration, shelf, acceptFiles, receiveShare, notify, keepAwake, capture
 }
 
 public enum PluginRequirement: Hashable, Sendable {
-    case accessibility, inputMonitoring, shareExtension, appGroup, clipboardAccess, powerAssertion
+    case accessibility, inputMonitoring, shareExtension, appGroup, clipboardAccess, powerAssertion, screenCapture
 }
 
 /// A surface can share an existing visibility preference without adding another
 /// switch. For example, file drops and the shelf button both follow .island.
 public enum PluginSurface: Hashable, CaseIterable, Sendable {
-    case menu, overview, island, shortcuts, contextMenu, sharing, generalSettings, islandDrop
+    case menu, overview, island, shortcuts, contextMenu, sharing, generalSettings, islandDrop, hotKey
 }
 
 public struct PluginEntry: Equatable, Sendable {
@@ -185,6 +187,12 @@ public enum PluginCatalog {
                             .init(.contextMenu, .shelf, visibility: .shortcuts),
                             .init(.generalSettings, .settings)
                            ], requirements: [.clipboardAccess])
+        case .screenshot:
+            PluginManifest(id, L10n.text("Capture.title"), L10n.text("Capture.subtitle"), "camera.viewfinder",
+                           kind: .action, entries: [
+                            .init(.hotKey, .capture),
+                            .init(.generalSettings, .settings)
+                           ], requirements: [.screenCapture], enabledByDefault: false)
         case .awake:
             PluginManifest(id, L10n.text("Awake.title"), L10n.text("Awake.subtitle"), "cup.and.saucer",
                            kind: .action, entries: [
