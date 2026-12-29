@@ -35,6 +35,10 @@
 "Settings.island.collapsedNote" = "可分别留空或选择读数。两侧不拦截点击，指针靠近时会让出菜单栏。";
 "Settings.island.expanded" = "展开内容";
 "Settings.island.expandedNote" = "上下调整显示顺序。关闭项目在这里的显示后，两侧相应读数也会暂时隐藏。";
+"Settings.island.fade" = "刘海渐变";
+"Settings.island.fadeNote" = "3 pt 更浅，6 pt 更柔和。";
+"Settings.island.fadeDisabled" = "已开启“减少透明度”，灵动岛使用实色背景。";
+"Settings.island.fadeValue" = "%d pt";
 "Settings.island.failure" = "微信复制失败";
 "Settings.island.haptic" = "展开时触觉反馈";
 "Settings.island.hidden" = "%@（已隐藏）";

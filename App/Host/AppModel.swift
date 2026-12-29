@@ -782,8 +782,10 @@ enum SettingsLink: CaseIterable {
 
     #if BARSPACE_NATIVE_TESTS
     /// Render a deterministic battery state without accessing or configuring a power service.
-    func setBatteryPreview(_ snapshot: Readings, history series: History) {
+    func setBatteryPreview(_ snapshot: Readings, history series: History, busy: Bool = false, error: String? = nil) {
         precondition(testing && phase == .idle)
+        busyCharging = busy
+        chargeError = error
         readings = snapshot
         history = series
     }

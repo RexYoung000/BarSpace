@@ -3,6 +3,8 @@ import BarSpaceCore
 
 struct IslandSettings: View {
     let model: AppModel
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         VStack(spacing: 6) {
             let config = model.prefs.island
@@ -40,6 +42,20 @@ struct IslandSettings: View {
                            value: model.binding(\.island.allowWithoutNotch))
             }
             SettingSection(L10n.text("Settings.island.expanded"), note: L10n.text("Settings.island.expandedNote")) {
+                if #available(macOS 26.0, *), model.islandHasNotch {
+                    let title = L10n.text("Settings.island.fade")
+                    SettingLine(title, note: L10n.text(reduceTransparency ? "Settings.island.fadeDisabled" : "Settings.island.fadeNote")) {
+                        Picker(title, selection: model.binding(\.islandFadeDepth)) {
+                            ForEach(Preferences.islandFadeDepthRange, id: \.self) { depth in
+                                Text(L10n.format("Settings.island.fadeValue", depth)).tag(depth)
+                            }
+                        }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 232)
+                        .accessibilityLabel(title)
+                        .disabled(reduceTransparency)
+                    }
+                    Divider()
+                }
                 ForEach(model.prefs.island.order) { id in
                     if id != model.prefs.island.order.first { Divider() }
                     HStack(spacing: 10) {

@@ -32,33 +32,95 @@ import Testing
         }
     }
 
-    @Test func cameraShadeCoversTheNotchAndEndsBeforeMetrics() throws {
-        for height in [32, 34, 38] {
-            let shade = CameraShade(width: 200, height: CGFloat(height))
-                .frame(width: 450, height: CGFloat(height + 32), alignment: .top)
-            let renderer = ImageRenderer(content: shade)
-            renderer.scale = 2
-            let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-            #expect(image.pixelsWide == 900 && image.pixelsHigh == 2 * (height + 32))
-            for x in [242, 450, 657] {
-                #expect(image.colorAt(x: x, y: 2 * height - 1)?.alphaComponent == 1)
-                let fade = try #require(image.colorAt(x: x, y: 2 * height + 3)?.alphaComponent)
-                #expect(fade > 0 && fade < 1)
-            }
-            for x in [16, 882] {
-                let top = try #require(image.colorAt(x: x, y: 2)?.alphaComponent)
-                let title = try #require(image.colorAt(x: x, y: 40)?.alphaComponent)
-                #expect(top > title && title < 0.5)
-            }
-            // Independently check all columns, immediately below the agreed line.
-            var shaded = 0
-            for y in (2 * (height + 3))..<image.pixelsHigh {
-                for x in 0..<image.pixelsWide {
-                    if image.colorAt(x: x, y: y)?.alphaComponent != 0 { shaded += 1 }
+    @Test func cameraShadeTracksCardEdgeDuringEntry() throws {
+        for (height, offset) in [(32, 0), (34, 0), (38, 0), (32, -5), (32, -2)] {
+            var previous: CGFloat = 0
+            for depth in 3...6 {
+                let shade = CameraShade(width: 200, height: CGFloat(height), depth: depth, contentOffset: CGFloat(offset))
+                    .frame(width: 450, height: CGFloat(height + 32), alignment: .top)
+                let renderer = ImageRenderer(content: shade)
+                renderer.scale = 2
+                let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+                #expect(image.pixelsWide == 900 && image.pixelsHigh == 2 * (height + 32))
+                let card = 2 * (height + 9 + offset)
+                for x in [242, 450, 657] {
+                    #expect(image.colorAt(x: x, y: 2 * height - 1)?.alphaComponent == 1)
+                    let fade = try #require(image.colorAt(x: x, y: 2 * height + 3)?.alphaComponent)
+                    #expect(fade > 0 && fade < 1)
                 }
+                for x in [16, 882] {
+                    let top = try #require(image.colorAt(x: x, y: 2)?.alphaComponent)
+                    let title = try #require(image.colorAt(x: x, y: 40)?.alphaComponent)
+                    #expect(top > title && title < 0.5)
+                }
+                let edge = try #require(image.colorAt(x: 450, y: card)?.alphaComponent)
+                #expect(edge > previous && edge < 0.4)
+                // First pixel center sits 0.25 pt below the edge at 2x.
+                // These are the reviewed prototype endpoints with quantization tolerance.
+                if depth == 3 { #expect(abs(edge - 0.067) < 0.012) }
+                if depth == 6 { #expect(abs(edge - 0.227) < 0.012) }
+                previous = edge
+                // Every column must be clear beyond the selected overlap,
+                // including the entire icon, title, value and meter area.
+                var shaded = 0
+                for y in (card + 2 * depth)..<image.pixelsHigh {
+                    for x in 0..<image.pixelsWide {
+                        if image.colorAt(x: x, y: y)?.alphaComponent != 0 { shaded += 1 }
+                    }
+                }
+                #expect(shaded == 0)
             }
-            #expect(shaded == 0)
         }
+    }
+
+    @Test func islandFadePickerPersistsOnlyOnSupportedDisplays() async throws {
+        guard #available(macOS 26.0, *) else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreferencesRepository(directory: folder)
+        let model = AppModel(sharing: SharingService(testing: true), verificationStorage: store)
+        defer { model.stop() }
+        model.islandHasNotch = true
+        let frame = NSRect(x: 0, y: 0, width: 520, height: 1200)
+        let panel = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.contentView = nil; panel.close() }
+        let view = NSHostingView(rootView: VStack { IslandSettings(model: model) }.frame(width: frame.width))
+        view.sizingOptions = []
+        panel.contentView = view
+        func picker(_ v: NSView) -> NSSegmentedControl? {
+            if let control = v as? NSSegmentedControl, control.segmentCount == 4 { return control }
+            return v.subviews.lazy.compactMap { picker($0) }.first
+        }
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(80))
+            view.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        let initial = try #require(picker(view))
+        #expect(initial.selectedSegment == 0)
+        for depth in [6, 3, 4, 5] {
+            let control = try #require(picker(view))
+            let index = depth - 3
+            #expect(control.label(forSegment: index) == L10n.format("Settings.island.fadeValue", depth))
+            control.selectedSegment = index
+            #expect(control.sendAction(control.action, to: control.target))
+            try await settle()
+            #expect(model.prefs.islandFadeDepth == depth)
+            #expect(picker(view)?.selectedSegment == index)
+            model.flush()
+            #expect(try store.load().islandFadeDepth == depth)
+        }
+        model.islandHasNotch = false
+        try await settle()
+        #expect(picker(view) == nil)
+        model.islandHasNotch = true
+        try await settle()
+        #expect(picker(view)?.selectedSegment == 2)
+        let reopened = AppModel(sharing: SharingService(testing: true), verificationStorage: store)
+        defer { reopened.stop() }
+        #expect(reopened.prefs.islandFadeDepth == 5 && !reopened.recoveryRequired)
+        #expect(!panel.isVisible)
     }
 
     @Test func shoulderGeometryAndShelfKeepTheOriginalBody() throws {

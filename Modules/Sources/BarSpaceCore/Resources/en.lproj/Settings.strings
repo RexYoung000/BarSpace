@@ -35,6 +35,10 @@
 "Settings.island.collapsedNote" = "Choose a reading for each side or leave it blank. Both sides let clicks through and move aside as the pointer approaches the menu bar.";
 "Settings.island.expanded" = "When Expanded";
 "Settings.island.expandedNote" = "Move items up or down to reorder them. Hiding an item here also temporarily hides its readings on either side.";
+"Settings.island.fade" = "Notch fade";
+"Settings.island.fadeNote" = "3 pt is lighter. 6 pt gives a softer transition.";
+"Settings.island.fadeDisabled" = "Reduce Transparency is on. The island uses a solid background.";
+"Settings.island.fadeValue" = "%d pt";
 "Settings.island.failure" = "WeChat copy failed";
 "Settings.island.haptic" = "Haptic feedback on expansion";
 "Settings.island.hidden" = "%@ (hidden)";

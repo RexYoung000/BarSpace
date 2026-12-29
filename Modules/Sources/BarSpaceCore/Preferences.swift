@@ -15,6 +15,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Percentage of the native Regular glass material, never of the panel's contents.
     public static let panelOpacityRange = 70...100
     public var panelOpacity = Self.panelOpacityRange.upperBound
+    /// How far the notch fade reaches into the cards, in logical points.
+    /// Keep it top-level so older v1 readers preserve it on save.
+    public static let islandFadeDepthRange = 3...6
+    public var islandFadeDepth = Self.islandFadeDepthRange.lowerBound
     public var dock = false
     public var plugins = Dictionary(uniqueKeysWithValues: PluginID.allCases.map { ($0, PluginPreferences($0)) })
     public var order = PluginID.metrics
@@ -47,6 +51,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if c.contains(.appearance) { appearance = try c.decode(Appearance.self, forKey: .appearance) }
         if c.contains(.panelOpacity) { panelOpacity = try c.decode(Int.self, forKey: .panelOpacity) }
+        if c.contains(.islandFadeDepth) { islandFadeDepth = try c.decode(Int.self, forKey: .islandFadeDepth) }
         if c.contains(.dock) { dock = try c.decode(Bool.self, forKey: .dock) }
         if c.contains(.plugins) { plugins = try c.decode([PluginID: PluginPreferences].self, forKey: .plugins) }
         if c.contains(.order) { order = try c.decode([PluginID].self, forKey: .order) }
@@ -225,6 +230,7 @@ public struct Preferences: Codable, Equatable, Sendable {
 
     public mutating func normalize() {
         panelOpacity = min(Self.panelOpacityRange.upperBound, max(Self.panelOpacityRange.lowerBound, panelOpacity))
+        islandFadeDepth = min(Self.islandFadeDepthRange.upperBound, max(Self.islandFadeDepthRange.lowerBound, islandFadeDepth))
         gap = min(9, max(1, gap))
         markGap = min(6, max(0, markGap))
         extraWidth = min(144, max(0, extraWidth))

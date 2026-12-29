@@ -142,6 +142,12 @@ struct IslandHeaderTitle: View {
     static let inset: CGFloat = 13
 }
 
+enum IslandMetricLayout {
+    static let rowHeight: CGFloat = 86
+    static let cardHeight: CGFloat = 68
+    static let topInset = (rowHeight - cardHeight) / 2
+}
+
 struct IslandView: View {
     let model: AppModel
     let state: IslandPresentation
@@ -150,12 +156,14 @@ struct IslandView: View {
     var body: some View {
         if let geometry = state.geometry {
             let expanded = state.phase.isOpen
+            let contentOffset: CGFloat = state.visible ? 0 : -5
             let radius: CGFloat = expanded ? 22 : geometry.notched ? 12 : 10
             let shape = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius,
                                                 style: .continuous)
             ZStack(alignment: .top) {
                 if #available(macOS 26.0, *), expanded, geometry.notched {
-                    NotchedIslandSurface(geometry: geometry, opacity: model.prefs.panelOpacity, solid: reduceTransparency)
+                    NotchedIslandSurface(geometry: geometry, opacity: model.prefs.panelOpacity, solid: reduceTransparency,
+                                         fadeDepth: model.prefs.islandFadeDepth, contentOffset: contentOffset)
                 } else if #available(macOS 26.0, *), expanded, !reduceTransparency {
                     shape.nativeGlass(opacity: model.prefs.panelOpacity)
                         .overlay(shape.fill(.black.opacity(0.61)).allowsHitTesting(false))
@@ -171,7 +179,7 @@ struct IslandView: View {
                     let shelf = IslandShelfLayout(model, selection: state.shelfGroup)
                     VStack(spacing: 0) {
                         controls(geometry)
-                        if !model.prefs.islandItems.isEmpty { metrics.frame(height: 86) }
+                        if !model.prefs.islandItems.isEmpty { metrics.frame(height: IslandMetricLayout.rowHeight) }
                         if shelf.enabled {
                             ShelfView(model: model, island: state)
                         } else {
@@ -185,7 +193,7 @@ struct IslandView: View {
                         Task { @MainActor in state.resizeShelf?() }
                     }
                     .opacity(state.visible ? 1 : 0)
-                    .offset(y: state.visible ? 0 : -5)
+                    .offset(y: contentOffset)
                 } else if case .notice(let info) = state.phase {
                     Button { state.dismiss?() } label: {
                         HStack(spacing: 9) {
@@ -260,7 +268,7 @@ struct IslandView: View {
                             FillMeter(fraction: model.readings.fraction(id == .disk ? .diskRemaining : id.primary), tint: id.tint)
                                 .frame(maxWidth: 48).frame(height: 12)
                         }
-                    }.frame(maxWidth: .infinity, minHeight: 68)
+                    }.frame(maxWidth: .infinity, minHeight: IslandMetricLayout.cardHeight)
                         .padding(.horizontal, 1)
                         .background(Color.white.opacity(0.068), in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())

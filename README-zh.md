@@ -15,7 +15,7 @@
   <a href="README.md">English</a>
 </p>
 
-**[试用 0.1.4 (5) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.9)** · 首次请手动安装。要继续接收每日版，请在「设置 → 关于」选择每日版。[截图插件接入](doc/PLUGINS.md#截图插件交付成图)
+**[试用 0.1.4 (6) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.10)** · 首次请手动安装。要继续接收每日版，请在「设置 → 关于」选择每日版。[截图插件接入](doc/PLUGINS.md#截图插件交付成图)
 
 <p align="center">
   <strong>菜单栏</strong><br>
