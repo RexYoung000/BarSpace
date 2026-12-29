@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (2) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 03:58:33 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (2) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (2) 每日版&lt;br&gt;改进灵动岛「最近复制」和「存放栏」的滚动。在列表文字、按钮或分组标题上滚动时，当前列表处理滚轮，键盘焦点留在原来的应用。&lt;br&gt;macOS 26 及以上可把菜单栏面板和展开灵动岛的背景不透明度调到 30%。默认仍为 100%，文字和图标不变。减少电池面板绘制、曲线刷新和网卡采样时的重复工作。&lt;br&gt;源码许可 1.1 加入 NO CLAUDE 条款，保留独立用户自选工具的权利。&lt;br&gt;从 0.1.5 稳定版或 0.1.4 每日版 (3) 至 (8) 更新，请选择「安装并重启应用」接续暂存和防休眠。普通退出或手动换包会清空暂存。更早的版本请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (2) Daily&lt;br&gt;Wheel events over text, buttons and the group header now scroll the visible Recents or Shelf list without taking keyboard focus.&lt;br&gt;On macOS 26 or later, lower the panel and expanded island background opacity to 30%. Text and icons stay unchanged. The default is 100%. Battery rendering, graph updates and network sampling do less repeated work.&lt;br&gt;BarSpace Source License 1.1 adds a NO CLAUDE exclusion. Independent users may still choose their own tools.&lt;br&gt;From 0.1.5 Stable or 0.1.4 Daily (3) through (8), choose Install and Relaunch to keep temporary items and Keep Awake. Quitting or replacing the app manually clears temporary items. On older builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.14/BarSpace-0.1.5-daily.14.dmg" length="10502805" type="application/octet-stream" sparkle:edSignature="u/l+PTJ19BanUsaltfMf/BwQ4avezrErjsoDzBrd0o2MRUqN7TCiCvn4X5SovsGnRZw8Y0q+NOz+VA5HdX/3AQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (1)</title>
             <pubDate>Tue, 29 Dec 2026 23:35:07 +0800</pubDate>
             <sparkle:version>13</sparkle:version>
@@ -15,6 +25,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ok1m9pDQ4U/ePOVFltEf7GmnJPo4AmEoDHsFz0XHslFD3rAaO1XzjctWL+P08m6KfxoKcbjjSuACD5Vkoy/1AQ==
-length: 2286
+edSignature: wadavUcGTeKiX8zscHkR6Z+9mpF5YalHPnky7ZotA2Kr1ty4XrsPWQDNYCMiKOAc41Lo2WKgLfjux2oeKxahBg==
+length: 4626
 -->
