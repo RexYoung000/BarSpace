@@ -49,7 +49,7 @@
 | --- | --- | --- |
 | 点击读数 | `StatusController` 或 `MenuPreview` | `MenuGeometry` 划分列和半行。宿主按 `PanelRoute` 进入同一详情，位置跟随点击来源。 |
 | 停用插件 | `AppModel.change` | 先核对业务设置，再发布布局变更。先串行执行停用，新的采样要等待旧状态清理。只取消一个位置时不会重启采样。 |
-| 修改上限 | `ChargeLimitView` | `ChargeDraft` 管理手势。一次提交交给 `ChargeTransaction`，检查支持档位、原值、取消，再由本机适配读取并核对。 |
+| 修改上限 | `ChargeLimitView`、`NativeBatteryView` | `ChargeDraft` 管理手势。一次提交交给 `ChargeTransaction`，检查支持档位、原值、取消，再由本机适配读取并核对。 |
 | 复制聊天包 | `ShareViewController` | `ShareImport` 为每个提供者选一份原件，`TransferStore` 管理临时目录、顺序、校验和发布。扩展不依赖主应用当时运行。 |
 | 擦拭 | `WipeController` | 只响应明确时长。驱动在工作线程检查时限、连续按住时长、权限和界面心跳。按下时间驱动独立的 Core Animation 线性填充，松开清空。动画不触发退出，收到过滤器释放确认后结束。 |
 | 开始防休眠 | `AppModel.toggleAwake` → `AwakeController` | 共享时长草稿经校验后才启动。手动停止和到期释放本次请求，不保存运行状态。 |
@@ -58,6 +58,10 @@
 | 打开权限列表 | `PermissionDragPanel` | 查前台系统设置的窗口边界，绘制非激活横条，拖动对象为实际运行应用的文件 URL。没有窗口位置时仍可从设置页拖动。 |
 
 ## 电池数据流
+
+[PanelController](../App/Panels/PanelController.swift) 在 macOS 26 以上为具备可写档位、能容纳内容的电池详情选择 [NativeBatteryRoot](../App/Panels/NativeBatteryRoot.swift)。它按模型变化重新观察，无独立轮询。仅在原窗口仍持有该根视图时响应变化。文字或快捷工具放不下、只读、异常、减少透明度、可见高度不足及旧系统沿用 PanelView，当前窗口降级后直到重新准备才再次选路。设置和其他面板保留原路径。
+
+[NativeBatteryView](../App/Panels/NativeBatteryView.swift) 独立管理固定内容、实时读数、选点图例、游标和高亮。视图使用同一份 PowerAxis、PowerInputDisplay、ChargeDraft 和 AppModel 操作。虚拟控件切换焦点和窗口中断均撤销草稿，系统写入仍只经 commitLimit。更改电池文案、布局、操作或无障碍语义时同步核对 StatusContents、ChargeLimitView 及原生分支。
 
 [Readings.menuSupply](../Modules/Sources/BarSpaceCore/Readings.swift)只负责常驻图标、紧凑供电文案和预览。灵动岛两翼和菜单栏的读屏值使用相同的状态与完整单位。以当前显示的百分比、实际连接和读回的合法上限判定。它不会改写原始 `BatteryInfo.state`、`watts`、整机耗电和协商数据。电池面板、历史、插拔事件仍走原始数据。[PowerAxis](../App/Interface/TrendView.swift)直接使用最近一分钟的带符号净功率，纵轴随峰值按整步长取值，悬停以实际时间选点。
 

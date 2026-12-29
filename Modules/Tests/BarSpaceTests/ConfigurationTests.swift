@@ -9,6 +9,7 @@ struct ConfigurationTests {
         let restored = try PreferencesFile.decode(partial)
         #expect(restored.dock)
         #expect(restored.panelOpacity == 100)
+        #expect(restored.islandFadeDepth == 3)
         #expect(restored.gap == 6)
         #expect(restored.networkWidth == .reserved && restored.markGap == 2)
         #expect(restored.pairs.isEmpty)
@@ -36,6 +37,26 @@ struct ConfigurationTests {
         }
         let malformed = Data(#"{"version":1,"preferences":{"panelOpacity":"80"}}"#.utf8)
         #expect(throws: (any Error).self) { try PreferencesFile.decode(malformed) }
+    }
+
+    @Test func notchFadeDepthDefaultsAndRoundTripsAtTopLevel() throws {
+        #expect(Preferences().islandFadeDepth == 3)
+        #expect(Preferences.islandFadeDepthRange == 3...6)
+        for (input, expected) in [(-1, 3), (3, 3), (4, 4), (5, 5), (6, 6), (99, 6)] {
+            let data = Data(#"{"version":1,"preferences":{"islandFadeDepth":\#(input),"panelOpacity":78}}"#.utf8)
+            let value = try PreferencesFile.decode(data)
+            #expect(value.islandFadeDepth == expected)
+            #expect(value.panelOpacity == 78)
+            let encoded = try PreferencesFile(value).data()
+            #expect(try PreferencesFile.decode(encoded) == value)
+            let json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+            let prefs = try #require(json["preferences"] as? [String: Any])
+            #expect(prefs["islandFadeDepth"] as? Int == expected)
+        }
+        for bad in ["null", "3.5", #""5""#, "true"] {
+            let data = Data(#"{"version":1,"preferences":{"islandFadeDepth":\#(bad)}}"#.utf8)
+            #expect(throws: (any Error).self) { try PreferencesFile.decode(data) }
+        }
     }
 
     @Test func repositoryRecoveryIsExplicit() throws {

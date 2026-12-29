@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.4 (6) Daily · 每日版
+
+- On notched displays with macOS 26 or later, choose a fade depth of 3, 4, 5 or 6 pt in Dynamic Island settings. The default is 3 pt.
+- The battery panel uses a lighter native view on supported systems. It keeps the existing sampling interval and updates the cursor independently of the chart.
+
+在 macOS 26 及以上的刘海屏上，可在「设置 → 灵动岛 → 展开内容」调节刘海渐变。默认 3 pt 更浅，6 pt 更柔和。优化电池详情的内存占用、曲线刷新和悬停反馈，保留采样间隔和读数精度。
+
 ## 0.1.4 (5) Daily · 每日版
 
 - On macOS 26 and later, the expanded island curves outward at the top and blends the camera area into the glass below.
