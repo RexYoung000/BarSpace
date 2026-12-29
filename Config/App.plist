@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>BarSpaceBuildIteration</key>
+	<string>$(BARSPACE_BUILD_ITERATION)</string>
+	<key>BarSpaceBuildTrack</key>
+	<string>$(BARSPACE_BUILD_TRACK)</string>
 	<key>BarSpaceUpdateChannel</key>
 	<string>$(BARSPACE_UPDATE_CHANNEL)</string>
 	<key>SUFeedURL</key>
@@ -44,6 +48,8 @@
 	<true/>
 	<key>SUAllowsKeyRotationBeforeExtraction</key>
 	<false/>
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<real>0</real>
 	<key>SURequireSignedFeed</key>
 	<true/>
 	<key>SURequireFeedBundleIdentifier</key>

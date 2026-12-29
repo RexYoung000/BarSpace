@@ -1,5 +1,9 @@
 # 源码预览的验证范围
 
+## 0.1.4 (2) 每日版
+
+[偏好测试](../Modules/Tests/BarSpaceTests/ConfigurationTests.swift)覆盖旧数据默认值、面板不透明度及异常字段。[通道测试](../Verification/NativeTests/UpdateTests.swift)核对选择、固定地址与版本顺序。[清单测试](../Verification/test_update_feed.py)核对旧稳定版迁移与前序清单。剪贴板和成图接口使用合成数据、独立粘贴板与临时目录。测试不会申请屏幕录制权限。
+
 ## 0.1.4 监测与插件
 
 在同一台接电的 Apple 芯片 Mac 上对照优化前后的 Release 构建。关闭菜单栏设置后三轮各约 15 秒，累计预览生成次数从 42 降到 0，含网络读数的采样从 42 次到 43 次。以单核满载为 100%，主进程 CPU 按时长加权均值从 1.311% 降至 0.805%。常驻唤醒次数没有同步下降，短测不能推断全天能耗。复测方法见[开发手册](DEVELOPMENT.md)。

@@ -258,15 +258,17 @@ struct PluginDetail: View {
             }
         }
         if id == .shelf {
-            SettingSection(L10n.text("Shelf.locations"), note: L10n.text("Shelf.privacy")) {
+            if enabled {
+                SettingSection(note: L10n.text("Shelf.privacy")) {
+                    ShelfView(model: model).padding(.vertical, 6)
+                }
+            }
+            SettingSection(L10n.text("Shelf.locations")) {
                 ForEach(places) { place in
                     if place != places.first { Divider() }
                     SwitchLine(place.title, value: model.shown(id, place))
                 }
             }.disabled(!enabled)
-            if enabled {
-                SettingSection(L10n.text("Shelf.storage")) { ShelfView(model: model).padding(.vertical, 6) }
-            }
         }
         if id.isMetric {
             SettingSection(L10n.text("Settings.plugins.locations")) {

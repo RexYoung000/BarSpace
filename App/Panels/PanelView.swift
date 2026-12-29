@@ -50,6 +50,34 @@ struct PanelSeparator: View {
     }
 }
 
+private struct PanelSurface: ViewModifier {
+    let shape: PanelBackdrop
+    let opacity: Int
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.background(Color(nsColor: .windowBackgroundColor), in: shape)
+                .clipShape(shape)
+                .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
+        } else if #available(macOS 26.0, *) {
+            // Keep a single system surface and the original menu anchor.
+            // Applying opacity to the content itself would also fade text and controls.
+            // Hiding this background from accessibility also hides the enclosing
+            // scroll area on macOS. Color.clear has no semantics of its own.
+            content.clipShape(shape).background {
+                Color.clear.glassEffect(.regular, in: shape)
+                    .opacity(Double(opacity) / 100)
+                    .allowsHitTesting(false)
+            }
+        } else {
+            content.background(.thickMaterial, in: shape)
+                .clipShape(shape)
+                .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
+        }
+    }
+}
+
 struct PanelView: View {
     let model: AppModel
     let size: PanelSize
@@ -66,9 +94,7 @@ struct PanelView: View {
         }
         .scrollDisabled(route != .detail(.shelf) && size.height <= size.maximum)
         .padding(.top, 7)
-        .background(.thickMaterial, in: shape)
-        .clipShape(shape)
-        .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
+        .modifier(PanelSurface(shape: shape, opacity: model.prefs.panelOpacity))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(route.title)
     }

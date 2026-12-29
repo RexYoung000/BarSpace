@@ -1,11 +1,13 @@
 #!/usr/bin/python3
-"""Generate a single signed Sparkle feed beside a final DMG. Never publish."""
+"""Sign one shared stable/daily appcast beside a final DMG. Never publish."""
 import argparse
 import sys
 sys.dont_write_bytecode = True
 import stage_local
 import local_identity
+from build_number import Build, FIRST_BUILD
 import base64
+from dataclasses import dataclass
 import hashlib
 import html
 from pathlib import Path
@@ -19,8 +21,11 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / ".build/Xcode/SourcePackages/artifacts/sparkle/Sparkle/bin"
 RELEASES = "https://github.com/ssdiwu/BarSpace/releases/"
+LATEST = RELEASES + "latest/download/appcast.xml"
+DAILY = "https://raw.githubusercontent.com/ssdiwu/BarSpace/daily/updates/appcast.xml"
 ACCOUNT = "app.barspace.mac.sparkle"
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+ET.register_namespace("sparkle", NS[1:-1])
 
 
 def require(condition, message):
@@ -60,10 +65,155 @@ def inspect_image(image, mount, rehearsal):
         run("hdiutil", "detach", mount)
 
 
+@dataclass(frozen=True)
+class Release:
+    version: str
+    build: str
+    track: str
+    iteration: str
+
+    def __post_init__(self):
+        require(all(isinstance(v, str) for v in (self.version, self.build, self.track, self.iteration))
+                and re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", self.version)
+                and re.fullmatch(r"[1-9][0-9]*", self.build)
+                and re.fullmatch(r"[1-9][0-9]*", self.iteration)
+                and ((self.track == "stable" and self.iteration == "1") or
+                     (self.track == "daily" and int(self.iteration) >= 2)),
+                "Invalid version, global build, track or BarSpaceBuildIteration")
+
+    @property
+    def label(self):
+        return self.version if self.track == "stable" else f"{self.version}-daily.{self.build}"
+
+    @property
+    def display(self):
+        return f"{self.version} ({self.iteration})" + (" Daily" if self.track == "daily" else "")
+
+    def follows(self, last):
+        require(int(self.build) == int(last.build) + 1, "Global build must advance by exactly one")
+        if self.track == "daily":
+            require(self.version == last.version and int(self.iteration) == int(last.iteration) + 1,
+                    "Daily must keep the current version and advance iteration by one")
+        else:
+            prefix, patch = last.version.rsplit(".", 1)
+            require(self.version == f"{prefix}.{int(patch) + 1}", "Stable must increment the patch version")
+
+    def check_production_number(self):
+        try:
+            Build(self.version, self.build, self.track, self.iteration).checked()
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+
+
+def asset_prefix(label, loopback):
+    return loopback or RELEASES + f"download/v{label}/"
+
+
+def one(parent, tag):
+    matches = parent.findall(tag)
+    require(len(matches) == 1, f"Expected one {tag}")
+    return matches[0]
+
+
+def parse_feed(path, identifier, loopback, generated=None):
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        raise SystemExit(f"Invalid appcast XML: {exc}") from exc
+    require(root.tag == "rss", "Expected an RSS appcast")
+    channel = one(root, "channel")
+    require(one(channel, NS+"bundleIdentifier").text == identifier, "Wrong appcast identity")
+    entries = []
+    legacy = False
+    for item in channel.findall("item"):
+        channels = item.findall(NS+"channel")
+        require(not item.findall("channel") and (not channels or
+                (len(channels) == 1 and channels[0].text == "daily")), "Unexpected Sparkle channel")
+        track = "daily" if channels else "stable"
+        build = one(item, NS+"version").text
+        short = one(item, NS+"shortVersionString").text or ""
+        if generated is not None:
+            release = generated
+            require((track, build, short) == (release.track, release.build, release.version),
+                    "Wrong generated track, build or version")
+        elif (short, build, track) == ("0.1.4", "5", "stable"):
+            legacy = True
+            release = Release(short, build, track, "1")
+        else:
+            match = re.fullmatch(r"([0-9.]+) \(([0-9]+)\)( Daily)?", short)
+            require(match, "Missing display iteration")
+            release = Release(match[1], build, track, match[2])
+            require(short == release.display, "Display and Sparkle channel disagree")
+        label = release.label
+        entry = one(item, "enclosure")
+        # Sparkle can prefer legacy enclosure attributes over the item fields.
+        require(all(NS+key not in entry.attrib for key in ("version", "shortVersionString")),
+                "Ambiguous enclosure version")
+        expected = asset_prefix(label, loopback) + f"BarSpace-{label}.dmg"
+        require(entry.get("url") == expected and re.fullmatch(r"[1-9][0-9]*", entry.get("length", "")) and
+                entry.get(NS+"edSignature") and (one(item, "description").text or "").strip(),
+                "Invalid enclosure or missing release notes")
+        entries.append((release, item))
+    if generated is not None:
+        require(len(entries) == 1, "Expected exactly one generated item")
+    else:
+        entries.sort(key=lambda pair: int(pair[0].build))
+        require(entries and entries[0][0].track == "stable", "Appcast must start with a stable release")
+        require(not legacy or len(entries) == 1, "Legacy appcast must contain only 0.1.4")
+        for (last, _), (current, _) in zip(entries, entries[1:]):
+            require(current.track == "daily", "Expected a single stable baseline")
+            current.follows(last)
+    return root, entries, legacy
+
+
+def require_published(snapshot, first):
+    url, name = (LATEST, "GitHub Latest") if first else (DAILY, "daily/updates")
+    # GitHub redirects release assets. Allow HTTPS only, ignore user curl config
+    # and keep the body binary, including its signature comment and final newline.
+    command = ["/usr/bin/curl", "--disable", "--fail", "--silent", "--show-error",
+               "--location", "--max-redirs", "5", "--proto", "=https", "--proto-redir", "=https",
+               "--connect-timeout", "3", "--max-time", "8", "--header", "Cache-Control: no-cache",
+               "--write-out", "%{http_code}", url]
+    try:
+        response = subprocess.check_output(command, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Could not read {name} appcast: {exc}") from exc
+    require(response[-3:] == b"200", f"{name} appcast requires HTTP 200")
+    require(response[:-3] == snapshot.read_bytes(), f"--previous does not match {name} appcast bytes")
+
+
+def previous_entries(previous, work, signer, identifier, loopback, release):
+    if previous is None:
+        require(loopback and release.track == "stable", "Only a stable rehearsal can bootstrap a feed")
+        return []
+    # Verify and parse the same immutable input snapshot outside the generator's directory.
+    snapshot = work / "previous.xml"
+    require(previous.is_file(), "Missing previous appcast")
+    shutil.copyfile(previous, snapshot)
+    run(TOOLS / "sign_update", *signer, "--verify", snapshot)
+    first = release.build == str(FIRST_BUILD)
+    if loopback is None:
+        release.check_production_number()
+        require_published(snapshot, first)
+    _, entries, legacy = parse_feed(snapshot, identifier, loopback)
+    baseline, item = entries[0]
+    if loopback is None:
+        require(legacy == first, "Expected original 0.1.4 appcast for build 6 and daily/updates history thereafter")
+        if baseline != Release("0.1.4", "5", "stable", "1"):
+            baseline.check_production_number()
+    release.follows(entries[-1][0])
+    if legacy and release.track == "daily":
+        # Change only the in-memory copy included in the new signed feed.
+        one(item, NS+"shortVersionString").text = baseline.display
+    return entries if release.track == "daily" else []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("notes", type=Path, help="plain UTF-8 release notes")
+    parser.add_argument("--previous", type=Path,
+                        help="Signed predecessor matching GitHub Latest for build 6, then daily/updates/appcast.xml")
     parser.add_argument("--rehearsal-key", type=Path, help="local QA images and loopback URLs only")
     args = parser.parse_args()
     image = args.image.resolve(strict=True)
@@ -72,6 +222,7 @@ def main():
     notes = args.notes.read_text(encoding="utf-8").strip()
     require(notes, "Missing release notes")
     key = args.rehearsal_key
+    require(key or args.previous, "GitHub builds require --previous")
     require((TOOLS / "generate_appcast").is_file(), "Resolve the pinned Sparkle package first.")
     if not key:
         run("codesign", "--verify", "--strict", image)
@@ -84,11 +235,15 @@ def main():
         identifier = info["CFBundleIdentifier"]
         url = info["SUFeedURL"]
         channel = info.get("BarSpaceUpdateChannel")
-        require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) and
-                re.fullmatch(r"[1-9][0-9]*", build) and image.name == f"BarSpace-{version}.dmg",
-                "DMG filename, version or build is invalid")
+        track = info.get("BarSpaceBuildTrack")
+        release = Release(version, build, track, info.get("BarSpaceBuildIteration"))
+        label = release.label
+        require(image.name == f"BarSpace-{label}.dmg", "DMG filename does not match build track")
         require(all(info.get(k) is True for k in ("SUVerifyUpdateBeforeExtraction",
                 "SURequireSignedFeed", "SURequireFeedBundleIdentifier")), "Missing signature checks")
+        expiration = info.get("SUSignedFeedFailureExpirationInterval")
+        require(type(expiration) in (int, float) and expiration == 0,
+                "SUSignedFeedFailureExpirationInterval must be numeric zero")
         require(all(info.get(k) is False for k in ("SUAutomaticallyUpdate", "SUAllowsAutomaticUpdates",
                 "SUAllowsKeyRotationBeforeExtraction", "SUAllowsPackageUpdates")), "Unsafe update options")
         pub = info["SUPublicEDKey"]
@@ -97,33 +252,47 @@ def main():
             require(channel == "rehearsal" and identifier.startswith("app.barspace.rehearsal.") and
                     re.fullmatch(r"http://127\.0\.0\.1:[0-9]+/appcast\.xml", url), "Not an isolated rehearsal")
             signer = ["--ed-key-file", key.resolve(strict=True)]
-            prefix = url.rsplit("/", 1)[0] + "/"
+            loopback = url.rsplit("/", 1)[0] + "/"
         else:
             require(channel == "github" and identifier == "app.barspace.mac" and
-                    url == RELEASES + "latest/download/appcast.xml", "Not a GitHub distribution build")
+                    url == LATEST, "Not a GitHub distribution build")
             require(pub == run(TOOLS / "generate_keys", "--account", ACCOUNT, "-p"), "Wrong signing key")
             signer = ["--account", ACCOUNT]
-            prefix = RELEASES + f"download/v{version}/"
-        archive = work / image.name
+            loopback = None
+        previous = previous_entries(args.previous, work, signer, identifier, loopback, release)
+        prefix = asset_prefix(label, loopback)
+        source = work / "new"
+        source.mkdir()
+        archive = source / image.name
         shutil.copyfile(image, archive)
         archive.with_suffix(".html").write_text("<p>" + html.escape(notes).replace("\n","<br>") + "</p>",encoding="utf-8")
-        run(TOOLS / "generate_appcast", *signer, "--download-url-prefix", prefix,
-            "--embed-release-notes", "--maximum-deltas", "0", work)
-        feed = work / "appcast.xml"
+        flags = ["--channel", "daily"] if track == "daily" else []
+        run(TOOLS / "generate_appcast", *signer, *flags, "--download-url-prefix", prefix,
+            "--embed-release-notes", "--maximum-deltas", "0", source)
+        feed = source / "appcast.xml"
         run(TOOLS / "sign_update", *signer, "--verify", feed)
-        channel = ET.parse(feed).getroot().find("channel")
-        require(channel is not None and channel.findtext(NS+"bundleIdentifier") == identifier and
-                len(channel.findall("item")) == 1, "Wrong appcast identity")
-        item = channel.find("item")
-        require(item.findtext(NS+"version") == build and item.findtext(NS+"shortVersionString") == version
-                and item.findtext("description"), "Wrong build or missing release notes")
-        entry = item.find("enclosure")
-        require(entry is not None and entry.get("url") == prefix + image.name
-                and int(entry.get("length")) == image.stat().st_size, "Wrong enclosure")
+        root, entries, _ = parse_feed(feed, identifier, loopback, generated=release)
+        item = entries[0][1]
+        entry = one(item, "enclosure")
+        require(one(item, NS+"shortVersionString").text == version and
+                int(entry.get("length")) == image.stat().st_size, "Wrong version or enclosure size")
         run(TOOLS / "sign_update", *signer, "--verify", image, entry.attrib[NS+"edSignature"])
+        one(item, NS+"shortVersionString").text = release.display
+        one(item, "title").text = release.display
+        # Keep the current iteration chain for validation, newest first in RSS.
+        for _, old_item in reversed(previous):
+            one(root, "channel").append(old_item)
+        # ElementTree drops the old signature comment. Sparkle signs the final XML in place.
+        ET.ElementTree(root).write(feed, encoding="utf-8", xml_declaration=True)
+        run(TOOLS / "sign_update", *signer, feed)
+        run(TOOLS / "sign_update", *signer, "--verify", feed)
+        _, signed, legacy = parse_feed(feed, identifier, loopback)
+        def manifest(rows):
+            return [(r, one(i, "enclosure").attrib, one(i, "description").text) for r, i in rows]
+        require(not legacy and manifest(signed) == manifest(previous + entries), "Final feed changed")
         with final.open("xb") as output:
             output.write(feed.read_bytes())
-        print(f"Verified {identifier} {version} ({build}) · {prefix}{image.name}")
+        print(f"Verified {identifier} {release.display} · build {build} · {prefix}{image.name}")
         print(f"{hashlib.sha256(final.read_bytes()).hexdigest()}  {final.name}")
 
 

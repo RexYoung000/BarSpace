@@ -1,5 +1,14 @@
 # BarSpace · 栏间
 
+## 0.1.4 (2) Daily · 每日版 · 2026-12-29
+
+- Opt in to recent clipboard history or keep manual capture. Scroll vertically and pin an item without removing it from Recents. Quitting or disabling Clipboard clears temporary items, including pins.
+- On macOS 26 and later, adjust native Regular glass in Settings → General. The charging limit now uses separate buttons.
+- Select Stable or Daily in About. Global build 6 follows Stable build 5. The first Daily requires manual installation.
+- The [native screenshot output API](App/Shelf/ScreenshotOutput.swift) accepts finished PNGs. Capture and annotation tools are not included.
+
+可选自动记录剪贴板，纵向查看，固定后在最近复制与存放栏都能找到。退出或停用时清空所有暂存，包括固定项。macOS 26 起可调原生玻璃背景，充电上限改用分段按钮。「关于」可选择更新通道。首次试用每日版需手动安装。为[截图插件](doc/PLUGINS.md#截图插件交付成图)提供成图接口，未内置截图和标注工具。
+
 ## 0.1.4 (5) · 2026-12-29
 
 - 关闭或最小化设置后，菜单栏预览停止绘制，监测继续刷新。[#1](https://github.com/ssdiwu/BarSpace/issues/1)

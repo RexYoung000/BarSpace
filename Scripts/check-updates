@@ -1,0 +1,220 @@
+#!/usr/bin/python3 -B
+"""Build and serve disposable, locally signed Sparkle releases. Never touches a daily install."""
+import argparse
+import base64
+import hashlib
+import http.server
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+REGISTER = Path('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister')
+RELEASES = {6: ('0.1.5', 'stable', 1), 7: ('0.1.5', 'daily', 2),
+            8: ('0.1.5', 'daily', 3), 9: ('0.1.6', 'stable', 1)}
+APP = 'BarSpace Lab.app'
+
+
+def require(value, reason):
+    if not value:
+        raise SystemExit(reason)
+
+
+def settings(folder):
+    require(folder.is_dir() and folder.resolve() == folder and
+            folder.parent == ROOT / 'build' and re.fullmatch(r'update-lab-[a-z0-9_-]{8,}', folder.name),
+            'Use the directory printed by init')
+    for name in ['lab.json','lab.key','data','data/Preferences.json','current', *map(str, RELEASES)]:
+        path = folder / name
+        require(not path.is_symlink(), 'Unexpected link in rehearsal directory')
+    data = json.loads((folder / 'lab.json').read_bytes())
+    require(re.fullmatch('app[.]barspace[.]rehearsal[.][a-f0-9]{32}', data['id']) and
+            1024 < data['port'] < 65536 and len(base64.b64decode(data['public'], validate=True)) == 32,
+            'Invalid rehearsal configuration')
+    return data
+
+
+def setup():
+    require(not (ROOT / 'build').is_symlink(), 'Expected a local build directory')
+    (ROOT / 'build').mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix='update-lab-', dir=ROOT / 'build'))
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    ident = 'app.barspace.rehearsal.' + uuid.uuid4().hex
+    # A fresh Ed25519 key on disk for this lab only. Never reuse a keychain signing key.
+    script = """
+import Foundation
+import CryptoKit
+let key = Curve25519.Signing.PrivateKey()
+try key.rawRepresentation.base64EncodedData().write(to: URL(fileURLWithPath: "lab.key"), options: .withoutOverwriting)
+print(key.publicKey.rawRepresentation.base64EncodedString())
+"""
+    public = subprocess.check_output(['swift','-'], input=script, text=True, cwd=folder).strip()
+    (folder / 'lab.json').write_text(json.dumps(dict(id=ident, port=port, public=public)))
+    (folder / 'data').mkdir()
+    # A v1 fixture with unknown keys, not copied from the user's settings.
+    (folder / 'data/Preferences.json').write_text(json.dumps({
+        'version': 1, 'labEnvelope': 'keep', 'preferences': {
+            'gap': 6, 'clipboardRecording': False, 'labFuture': {'preserve': [1, True, 'test']}}}))
+    print(folder)
+
+
+def prepare(folder, info):
+    src = folder / 'source'
+    # Never refresh an existing tree: it may contain a symlink or unfinished work.
+    require(not any(os.path.lexists(folder / child) for child in
+                    ['source','Derived','Installed', 'build.log', *map(str, RELEASES)]),
+            'Use a fresh rehearsal directory')
+    src.mkdir(mode=0o700)
+    ident = info['id']
+    for name in ['App','Config','Modules','Examples','Share','UsageAgent','PluginRunner','BarSpace.xcodeproj']:
+        dst = src / name
+        shutil.copytree(ROOT / name, dst, ignore=shutil.ignore_patterns(
+            'Local.xcconfig', '.build', '.swiftpm', 'xcuserdata', '.DS_Store'))
+    for name in ['LICENSE','THIRD_PARTY_NOTICES.md']:
+        shutil.copyfile(ROOT / name, src / name)
+
+    def patch(name, old, new):
+        path = src / name
+        text = path.read_text()
+        require(old in text, 'Recheck isolation in ' + name)
+        path.write_text(text.replace(old, new))
+
+    patch('BarSpace.xcodeproj/project.pbxproj', 'PRODUCT_BUNDLE_IDENTIFIER = app.barspace.mac',
+          'PRODUCT_BUNDLE_IDENTIFIER = ' + ident)
+    for name in ['UsageAgent/UsageAgent.swift','Config/app.barspace.mac.usage.plist',
+                 'Modules/Sources/BarSpaceCore/UsageFiles.swift','App/Shelf/ShelfStorage.swift',
+                 'App/Community/PluginRenderer.swift','App/Host/SharingService.swift']:
+        patch(name, 'app.barspace.mac', ident)
+    patch('Modules/Sources/BarSpaceCore/PreferencesRepository.swift',
+          'return Self(directory: base.appendingPathComponent("BarSpace", isDirectory: true))',
+          '_ = base\n        return Self(directory: URL(fileURLWithPath: ' + json.dumps(str(folder / 'data'),ensure_ascii=False) + '))')
+    patch('App/Host/AppModel.swift','guard !testing, let repository, !enabled ||',
+          'guard Bundle.main.bundleIdentifier?.hasPrefix("app.barspace.rehearsal.") == false, !testing, let repository, !enabled ||')
+    patch('App/Host/AppDelegate.swift','if CommandLine.arguments.contains("--settings") || model.recoveryRequired {',
+          'model.page = .about\n        if true {')
+    patch('App/Host/AppModel.swift','!testing && !recoveryRequired &&\n                        phase == .running',
+          'false && !testing && !recoveryRequired &&\n                        phase == .running')
+    for key in ['App', 'Share']:
+        path = src / ('Config/' + key + '.plist')
+        plist = plistlib.loads(path.read_bytes())
+        if key == 'Share':
+            plist['NSExtension']['NSExtensionAttributes']['NSExtensionActivationRule'] = 'FALSEPREDICATE'
+        else:
+            plist['SUEnableAutomaticChecks'] = False
+            plist['CFBundleDisplayName'] = 'BarSpace Lab'
+            plist['NSAppTransportSecurity'] = {'NSAllowsLocalNetworking': True}
+        path.write_bytes(plistlib.dumps(plist))
+    return src
+
+
+def build(folder, info):
+    src = prepare(folder, info)
+    team, identity = subprocess.check_output(
+        [sys.executable,'-B',ROOT/'Scripts/local_identity.py','--github'], text=True).split()
+    derived = folder/'Derived'
+    product = derived/'Build/Products/Release/BarSpace.app'
+    args = ['xcodebuild','-project','BarSpace.xcodeproj','-scheme','BarSpace','-configuration','Release',
+            '-destination','platform=macOS,arch='+os.uname().machine, '-jobs','3',
+            '-derivedDataPath',derived,'-clonedSourcePackagesDirPath',ROOT/'.build/Xcode/SourcePackages',
+            '-disableAutomaticPackageResolution','-skipPackageUpdates','DEVELOPMENT_TEAM='+team,
+            'BARSPACE_SIGNING_IDENTITY='+identity, 'ONLY_ACTIVE_ARCH=YES', 'BARSPACE_GROUP=', 'BARSPACE_HOST_PERMISSIONS=',
+            'BARSPACE_SHARE_PERMISSIONS=Config/ShareStandalone.entitlements','BARSPACE_UPDATE_CHANNEL=rehearsal',
+            'BARSPACE_UPDATE_FEED=http://127.0.0.1:%s/appcast.xml'%info['port'],'BARSPACE_UPDATE_KEY='+info['public']]
+    for n,(version,track,iteration) in RELEASES.items():
+        target = folder / str(n)
+        target.mkdir()
+        print('Building',version,track,iteration,'build',n,flush=True)
+        with (folder/'build.log').open('w') as log:
+            result = subprocess.run(args+['CURRENT_PROJECT_VERSION='+str(n),'MARKETING_VERSION='+version,
+                                    'BARSPACE_BUILD_ITERATION='+str(iteration),'BARSPACE_BUILD_TRACK='+track,'build'],
+                                    cwd=src,stdout=log,stderr=subprocess.STDOUT)
+        if result.returncode:
+            for line in (folder/'build.log').read_text(errors='replace').splitlines():
+                if ': error:' in line: print(line[:250])
+            raise SystemExit('Rehearsal build failed')
+        p = plistlib.loads((product/'Contents/Info.plist').read_bytes())
+        require(p['CFBundleIdentifier']==info['id'] and p['CFBundleVersion']==str(n)
+                and p['BarSpaceBuildTrack']==track and p['BarSpaceBuildIteration']==str(iteration)
+                and p['BarSpaceUpdateChannel']=='rehearsal' and p['SUPublicEDKey']==info['public']
+                and not p.get('BarSpaceGroup'), 'Build configuration mismatch')
+        subprocess.run([REGISTER,'-u',product],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run([ROOT/'Scripts/sign-updater', product,identity],check=True,stderr=subprocess.DEVNULL)
+        payload = target/'image'/APP
+        subprocess.run(['ditto',product,payload],check=True)
+        subprocess.run(['codesign','--verify','--strict','--deep',payload],check=True)
+        label = version if track=='stable' else version+'-daily.'+str(n)
+        dmg = target / ('BarSpace-'+label+'.dmg')
+        subprocess.run(['hdiutil','create','-srcfolder',payload.parent,'-format','UDZO','-fs','HFS+',
+                        '-volname','BarSpaceLab'+str(n),dmg],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run(['codesign','--sign',identity,'--timestamp',dmg],check=True)
+        (target/'notes.txt').write_text(f'BarSpace Lab · {version} ({iteration}) {track} · build {n}')
+        (target/'ready').touch()
+    install = folder/'Installed'/APP
+    require(not install.exists(),'Existing installation preserved')
+    subprocess.run(['ditto',folder/'6/image'/APP,install],check=True)
+
+
+def feeds(folder):
+    previous = None
+    for n in RELEASES:
+        d = folder/str(n)
+        require((d/'ready').is_file() and (d/'notes.txt').is_file() and not (d/'notes.txt').is_symlink(),
+                'Build the test products first')
+        image, = d.glob('*.dmg')
+        require(image.is_file() and not image.is_symlink(), 'Expected an isolated test image')
+        subprocess.run([ROOT/'Scripts/prepare-update','--rehearsal-key',folder/'lab.key',
+                        *(['--previous',previous] if previous else []), image, d/'notes.txt'],check=True)
+        previous=d/'appcast.xml'
+
+
+def serve(folder, info):
+    require((folder/'current').is_file(), 'Set current to the desired test build first')
+    images = {'/'+f.name:f for n in RELEASES for f in (folder/str(n)).glob('*.dmg')}
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            mode=(folder/'current').read_text().strip()
+            if mode not in {str(n) for n in RELEASES}:
+                self.send_error(503); return
+            path=folder/mode/'appcast.xml' if self.path=='/appcast.xml' else images.get(self.path)
+            if not path or not path.is_file() or path.is_symlink():
+                self.send_error(404); return
+            with path.open('rb') as f:
+                self.send_response(200)
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Content-Type','application/xml' if path.suffix=='.xml' else 'application/octet-stream')
+                self.send_header('Content-Length',str(os.fstat(f.fileno()).st_size))
+                self.end_headers()
+                shutil.copyfileobj(f,self.wfile)
+            print(mode,path.name,flush=True)
+        def log_message(self,*args):
+            pass
+    with http.server.ThreadingHTTPServer(('127.0.0.1',info['port']),Handler) as server:
+        print('Serving signed test artifacts on loopback',flush=True)
+        server.serve_forever()
+
+
+if __name__=='__main__':
+    os.umask(0o077)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['init','build','feeds','serve'])
+    parser.add_argument('directory',nargs='?',type=Path)
+    args=parser.parse_args()
+    if args.action=='init':
+        setup()
+    else:
+        folder=args.directory
+        require(folder is not None, 'Supply the absolute lab path')
+        info=settings(folder)
+        if args.action=='build': build(folder,info)
+        if args.action=='feeds': feeds(folder)
+        if args.action=='serve': serve(folder,info)

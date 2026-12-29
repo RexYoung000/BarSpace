@@ -4,7 +4,10 @@ cd "$(dirname "$0")/.."
 umask 077
 mkdir -p .build/log
 log="$PWD/.build/log/check-native.log"
+# Offscreen AppKit windows share the main run loop and event handling.
+# Keep native suites sequential so layout work cannot swallow wheel events.
 /usr/bin/xcodebuild test -project BarSpace.xcodeproj -scheme BarSpaceNativeTests \
+    -parallel-testing-enabled NO \
     -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
     -derivedDataPath "$PWD/.build/Xcode" -jobs "${BARSPACE_JOBS:-3}" \
     -disableAutomaticPackageResolution -skipPackageUpdates CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \

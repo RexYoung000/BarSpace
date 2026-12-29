@@ -9,4 +9,7 @@ mkdir -p .build/log
 grep -Eq 'Test run with [1-9][0-9]* tests?.*passed' .build/log/modules.log
 /usr/bin/python3 -B Verification/test_stage.py
 /usr/bin/python3 -B Verification/test_signing.py
+/usr/bin/python3 -B Verification/test_build_number.py
+/usr/bin/python3 -B Verification/test_update_feed.py
+/usr/bin/python3 -B Verification/test_dmg.py
 Scripts/check-native

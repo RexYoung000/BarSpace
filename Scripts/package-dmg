@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Build or verify the local BarSpace installer without launching Finder or the app.
+
+Use Python 3.11+ with ds_store==1.3.4 and mac_alias==2.2.4 on PYTHONPATH.
+Both are MIT-licensed build tools only, from github.com/dmgbuild/{ds_store,mac_alias}.
+"""
+import argparse
+from contextlib import contextmanager
+import hashlib
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+
+APP = "栏间.app"
+PICTURE = ".background/Kitty.tiff"
+WINDOW = {
+    "WindowBounds": "{{100, 100}, {720, 496}}",
+    "ShowToolbar": False, "ShowTabView": False, "ShowStatusBar": False,
+    "ShowPathbar": False, "ShowSidebar": False, "ContainerShowSidebar": False,
+    "PreviewPaneVisibility": False, "SidebarWidth": 0,
+}
+ICONS = {
+    # Finder may ignore the entire icon-view record without the RGB fallback.
+    "backgroundColorRed": 1.0, "backgroundColorGreen": 1.0, "backgroundColorBlue": 1.0,
+    "viewOptionsVersion": 1, "backgroundType": 2, "arrangeBy": "none",
+    "gridOffsetX": 0.0, "gridOffsetY": 0.0, "gridSpacing": 100.0,
+    "scrollPositionX": 0.0, "scrollPositionY": 0.0,
+    "showIconPreview": False, "showItemInfo": False, "labelOnBottom": True,
+    "textSize": 14.0, "iconSize": 120.0,
+}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def run(tool, *args):
+    return subprocess.check_output(["/usr/bin/" + tool, *args], stdin=subprocess.DEVNULL)
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+
+def contents(directory):
+    # Compare the complete bundle without following framework links.
+    result = {}
+    for path in directory.rglob("*"):
+        if path.is_symlink():
+            value = ("link", os.readlink(path))
+        elif path.is_dir():
+            value = ("directory",)
+        else:
+            require(path.is_file(), f"Unexpected file type: {path}")
+            value = ("file", sha256(path))
+        result[path.relative_to(directory)] = value
+    return result
+
+
+def check_app(app):
+    require(app.is_dir() and app.suffix == ".app", f"Expected .app directory: {app}")
+    run("codesign", "--verify", "--deep", "--strict", app)
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    require(info["CFBundleIdentifier"] == "app.barspace.mac", "Expected BarSpace")
+    version = info["CFBundleShortVersionString"]
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Expected version X.Y.Z")
+    return "栏间 " + version
+
+
+def check_background(path):
+    require(path.is_file() and path.suffix.lower() == ".tiff", f"Expected .tiff file: {path}")
+    fields = ("format", "pixelWidth", "pixelHeight", "dpiWidth", "dpiHeight")
+    report = run("sips", *(arg for key in fields for arg in ("-g", key)), path).decode()
+    values = dict(re.findall(r"^  (\w+): (\S+)", report, re.M))
+    require(values.get("format") == "tiff", "Invalid TIFF")
+    for axis, points in (("Width", 720), ("Height", 400)):
+        dpi = values["dpi" + axis]
+        dpi = 72 if dpi == "<nil>" else float(dpi)
+        require(dpi > 0 and abs(int(values["pixel" + axis]) * 72 / dpi - points) < 0.1,
+                "Expected a 720 × 400 pt TIFF (720 × 400 at 72 dpi or 1440 × 800 at 144 dpi)")
+
+
+@contextmanager
+def mounted(image, root, *, readonly):
+    flags = ["-readonly"] if readonly else []
+    try:
+        run("hdiutil", "attach", "-quiet", "-nobrowse", "-noautoopen",
+            "-mount", "required", "-mountpoint", root, *flags, image)
+        require(root.is_mount(), f"Missing private mount: {root}")
+        require(bool(os.statvfs(root).f_flag & os.ST_RDONLY) == readonly, "Wrong mount mode")
+        yield
+    finally:
+        # Only this run's unique mount point. Never force-eject or detach by volume name.
+        for attempt in range(4):
+            if not root.is_mount():
+                break
+            if attempt:
+                time.sleep(1)
+            try:
+                run("hdiutil", "detach", "-quiet", root)
+            except subprocess.CalledProcessError:
+                if attempt == 3:
+                    raise
+        require(not root.is_mount(), f"Still mounted: {root}")
+
+
+def layout(root, volume):
+    # Derive HFS+ file IDs on the actual image, without embedding the build machine's path.
+    alias = Alias.for_file(str(root / PICTURE))
+    require(alias.volume.name == volume.encode(), "Unexpected volume name")
+    require(alias.target.posix_path == ("/" + PICTURE).encode(), "Unexpected background path")
+    alias.volume.posix_path = "/Volumes/" + volume
+    return {
+        (".", "vSrn"): (b"long", 1),
+        (".", "icvl"): (b"type", b"icnv"),
+        (".", "bwsp"): WINDOW,
+        (".", "icvp"): dict(ICONS, backgroundImageAlias=alias.to_bytes()),
+        # Also keep metadata below the artwork when Show Hidden Files is on.
+        (".background", "Iloc"): (173, 585),
+        (".fseventsd", "Iloc"): (547, 585),
+        (APP, "Iloc"): (173, 251),
+        ("Applications", "Iloc"): (547, 251),
+    }
+
+
+def build(work, app, background, volume):
+    raw = work / "source.dmg"
+    root = work / "write"
+    size = sum(p.lstat().st_size + 4096 for p in app.rglob("*")) + background.stat().st_size
+    run("hdiutil", "create", "-quiet", "-fs", "HFS+", "-nospotlight", "-volname", volume,
+        "-size", f"{size // (1024 * 1024) + 32}m", raw)
+    with mounted(raw, root, readonly=False):
+        run("ditto", app, root / APP)
+        (root / "Applications").symlink_to("/Applications")
+        (root / PICTURE).parent.mkdir()
+        shutil.copyfile(background, root / PICTURE)
+        with DSStore.open(str(root / ".DS_Store"), "w+") as store:
+            for (item, key), value in layout(root, volume).items():
+                store[item][key] = value
+    image = work / "compressed.dmg"
+    run("hdiutil", "convert", "-quiet", "-format", "UDZO", "-o", image, raw)
+    return image
+
+
+def check_entries(root):
+    required = {APP, "Applications", ".DS_Store", ".background"}
+    entries = {p.name for p in root.iterdir()}
+    require(entries - {".fseventsd"} == required, f"Unexpected contents: {entries}")
+    for path in (".background", PICTURE, ".DS_Store"):
+        require(not (root / path).is_symlink(), f"Unexpected link: {path}")
+    require((root / ".DS_Store").is_file() and (root / PICTURE).is_file(),
+            "Expected regular layout and background files")
+    require(list((root / ".background").iterdir()) == [root / PICTURE], "Unexpected background contents")
+    if ".fseventsd" in entries:
+        events = root / ".fseventsd"
+        require(not events.is_symlink() and events.is_dir(), "Invalid event log directory")
+        for entry in events.iterdir():
+            require(not entry.is_symlink() and entry.is_file() and
+                    re.fullmatch(r"fseventsd-uuid|[a-fA-F0-9]{16}", entry.name),
+                    f"Unexpected event log entry: {entry.name}")
+
+
+def verify(work, image, app, background, volume):
+    metadata = plistlib.loads(run("hdiutil", "imageinfo", "-plist", image))
+    require(metadata["Format"] == "UDZO", "Expected compressed UDZO image")
+    run("hdiutil", "verify", "-quiet", image)
+    root = work / "read"
+    with mounted(image, root, readonly=True):
+        check_entries(root)
+        require(os.readlink(root / "Applications") == "/Applications", "Wrong Applications link")
+        require(not (root / APP).is_symlink() and check_app(root / APP) == volume, "Wrong app")
+        require(contents(root / APP) == contents(app), "App contents differ")
+        require(sha256(root / PICTURE) == sha256(background), "Background differs")
+        with DSStore.open(str(root / ".DS_Store"), "r") as store:
+            for (item, key), value in layout(root, volume).items():
+                require(store[item][key] == value, f"Finder setting differs: {item} {key}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true", help="check an existing DMG without writing it")
+    parser.add_argument("app", type=Path)
+    parser.add_argument("background", type=Path)
+    parser.add_argument("image", type=Path)
+    args = parser.parse_args()
+    app, background = args.app.resolve(), args.background.resolve()
+    output = args.image.parent.resolve(strict=True) / args.image.name
+    require(output.suffix.lower() == ".dmg", "Expected .dmg output path")
+    require(not output.is_relative_to(app), "Output must be outside the app")
+    if args.verify:
+        require(output.is_file() and not output.is_symlink(), f"Expected existing DMG: {output}")
+    else:
+        require(not os.path.lexists(output), f"Refusing to overwrite: {output}")
+    volume = check_app(app)
+    check_background(background)
+    work = Path(tempfile.mkdtemp(prefix=".package-dmg-", dir=output.parent))
+    try:
+        if args.verify:
+            before = output.lstat()
+            image = work / "verify.dmg"
+            shutil.copyfile(output, image, follow_symlinks=False)
+            require(not image.is_symlink(), "Image changed before verification")
+        else:
+            image = build(work, app, background, volume)
+        verify(work, image, app, background, volume)
+        digest = sha256(image)
+        if args.verify:
+            require(sha256(output) == digest, "Source differs from verified copy")
+            after = output.lstat()
+            require(os.path.samestat(before, after) and before.st_ctime_ns == after.st_ctime_ns,
+                    "Image replaced or modified during verification")
+        else:
+            # Same filesystem, atomic no-clobber even if another process just finished.
+            os.link(image, output)
+    finally:
+        # Never recurse into a volume if detach failed.
+        if any((work / name).is_mount() for name in ("write", "read")):
+            print(f"Mount still active, retained {work}", file=sys.stderr)
+        else:
+            shutil.rmtree(work)
+    print(f"Verified UDZO | {volume} | {output}\nSHA-256 {digest}")
+
+
+if __name__ == "__main__":
+    if sys.version_info < (3, 11):
+        sys.exit("Use Python 3.11 or newer")
+    try:
+        from ds_store import DSStore
+        from mac_alias import Alias
+    except ImportError as error:
+        sys.exit(f"{error}. Set PYTHONPATH to a directory with ds_store==1.3.4 and mac_alias==2.2.4")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, plistlib.InvalidFileException) as error:
+        sys.exit(f"package-dmg: {error}")
+    except KeyboardInterrupt:
+        sys.exit("package-dmg: interrupted")

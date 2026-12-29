@@ -15,6 +15,8 @@
   <a href="README.md">English</a>
 </p>
 
+**[试用 0.1.4 (2) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.6)** · 首次请手动安装。要继续接收每日版，请在「设置 → 关于」选择每日版。[截图插件接入](doc/PLUGINS.md#截图插件交付成图)
+
 <p align="center">
   <img src="doc/images/IslandShelf-zh.png" width="430" alt="灵动岛展示五项系统读数、三个快捷操作和两个暂存条目">
 </p>
@@ -33,7 +35,7 @@
 
 | 插件 | 怎么用 |
 | --- | --- |
-| [复制存放栏](doc/GETTING_STARTED-zh.md#shelf) | 把文件拖到灵动岛，或点「收下剪贴板」暂存刚复制的内容。退出栏间时清空。 |
+| [剪贴板](doc/GETTING_STARTED-zh.md#shelf) | 每日版可选择自动记录最近复制的内容或仅手动暂存。0.1.4 稳定版仍使用「复制存放栏」。 |
 | [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |

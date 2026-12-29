@@ -8,6 +8,7 @@ struct ConfigurationTests {
         let partial = Data(#"{"version":1,"preferences":{"dock":true,"gap":6,"pairs":[]}}"#.utf8)
         let restored = try PreferencesFile.decode(partial)
         #expect(restored.dock)
+        #expect(restored.panelOpacity == 100)
         #expect(restored.gap == 6)
         #expect(restored.networkWidth == .reserved && restored.markGap == 2)
         #expect(restored.pairs.isEmpty)
@@ -24,6 +25,17 @@ struct ConfigurationTests {
         ] {
             #expect(throws: (any Error).self) { try PreferencesFile.decode(Data(broken.utf8)) }
         }
+    }
+
+    @Test func nativePanelOpacityRoundTripsAndClampsOnRead() throws {
+        for (raw, expected) in [(-1, 70), (70, 70), (78, 78), (80, 80), (100, 100), (101, 100)] {
+            let data = Data(#"{"version":1,"preferences":{"panelOpacity":\#(raw)}}"#.utf8)
+            let decoded = try PreferencesFile.decode(data)
+            #expect(decoded.panelOpacity == expected)
+            #expect(try PreferencesFile.decode(PreferencesFile(decoded).data()) == decoded)
+        }
+        let malformed = Data(#"{"version":1,"preferences":{"panelOpacity":"80"}}"#.utf8)
+        #expect(throws: (any Error).self) { try PreferencesFile.decode(malformed) }
     }
 
     @Test func repositoryRecoveryIsExplicit() throws {
@@ -177,5 +189,176 @@ struct ConfigurationTests {
         #expect(value.string(.minutes, mode: .compact) == "05m")
         value.battery.runtimeMinutes = 0
         #expect(value.string(.duration) == "—")
+    }
+}
+
+@Suite("偏好版本兼容与更新备份")
+struct PreferencesCompatibilityTests {
+    private func withStore(_ test: (PreferencesRepository) throws -> Void) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try test(PreferencesRepository(directory: directory))
+    }
+
+    @Test func oldReaderPreservesFutureFieldsAcrossSaves() throws {
+        try withStore { repo in
+            try repo.save(Preferences())
+            var value = try repo.load()
+            // Simulate a newer writer adding fields after the host loaded its model.
+            let future = #"{"huge":12345678901234567890123456789012345678901,"mixed":[null,true,"},\"["]}"#
+            let source = Data(#"{"version":1,"preferences":{"gap":3,"future":\#(future),"clipboardRecording":true},"outer":\#(future)}"#.utf8)
+            try source.write(to: repo.url)
+            #expect(try repo.load().clipboardRecording == true)
+            value.gap = 8
+            value.clipboardRecording = nil
+            try repo.save(value)
+            try repo.save(repo.load())
+            let raw = try Data(contentsOf: repo.url)
+            let output = String(decoding: raw, as: UTF8.self)
+            #expect(output.contains("\"future\":" + future))
+            #expect(output.contains("\"outer\":" + future))
+            let oldReader = try JSONDecoder().decode(PreferencesFile.self, from: raw)
+            #expect(oldReader.version == 1)
+            #expect(oldReader.preferences == value)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: repo.directory.path) == ["Preferences.json"])
+        }
+    }
+
+    @Test func unsafeRewriteLeavesOriginalIntact() throws {
+        try withStore { repo in
+            try repo.save(Preferences())
+            for input in [
+                #"{"version":2,"preferences":{}}"#,
+                #"{"version":1,"preferences":{"gap":"bad"}}"#,
+                #"{"version":1,"preferences":{"plugins":["future",{"enabled":true,"locations":[]}]}}"#,
+                #"{"version":1,"preferences":{"plugins":["cpu",{"enabled":true,"locations":[],"future":{"a":1}}]}}"#,
+                #"{"version":1,"preferences":{"plugins":["cpu",{"enabled":true,"locations":[]},"cpu",{"enabled":false,"locations":[]}]}}"#,
+                #"{"version":1,"preferences":{"lines":["network",{"mark":"arrows","field":"download","future":true}]}}"#,
+                #"{"version":1,"preferences":{"future":true,"future":false}}"#,
+                "{"
+            ] {
+                let original = Data(input.utf8)
+                try original.write(to: repo.url)
+                #expect(throws: (any Error).self) { try repo.load() }
+                #expect(throws: (any Error).self) { try repo.backupForUpdate() }
+                #expect(throws: (any Error).self) { try repo.save(Preferences()) }
+                #expect(try Data(contentsOf: repo.url) == original)
+                #expect(try FileManager.default.contentsOfDirectory(atPath: repo.directory.path) == ["Preferences.json"])
+            }
+        }
+    }
+
+    @Test func incompatiblePluginIsRejectedBeforeUpdateAndOnlyRecoveredExplicitly() throws {
+        try withStore { repo in
+            try repo.save(Preferences())
+            let valid = try Data(contentsOf: repo.url)
+            try repo.backupForUpdate()
+            let backup = repo.directory.appendingPathComponent("Preferences-before-update.backup")
+            let original = Data(#"{"version":1,"preferences":{"plugins":["cpu",{"enabled":true,"locations":["menu"],"future":null}]}}"#.utf8)
+            try original.write(to: repo.url)
+
+            // A plain Codable read ignores the extra member, so it cannot alone authorize a write.
+            _ = try JSONDecoder().decode(PreferencesFile.self, from: original)
+            func expectUnsupported(_ operation: () throws -> Void) throws {
+                do {
+                    try operation()
+                    Issue.record("Unexpectedly accepted a plugin setting the v1 writer cannot preserve")
+                } catch CocoaError.fileReadUnsupportedScheme { }
+            }
+            try expectUnsupported { _ = try repo.load() }
+            try expectUnsupported { try repo.backupForUpdate() }
+            try expectUnsupported { try repo.save(Preferences()) }
+            #expect(try Data(contentsOf: repo.url) == original)
+            #expect(try Data(contentsOf: backup) == valid)
+
+            try repo.recover(Preferences())
+            #expect(try repo.load() == Preferences())
+            #expect(try Data(contentsOf: backup) == valid)
+            let files = try FileManager.default.contentsOfDirectory(at: repo.directory, includingPropertiesForKeys: nil)
+            let recovery = try #require(files.first { $0.pathExtension == "backup" && $0.lastPathComponent != backup.lastPathComponent })
+            #expect(try Data(contentsOf: recovery) == original)
+        }
+    }
+
+    @Test func legacyMissingControlsPluginsAndLineUnitsRemainWritable() throws {
+        try withStore { repo in
+            try FileManager.default.createDirectory(at: repo.directory, withIntermediateDirectories: true)
+            // The legacy line format in LayoutTests contains only mark and field.
+            // Profiles predating shelf, awake and automatic recording omit their keys entirely.
+            let original = Data(#"""
+            {"version":1,"preferences":{
+              "plugins":["wechat",{"enabled":false,"locations":["sharing"]},
+                         "cpu",{"enabled":true,"locations":["menu"]}],
+              "lines":["network",{"mark":"arrows","field":"download"}],
+              "pairs":[],"gap":6
+            }}
+            """#.utf8)
+            try original.write(to: repo.url)
+            var profile = try repo.load()
+            #expect(profile.gap == 6 && profile.pairs.isEmpty)
+            #expect(profile.isEnabled(.shelf) && !profile.isEnabled(.awake))
+            #expect(!profile.isEnabled(.wechat) && profile.clipboardRecording == nil)
+            #expect(profile.line(.network).unit == .compact)
+            #expect(profile.awakeMinutes == 0 && profile.awakeMode == .system)
+            try repo.backupForUpdate()
+            profile.island.left = IslandContent(.network, field: .download)
+            profile.island.right = IslandContent(.battery, field: .level)
+            profile.clipboardRecording = false
+            try repo.save(profile)
+            #expect(try repo.load() == profile)
+            let backup = repo.directory.appendingPathComponent("Preferences-before-update.backup")
+            #expect(try Data(contentsOf: backup) == original)
+        }
+    }
+
+    @Test func refuseLinksAndOversizedMergedOutput() throws {
+        try withStore { repo in
+            let fm = FileManager.default
+            try repo.save(Preferences())
+            let original = Data(#"{"version":1,"preferences":{"future":"\#(String(repeating: "x", count: 1_048_450))"}}"#.utf8)
+            try original.write(to: repo.url)
+            let value = try repo.load()
+            #expect(throws: (any Error).self) { try repo.save(value) }
+            #expect(try Data(contentsOf: repo.url) == original)
+
+            let target = repo.directory.appendingPathComponent("fixture")
+            try fm.moveItem(at: repo.url, to: target)
+            try fm.createSymbolicLink(at: repo.url, withDestinationURL: target)
+            #expect(throws: (any Error).self) { try repo.backupForUpdate() }
+            #expect(throws: (any Error).self) { try repo.save(value) }
+            #expect(try Data(contentsOf: target) == original)
+            #expect(try fm.destinationOfSymbolicLink(atPath: repo.url.path) == target.path)
+        }
+    }
+
+    @Test func updateBackupIsExactSingleAndExplicit() throws {
+        try withStore { repo in
+            let fm = FileManager.default
+            try repo.backupForUpdate()
+            #expect(!fm.fileExists(atPath: repo.directory.path))
+            try fm.createDirectory(at: repo.directory, withIntermediateDirectories: true)
+            let partial = Data(#"{"version":1,"preferences":{"dock":true,"gap":6,"pairs":[]}}"#.utf8)
+            try partial.write(to: repo.url)
+            try repo.backupForUpdate()
+            let backup = repo.directory.appendingPathComponent("Preferences-before-update.backup")
+            #expect(try Data(contentsOf: backup) == partial)
+            var value = try repo.load()
+            value.gap = 7
+            try repo.save(value)
+            #expect(try Data(contentsOf: backup) == partial)
+            let current = try Data(contentsOf: repo.url)
+            try repo.backupForUpdate()
+            #expect(try Data(contentsOf: backup) == current)
+            #expect(try PreferencesFile.decode(Data(contentsOf: backup)) == value)
+            #expect(try fm.contentsOfDirectory(atPath: repo.directory.path).count == 2)
+            try Data([0xff]).write(to: repo.url)
+            #expect(throws: (any Error).self) { try repo.backupForUpdate() }
+            #expect(try Data(contentsOf: backup) == current)
+            try current.write(to: repo.url)
+            try fm.removeItem(at: backup)
+            try fm.createDirectory(at: backup, withIntermediateDirectories: false)
+            #expect(throws: (any Error).self) { try repo.backupForUpdate() }
+            #expect(try Data(contentsOf: repo.url) == current)
+        }
     }
 }

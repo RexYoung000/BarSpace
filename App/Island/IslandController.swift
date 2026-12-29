@@ -89,7 +89,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         state.resizeShelf = { [weak self] in
             guard let self, self.state.phase.isOpen, !self.state.dropActive,
                   let plan = self.state.geometry else { return }
-            let frame = plan.expandedFrame(shelf: IslandShelfLayout(self.model))
+            let frame = plan.expandedFrame(shelf: IslandShelfLayout(self.model, selection: self.state.shelfGroup))
             if self.targetFrame != frame { self.resize(to: frame, animated: true) }
         }
         state.jump = { [weak self] route in
@@ -198,6 +198,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
                 return false
             }
             let success = ShelfDrop.receive(info, in: self.model.shelf)
+            if success { self.state.shelfGroup = .saved }
             self.state.dropActive = false
             // Stay open for the result, including a rejection from the store.
             if self.state.phase == .pinned { self.position(animated: false) }
@@ -290,7 +291,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         }
         let wasOpen = state.phase.isOpen
         state.phase = phase
-        if !phase.isOpen { state.dropActive = false }
+        if !phase.isOpen { state.dropActive = false; state.shelfGroup = nil }
         model.islandExpanded = phase.isOpen
         hoverGuard?.cancel()
         if phase == .open { monitorOpenHover() }
@@ -335,7 +336,7 @@ private final class IslandTrackingView: NSHostingView<IslandView> {
         } else {
             switch state.phase {
             case .resting: frame = plan.trigger
-            case .open, .pinned: frame = plan.expandedFrame(shelf: IslandShelfLayout(model))
+            case .open, .pinned: frame = plan.expandedFrame(shelf: IslandShelfLayout(model, selection: state.shelfGroup))
             case .notice: frame = plan.message
             }
         }

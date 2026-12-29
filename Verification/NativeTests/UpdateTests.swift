@@ -9,10 +9,31 @@ import Testing
     private let local = URL(string: "http://127.0.0.1:9999/appcast.xml")!
     private let key = Data(repeating: 7, count: 32).base64EncodedString()
 
+    @Test func localizedVersionsKeepDailyUpdatesDistinct() {
+        let stable = expectedLabel("0.1.5 · 稳定版", "0.1.5 · Stable")
+        let daily = expectedLabel("0.1.5 · 每日版 2", "0.1.5 · Daily 2")
+        #expect(TrackVersionDisplay.localized("0.1.5 (1)") == stable)
+        #expect(TrackVersionDisplay.localized("0.1.5 (2) Daily") == daily)
+        #expect(TrackVersionDisplay.localized("0.1.5 (3) Daily") != daily)
+        #expect(TrackVersionDisplay.localized("0.1.4") == "0.1.4")
+        #expect(TrackVersionDisplay.localized("0.1.5 (1) Daily") == "0.1.5 (1) Daily")
+    }
+
     @Test func authorLinksOpenDirectPublicProfiles() {
         #expect(AboutSettings.github.absoluteString == "https://github.com/ssdiwu")
+        #expect(AboutSettings.x.absoluteString == "https://x.com/ssdiwu")
         #expect(AboutSettings.rednote.absoluteString ==
                 "https://www.xiaohongshu.com/user/profile/5f82b0c7000000000101fd4b")
+    }
+
+    @Test func dailySelectionPreservesStableFeedAndLocalRehearsals() {
+        #expect(SoftwareUpdates.feedAddress(validated: feed.absoluteString, track: .stable) == feed.absoluteString)
+        #expect(SoftwareUpdates.feedAddress(validated: feed.absoluteString, track: .daily) ==
+                "https://raw.githubusercontent.com/ssdiwu/BarSpace/daily/updates/appcast.xml")
+        for track in UpdateTrack.allCases {
+            #expect(SoftwareUpdates.feedAddress(validated: local.absoluteString, track: track) == local.absoluteString)
+            #expect(SoftwareUpdates.feedAddress(validated: nil, track: track) == nil)
+        }
     }
 
     @Test func channelAndIdentityCannotCross() {
@@ -26,6 +47,67 @@ import Testing
         #expect(!SoftwareUpdates.accepts(channel: "rehearsal", identifier: id, feed: local, key: key))
         #expect(SoftwareUpdates.accepts(channel: "rehearsal", identifier: testID, feed: local, key: key))
         #expect(!SoftwareUpdates.accepts(channel: "rehearsal", identifier: testID, feed: feed, key: key))
+    }
+
+    @Test func releaseOrderingAndChannelsAreIndependentOfDisplayNumbers() {
+        #expect(UpdateTrack.stable.validIteration("1"))
+        #expect(!UpdateTrack.stable.validIteration("2"))
+        #expect(UpdateTrack.daily.validIteration("2"))
+        #expect(!UpdateTrack.daily.validIteration("1"))
+        #expect(!UpdateTrack.stable.accepts(rawChannel: "daily!", channel: nil, version: "9", current: 8))
+        #expect(!UpdateTrack.stable.accepts(rawChannel: "", channel: nil, version: "9", current: 8))
+        #expect(UpdateTrack.daily.accepts(rawChannel: "daily", channel: "daily", version: "9", current: 8))
+        #expect(UpdateTrack.stable.accepts(rawChannel: nil, channel: nil, version: "9", current: 8))
+        #expect(UpdateTrack.stable.channels.isEmpty)
+        #expect(UpdateTrack.daily.channels == ["daily"])
+        #expect(!UpdateTrack.stable.accepts(channel: "daily", version: "7", current: 6))
+        #expect(UpdateTrack.daily.accepts(channel: "daily", version: "7", current: 6))
+        for track in UpdateTrack.allCases {
+            #expect(track.accepts(channel: nil, version: "9", current: 7))
+            #expect(!track.accepts(channel: "other", version: "9", current: 7))
+            for build in ["6", "7", "07", "009", "8.0", "-1", "９", "8a", "Daily", ""] {
+                #expect(!track.accepts(channel: nil, version: build, current: 7))
+            }
+        }
+    }
+
+    @Test func switchingBackPersistsWithoutDowngradingOrInstalling() throws {
+        let suite = "app.barspace.test." + UUID().uuidString
+        let store = try #require(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        let original = SoftwareUpdates()
+        original.configureForVerification(store)
+        #expect(original.selected == .stable)
+        original.select(.daily)
+        #expect(original.installed == .stable && original.selected == .daily)
+        let daily = SoftwareUpdates()
+        daily.configureForVerification(store, installed: .daily)
+        #expect(daily.selected == .daily)
+        daily.select(.stable)
+        #expect(daily.installed == .daily && daily.selected == .stable)
+        #expect(daily.trackNote == L10n.text("Settings.update.waitStable"))
+        let host = AppModel()
+        defer { host.stop() }
+        daily.stageForVerification(host)
+        daily.select(.daily)
+        #expect(daily.selected == .stable && daily.trackFailure != nil)
+        let next = SoftwareUpdates()
+        next.configureForVerification(store)
+        #expect(next.selected == .stable && next.installed == .stable)
+    }
+
+    @Test func incompatiblePreferencesPreventAStagedInstall() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let repo = PreferencesRepository(directory: dir)
+        try repo.save(Preferences())
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = AppModel(sharing: SharingService(testing: true), verificationStorage: repo)
+        defer { model.stop() }
+        model.updates.stageForVerification(model)
+        let future = Data(#"{"version":10,"preferences":{"gap":5}}"#.utf8)
+        try future.write(to: repo.url, options: .atomic)
+        #expect(!model.updates.allowTermination() && !model.updates.preparing)
+        #expect(try Data(contentsOf: repo.url) == future)
     }
 
     @Test func pauseOnlyAnEnabledAuthorizedAgent() {
@@ -92,7 +174,8 @@ import Testing
 
     @Test func optionalDelegateHooksAreExposedToSparkle() {
         let service = SoftwareUpdates()
-        for selector in ["feedURLStringForUpdater:", "allowedSystemProfileKeysForUpdater:",
+        for selector in ["standardUserDriverRequestsVersionDisplayer", "allowedChannelsForUpdater:", "updater:shouldProceedWithUpdate:updateCheck:error:",
+                         "feedURLStringForUpdater:", "allowedSystemProfileKeysForUpdater:",
                          "updater:willExtractUpdate:", "updater:userDidMakeChoice:forUpdate:state:",
                          "updaterShouldRelaunchApplication:", "updater:didAbortWithError:",
                          "updater:didFinishUpdateCycleForUpdateCheck:error:",

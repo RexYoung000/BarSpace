@@ -76,6 +76,7 @@ struct IslandWings: View {
     var right: IslandContent?
     var visible = false
     var dropActive = false
+    var shelfGroup: ShelfGroup?
     var acceptsNotice: Bool { !dropActive && !phase.isOpen }
     func beginFileOffer() {
         // Replacing a short-lived notice must not leave its expiry attached to the drop.
@@ -115,7 +116,7 @@ struct IslandView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .foregroundStyle(.mint)
                 } else if expanded {
-                    let shelf = IslandShelfLayout(model)
+                    let shelf = IslandShelfLayout(model, selection: state.shelfGroup)
                     VStack(spacing: 0) {
                         controls(geometry)
                         if !model.prefs.islandItems.isEmpty { metrics.frame(height: 86) }
@@ -236,8 +237,18 @@ struct IslandShortcuts: View {
     var body: some View {
         HStack(spacing: 4) {
             if let capture {
-                tool(L10n.text("Shelf.capture"), symbol: "plus.circle.fill", action: capture)
-                    .help(L10n.text("Shelf.drag"))
+                tool(L10n.text(model.shelf.recording == nil ? "Shelf.title" : "Shelf.capture"),
+                     symbol: model.shelf.recording == nil ? "clipboard" : "plus.circle.fill", action: capture)
+                    .help(L10n.text(model.shelf.recording == nil ? "Shelf.remember" : "Shelf.drag"))
+                if let recording = model.shelf.recording {
+                    SmallIcon(L10n.text(recording ? "Shelf.pause" : "Shelf.resume"),
+                              recording ? "pause.circle" : "play.circle", size: 14) {
+                        guard model.prefs.action(.shelf, at: .island) == .shelf else { return }
+                        state.pinShelf?()
+                        model.shelf.chooseRecording(!recording)
+                    }
+                    .foregroundStyle(recording ? Color.mint : Color.secondary)
+                }
             }
             if model.prefs.action(.wipe, at: .island) == .chooseDuration {
                 tool(L10n.text("UI.island.wipe"), symbol: PluginID.wipe.symbol) {

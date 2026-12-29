@@ -2,6 +2,8 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
+On macOS 26 and later, Daily uses native Regular glass. Choose **Settings → General → Panel opacity** to adjust its background from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
+
 [Menu bar](#layout) · [Plugins](#plugins) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
 
 ## Open BarSpace for the first time
@@ -42,11 +44,13 @@ Open **Settings → Plugins → All**. Scroll down to **Official Plugins**. The 
 Hover over the notch to expand the island. On displays without a notch, turn on the floating panel in **Settings → Dynamic Island** and click the handle below the menu bar.
 
 <a id="shelf"></a>
-## Put a file aside
+## Clipboard and Shelf
 
-Drag a file from Finder to the center of the island and release it when prompted. To keep text, an image or files you’ve already copied, click **Save Clipboard**. BarSpace only reads the clipboard when you ask it to.
+In the Daily build, open **Settings → Plugins → Clipboard**. Choose automatic recording or manual capture. Only new copies after opting in are eligible. Pause at any time. Marked secrets and transient items are skipped, but ordinary text may still contain secrets. Rapid copies can be missed. The 0.1.4 stable release offers manual capture via **Clipboard Shelf → Save Clipboard**.
 
-Drag the item into the destination or click its copy button and paste. The shelf keeps references to files, so leave originals in place. **Quitting BarSpace or disabling Clipboard Shelf empties the shelf.** Hiding its entry keeps the items.
+Use **Add to Shelf** or drag in files from Finder. The island shows up to three full-width entries at once. Scroll up or down over the list, just as in Settings and the panel. Copy or drag items out. Pin a recent item to show it on the Shelf as well. Its position in Recent stays the same. When it appears in both lists, × removes it only from the current list. Files are references until you pin a recent file or request a temporary copy of a manually added file. Wait for the copy to finish before moving the original. Folders remain references.
+
+The 50 items share 1 GB of local storage. Oldest unpinned items expire first. Clearing history keeps pins and copies whose originals are missing. **Quitting BarSpace or disabling Clipboard clears all items, including pins.** The system may purge temporary files. Save important copies elsewhere. Hiding the shortcut preserves your items.
 
 <a id="wechat"></a>
 ## Paste a WeChat selection as one ZIP
@@ -85,8 +89,10 @@ If **Input / negotiated** shows **82 / 100 W**, the Mac is drawing about 82 W ag
 
 Some of the input powers the computer. Check **Battery Power** to see what reaches the battery. A positive reading means charging, a negative reading means the battery is supplying power.
 
-On supported Macs, release the charge limit slider to apply a new limit. Setting it to **100%** removes the cap. macOS decides when charging resumes.
+On supported Macs, click a charge limit or drag across the percentages and release to apply your selection. Setting it to **100%** removes the cap. macOS decides when charging resumes.
 
 ## Check for updates
+
+To move from 0.1.4 Stable to the [first Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.6), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
 
 Open **Settings → About → Check for Updates**. Before installing, retrieve your shelf items and finish any sharing, cleaning or keep-awake session. The app restarts during installation.

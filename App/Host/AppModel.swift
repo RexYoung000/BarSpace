@@ -156,25 +156,52 @@ enum SettingsLink: CaseIterable {
             do { initial = try storage.load() }
             catch { recoveryRequired = true }
         }
+        if initial.clipboardRecording == true, storage?.hasClipboardConsent != true {
+            initial.clipboardRecording = false
+        }
         prefs = initial
         sharing.open(preferences: &initial)
         prefs = initial
         sharing.onNotice = { [weak self] in self?.announce($0) }
         community.onChange = { [weak self] in self?.actions?.didSample() }
+        shelf.onChoice = { [weak self] enabled in
+            guard let self, prefs.isEnabled(.shelf), !recoveryRequired, phase != .stopped else { return false }
+            do { try repository?.authorizeClipboard(enabled) }
+            catch {
+                errorMessage = L10n.text("UI.settings.saveFailed")
+                if enabled { return false }
+            }
+            change { $0.clipboardRecording = enabled }
+            flush()
+            return !pendingSave && (repository == nil || repository?.hasClipboardConsent == enabled)
+        }
+        shelf.configure(initial.clipboardRecording, active: false)
         self.awake.onStateChange = { [weak self] in self?.actions?.didSample() }
         self.awake.validateDuration(initial.hasValidAwakeDuration)
+    }
+
+    private func refreshClipboard() {
+        shelf.configure(prefs.clipboardRecording, active: !testing && !recoveryRequired &&
+                        phase == .running && prefs.isEnabled(.shelf) && !updates.preparing)
     }
 
     func start() {
         guard phase == .idle else { return }
         phase = .running
+        refreshClipboard()
+        if !testing {
+            Task { [weak self] in
+                do { try await Task.detached(priority: .utility) { try ShelfStorage.reap() }.value }
+                catch { self?.errorMessage = L10n.text("Shelf.store.storage") }
+            }
+        }
         community.start()
         requestHistory()
         refreshStatus()
         restartSampling()
     }
     func stop() {
-        shelf.clear()
+        shelf.shutdown()
         awake.stop()
         guard phase != .stopped else { return }
         phase = .stopped
@@ -193,6 +220,7 @@ enum SettingsLink: CaseIterable {
     func suspend(displayOnly: Bool = false) {
         guard phase == .running || (phase == .suspended && self.displayOnly != displayOnly) else { return }
         phase = .suspended
+        shelf.stopRecording()
         community.stop()
         self.displayOnly = displayOnly
         chargeTask?.cancel()
@@ -206,6 +234,7 @@ enum SettingsLink: CaseIterable {
     func resume() {
         guard phase == .suspended else { return }
         phase = .running
+        refreshClipboard()
         community.start()
         displayOnly = false
         usageProblem = usage.problem
@@ -400,13 +429,19 @@ enum SettingsLink: CaseIterable {
     func updateBlocker(unavailable: Bool) -> String? {
         if unavailable || busyCharging { return L10n.text("Settings.update.busy") }
         if awake.needsStop || awake.requestingDisplaySleep { return L10n.text("Settings.update.awake") }
-        if !shelf.items.isEmpty { return L10n.text("Settings.update.shelf") }
+        if shelf.hasContentAtRiskOnUpdate() { return L10n.text("Settings.update.shelf") }
         flush()
         usage.flush()
         if pendingSave || recoveryRequired || usage.problem != nil {
             return L10n.text("Settings.update.save")
         }
         return nil
+    }
+
+    func backupBeforeUpdate() -> Bool {
+        guard !pendingSave, !recoveryRequired else { return false }
+        do { try repository?.backupForUpdate(); return true }
+        catch { return false }
     }
 
     enum AgentHandoff { case untouched, pause, blocked }
@@ -587,7 +622,10 @@ enum SettingsLink: CaseIterable {
             }
             restartSampling()
         }
-        if previous.isEnabled(.shelf) && !value.isEnabled(.shelf) { shelf.clear() }
+        if previous.isEnabled(.shelf) && !value.isEnabled(.shelf) { shelf.shutdown() }
+        if previous.isEnabled(.shelf) != value.isEnabled(.shelf) || previous.clipboardRecording != value.clipboardRecording {
+            refreshClipboard()
+        }
         actions?.changedPreferences(from: previous)
         if repository != nil && !recoveryRequired {
             pendingSave = true
@@ -614,6 +652,7 @@ enum SettingsLink: CaseIterable {
         do {
             try repository.recover(prefs)
             recoveryRequired = false
+            refreshClipboard()
             pendingSave = false
             errorMessage = nil
         } catch { errorMessage = L10n.text("UI.settings.backupFailed") }
@@ -625,8 +664,16 @@ enum SettingsLink: CaseIterable {
         catch { errorMessage = L10n.text("UI.settings.saveFailed") }
     }
 
+    #if BARSPACE_NATIVE_TESTS
+    // Observe intent before the isolated host suppresses all system writes.
+    @ObservationIgnored var onChargeSubmission: ((Int, Int) -> Void)?
+    #endif
+
     /// No writes during launch, sample refresh, view recomposition or pointer tracking.
     func commitLimit(_ value: Int, expected: Int) {
+        #if BARSPACE_NATIVE_TESTS
+        onChargeSubmission?(value, expected)
+        #endif
         guard value != expected, !busyCharging, phase == .running, prefs.isEnabled(.battery) else { return }
         guard !testing else {
             #if DEBUG
@@ -718,4 +765,15 @@ enum SettingsLink: CaseIterable {
         history = series
     }
     #endif
+}
+
+extension AppModel: ScreenshotOutput {
+    func publishScreenshot(png: Data, saveToShelf: Bool) async throws -> ScreenshotReceipt {
+        guard !testing, phase == .running, !updates.preparing else { throw CancellationError() }
+        return try await shelf.publishScreenshot(png: png, saveToShelf: saveToShelf, board: .general,
+            enabled: prefs.isEnabled(.shelf) && !recoveryRequired) { [weak self] in
+                guard let self else { return false }
+                return phase == .running && !updates.preparing
+            }
+    }
 }

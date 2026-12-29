@@ -39,9 +39,15 @@ def check():
                 values[key] = value
         for folder, key in [("App", "App.name"), ("Share", "Transfer.share.menuTitle")]:
             info = load(ROOT / folder / (language + ".lproj") / "InfoPlist.strings")
-            if folder == "App" and (info.get("CFBundleName") != "栏间" or info["CFBundleDisplayName"] != "栏间"):
-                raise ValueError(f"Incorrect system application name in {language}")
-            if info["CFBundleDisplayName"] != values[key]:
+            if folder == "App":
+                # macOS registration keeps its existing name. In-app branding follows the locale.
+                if info.get("CFBundleName") != "栏间" or info["CFBundleDisplayName"] != "栏间":
+                    raise ValueError(f"Incorrect system application name in {language}")
+                if values[key] != {"zh-Hans": "栏间", "en": "BarSpace"}[language]:
+                    raise ValueError(f"Incorrect localized application name in {language}")
+                if language == "en" and any("栏间" in value for value in values.values()):
+                    raise ValueError("Chinese application name in English interface strings")
+            elif info["CFBundleDisplayName"] != values[key]:
                 raise ValueError(f"{folder} name does not match {key} in {language}")
             for name, value in info.items():
                 values[folder + ".plist." + name] = value

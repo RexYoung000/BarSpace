@@ -171,5 +171,5 @@
 "Core.search.battery" = "充电 电源 功率 瓦数 电池健康";
 "Core.search.wipe" = "清洁 清屏 擦屏 键盘清洁 锁键盘";
 "Core.search.wechat" = "微信 聊天记录 分享 聊天压缩包 会话";
-"Core.search.shelf" = "剪贴板 收下剪贴板 暂存 文件暂存";
+"Core.search.shelf" = "剪贴板 剪切板 复制存放栏 收下剪贴板 暂存 文件暂存 历史 最近复制 自动记录 固定";
 "Core.search.awake" = "防休眠 开始防休眠 保持唤醒 防睡眠 熄屏运行 常亮";

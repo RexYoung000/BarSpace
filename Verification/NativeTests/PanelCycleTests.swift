@@ -62,7 +62,7 @@ import BarSpaceCore
                 bodies.add(view)
                 view.layoutSubtreeIfNeeded()
                 try #require(!panel.isKeyWindow && !panel.isVisible && !controller.isVisible)
-                #expect(panel.title == "栏间 · " + route.title)
+                #expect(panel.title == expectedLabel("栏间 · ", "BarSpace · ") + route.title)
                 #expect(model.panel == route)
                 #expect(panel.frame.width == 400 && panel.frame.height > 50)
                 #expect(panel.frame.minX >= bounds.minX + 5 && panel.frame.maxX <= bounds.maxX - 5)

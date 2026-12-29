@@ -89,12 +89,131 @@ import Testing
         try #require(board.setString(text, forType: .string))
     }
 
-    private func image(_ format: NSBitmapImageRep.FileType) throws -> Data {
+    @Test func confirmedScreenshotRespectsRecordingAndPinning() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally() }
+        let one = try image(.png)
+        let two = try image(.png, seed: 10)
+        let first = try await store.publishScreenshot(png: one, saveToShelf: false, board: board, enabled: true) { true }
+        #expect(first == .copied && store.items.isEmpty && board.data(forType: .png) == one)
+        store.configure(false, active: false)
+        let saved = try await store.publishScreenshot(png: one, saveToShelf: true, board: board, enabled: true) { true }
+        #expect(saved == .saved && store.items.count == 1 && !store.items[0].isRecent)
+        store.configure(true, active: false)
+        store.startRecording(on: board, interval: 0.025)
+        let pinned = try await store.publishScreenshot(png: one, saveToShelf: true, board: board, enabled: true) { true }
+        #expect(pinned == .saved && store.items.count == 1 && store.items[0].isRecent && store.items[0].isPinned)
+        let next = try await store.publishScreenshot(png: two, saveToShelf: false, board: board, enabled: true) { true }
+        #expect(next == .recorded && store.items.count == 2 && !store.items[0].isPinned)
+        try await Task.sleep(for: .milliseconds(115))
+        let earlier = try #require(store.items.last)
+        #expect((earlier.dragWriter() as? NSPasteboardItem)?.data(forType: .png) == one)
+        #expect(store.usedBytes == one.count + two.count && board.data(forType: .png) == two)
+        #expect(store.copy(earlier.id, to: board))
+        #expect(board.data(forType: .png) == one)
+        let disabled = try await store.publishScreenshot(png: two, saveToShelf: false, board: board, enabled: false) { true }
+        try await Task.sleep(for: .milliseconds(115))
+        #expect(disabled == .copied && store.items.last?.id == earlier.id)
+    }
+
+    @Test func screenshotStorageFailureKeepsOldItemsAndNewCopy() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let png = try image(.png)
+        for (enabled, bytes) in [(false, png.count * 2), (true, png.count * 2), (true, png.count - 1)] {
+            let store = ShelfStore(capacity: 1, byteLimit: bytes)
+            defer { store.shutdown() }
+            try put("keep", on: board)
+            try #require(await store.record(from: board))
+            let existing = store.items.map(\.id)
+            let status = try await store.publishScreenshot(png: png, saveToShelf: true, board: board, enabled: enabled) { true }
+            guard case let .copiedWithWarning(reason) = status else { Issue.record("Expected a copy-only warning"); return }
+            #expect(!reason.isEmpty && board.data(forType: .png) == png)
+            #expect(store.items.map(\.id) == existing && !store.items[0].isPinned)
+        }
+    }
+
+    @Test func screenshotCancellationAndConcurrentPublishAreSafe() async throws {
+        let store = ShelfStore()
+        let board = NSPasteboard.withUniqueName()
+        defer { store.shutdown(); board.releaseGlobally() }
+        try put("previous", on: board)
+        let png = try image(.png)
+        let task = Task { @MainActor in
+            try await store.publishScreenshot(png: png, saveToShelf: true, board: board, enabled: true) {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return true
+            }
+        }
+        do { _ = try await task.value; Issue.record("Cancelled task published") }
+        catch is CancellationError {}
+        #expect(board.string(forType: .string) == "previous" && store.items.isEmpty)
+
+        var concurrent: Task<ScreenshotReceipt, Error>?
+        let first = try await store.publishScreenshot(png: png, saveToShelf: true, board: board, enabled: true) {
+            if concurrent == nil {
+                concurrent = Task { @MainActor in
+                    try await store.publishScreenshot(png: png, saveToShelf: false, board: board, enabled: true) { true }
+                }
+            }
+            return true
+        }
+        #expect(first == .saved)
+        let other = try #require(concurrent)
+        do { _ = try await other.value; Issue.record("Concurrent request accepted") }
+        catch { #expect((error as NSError).domain == "BarSpace.ScreenshotOutput") }
+        store.clear()
+        store.configure(true, active: false)
+        var calls = 0
+        let stopped = try await store.publishScreenshot(png: png, saveToShelf: false, board: board, enabled: true) {
+            calls += 1
+            if calls == 2 { store.configure(false, active: false) }
+            return true
+        }
+        #expect(stopped == .copied && store.items.isEmpty && !store.hasContentAtRiskOnUpdate())
+    }
+
+    @Test func screenshotInvalidCancelledOrReplacedDoesNotPublish() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally() }
+        try put("previous", on: board)
+        let original = board.changeCount
+        let png = try image(.png)
+        for invalid in [Data(), Data(png.dropLast()), try image(.jpeg)] {
+            do {
+                _ = try await store.publishScreenshot(png: invalid, saveToShelf: true, board: board, enabled: true) { true }
+                Issue.record("Invalid image accepted")
+            } catch { #expect(!(error is CancellationError)) }
+        }
+        var checks = 0
+        do {
+            _ = try await store.publishScreenshot(png: png, saveToShelf: true, board: board, enabled: true) {
+                checks += 1
+                return checks == 1
+            }
+            Issue.record("Expected cancellation")
+        } catch is CancellationError {}
+        #expect(checks == 2 && board.changeCount == original && board.string(forType: .string) == "previous")
+        checks = 0
+        do {
+            _ = try await store.publishScreenshot(png: png, saveToShelf: true, board: board, enabled: true) {
+                checks += 1
+                if checks == 2 { board.clearContents(); board.setString("newer", forType: .string) }
+                return true
+            }
+            Issue.record("Overwrote a newer copy")
+        } catch { #expect(board.string(forType: .string) == "newer") }
+        #expect(store.items.isEmpty && !store.hasContentAtRiskOnUpdate())
+    }
+
+    private func image(_ format: NSBitmapImageRep.FileType, seed: Int = 0) throws -> Data {
         let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 1,
             bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
             bytesPerRow: 6, bitsPerPixel: 24))
         let pixels = try #require(bitmap.bitmapData)
-        for i in 0..<6 { pixels[i] = UInt8(i * 30) }
+        for i in 0..<6 { pixels[i] = UInt8(i * 30 + seed) }
         return try #require(bitmap.representation(using: format, properties: [:]))
     }
 
@@ -134,7 +253,7 @@ import Testing
         #expect(store.items.isEmpty && board.string(forType: .string) == text)
     }
 
-    @Test func imagesKeepTheDeclaredFormatAndDoNotFallBackToTextOnFailure() throws {
+    @Test func imagesKeepTheDeclaredFormatAndDoNotFallBackToTextOnFailure() async throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let store = ShelfStore()
@@ -148,6 +267,8 @@ import Testing
             try #require(store.capture(from: board))
             let item = try #require(store.items.first)
             #expect(item.kind == .image && item.fileURL == nil)
+            let preview = await item.thumbnail()
+            #expect(preview != nil && (preview?.width ?? 0) <= 160)
             #expect(item.title == L10n.format("Shelf.store.image", 2, 1))
             try put("replacement", on: board)
             try #require(store.copy(item.id, to: board))
@@ -245,28 +366,30 @@ import Testing
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let store = ShelfStore()
-        try withFiles(21) { urls in
+        try withFiles(51) { urls in
             try #require(board.writeObjects(urls.map { $0 as NSURL }))
             #expect(!store.capture(from: board))
             #expect(store.items.isEmpty)
-            #expect(store.message == L10n.format("Shelf.store.full", 20))
-            try #require(store.acceptFiles(Array(urls.prefix(20)) + [urls[0]]))
+            #expect(store.message == L10n.format("Shelf.store.full", 50))
+            try #require(store.acceptFiles(Array(urls.prefix(50)) + [urls[0]]))
             let full = store.items.map(\.id)
-            try #require(full.count == 20)
-            #expect(!store.acceptFiles([urls[20], urls[19]]))
+            try #require(full.count == 50)
+            #expect(store.items.allSatisfy { $0.isPinned && !$0.hasBackup })
+            #expect(store.usedBytes == 0)
+            #expect(!store.acceptFiles([urls[50], urls[49]]))
             #expect(store.items.map(\.id) == full)
             try put("overflow", on: board)
             #expect(!store.capture(from: board))
             #expect(store.items.map(\.id) == full)
-            try #require(store.acceptFiles([urls[19]]))
-            #expect(store.items.first?.id == full[19] && store.message == nil)
+            try #require(store.acceptFiles([urls[49]]))
+            #expect(store.items.first?.id == full[49] && store.message == nil)
             store.remove(full[0])
             try #require(store.capture(from: board))
-            #expect(store.items.first?.title == "overflow" && store.items.count == 20)
+            #expect(store.items.first?.title == "overflow" && store.items.count == 50)
         }
     }
 
-    @Test func protectedMarkersOnAnotherItemBlockTheEntireCapture() throws {
+    @Test func protectedMarkersOnAnotherItemBlockTheEntireCapture() async throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let store = ShelfStore()
@@ -282,6 +405,9 @@ import Testing
             let batch: [any NSPasteboardWriting] = ["other" as NSString, marked]
             try #require(board.writeObjects(batch))
             let generation = board.changeCount
+            let recorded = await store.record(from: board)
+            #expect(!recorded)
+            #expect(store.items.map(\.id) == ids && board.changeCount == generation)
             #expect(!store.capture(from: board))
             #expect(store.message == L10n.text("Shelf.store.protected"))
             #expect(store.items.map(\.id) == ids && board.changeCount == generation)
@@ -292,30 +418,450 @@ import Testing
         #expect(store.items.map(\.id) == ids)
     }
 
-    @Test func textAndImagesShareTheByteBudgetAndRemovalReleasesIt() throws {
+    @Test func largeTextHasNoSeparateMiBLimitAndRoundTripsExactly() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let store = ShelfStore()
-        let block = String(repeating: "a", count: 1_024 * 1_024 - 1)
-        try put(block + "é", on: board)
-        #expect(!store.capture(from: board))
-        #expect(store.message == L10n.format("Shelf.store.textSize", 1))
-        for digit in "0123456789abcdef" {
-            try put(block + String(digit), on: board)
-            try #require(store.capture(from: board))
-        }
-        let full = store.items.map(\.id)
-        try #require(full.count == 16)
+        let text = String(repeating: "a", count: 1_024 * 1_024 - 1) + "é"
+        try put(text, on: board)
         try #require(store.capture(from: board))
-        #expect(store.items.map(\.id) == full)
+        let item = try #require(store.items.first)
+        #expect(item.isPinned && store.usedBytes == text.utf8.count)
+        try put("replacement", on: board)
+        try #require(store.copy(item.id, to: board))
+        #expect(board.data(forType: .string) == Data(text.utf8))
+    }
+
+    @Test func textAndImagesShareTheByteBudgetAndRemovalReleasesIt() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
         let png = try image(.png)
+        let store = ShelfStore(byteLimit: png.count + 2)
+        try put("é", on: board)
+        try #require(store.capture(from: board))
+        try put(String(repeating: "a", count: png.count), on: board)
+        try #require(store.capture(from: board))
+        let full = store.items.map(\.id)
+        try #require(full.count == 2)
+        try #require(store.capture(from: board))
+        #expect(store.items.map(\.id) == full && store.usedBytes == png.count + 2)
         board.clearContents()
         try #require(board.setData(png, forType: .png))
         #expect(!store.capture(from: board))
-        #expect(store.message == L10n.format("Shelf.store.totalSize", 16))
-        #expect(store.items.map(\.id) == full)
+        let size = ByteCountFormatter.string(fromByteCount: Int64(png.count + 2), countStyle: .file)
+        #expect(store.message == L10n.format("Shelf.store.totalSize", size))
+        #expect(store.items.map(\.id) == full && store.usedBytes == png.count + 2)
         store.remove(full[0])
+        #expect(store.usedBytes == 2)
         try #require(store.capture(from: board))
         #expect(store.items.first?.kind == .image && store.message == nil)
+        #expect(store.usedBytes == png.count + 2)
+        store.clear()
+        #expect(store.usedBytes == 0)
+    }
+
+    private func waitFor(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
+        try #require(condition())
+    }
+
+    private func record(_ text: String, on board: NSPasteboard, into store: ShelfStore) async throws {
+        try put(text, on: board)
+        let generation = board.changeCount
+        let accepted = await store.record(from: board)
+        try #require(accepted)
+        #expect(board.changeCount == generation)
+    }
+
+    @Test func historyDeduplicatesByContentAndRotatesOnlyTheOldestUnpinnedItem() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore(capacity: 3)
+        defer { store.shutdown(); board.releaseGlobally() }
+        try put("manual", on: board)
+        try #require(store.capture(from: board))
+        let manual = try #require(store.items.first)
+        try #require(manual.isPinned)
+        try await record("same\none", on: board, into: store)
+        let first = try #require(store.items.first { !$0.isPinned })
+        try await record("same\ntwo", on: board, into: store)
+        try #require(store.items.count == 3)
+        let bytes = store.usedBytes
+        try await record("same\none", on: board, into: store)
+        #expect(store.items.filter(\.isRecent).first?.id == first.id)
+        #expect(store.items.count == 3 && store.usedBytes == bytes)
+        try await record("new", on: board, into: store)
+        let history = store.items.filter(\.isRecent)
+        try #require(history.count == 2)
+        #expect(history[0].title == "new" && history[1].id == first.id)
+        #expect(store.items.filter(\.isPinned).map(\.id) == [manual.id])
+        store.togglePin(first.id)
+        store.clearHistory()
+        #expect(Set(store.items.map(\.id)) == Set([manual.id, first.id]))
+        #expect(store.items.allSatisfy { $0.isPinned })
+        store.togglePin(first.id)
+        store.clearHistory()
+        #expect(store.items.map(\.id) == [manual.id] && store.usedBytes == 6)
+        #expect(board.string(forType: .string) == "new")
+    }
+
+    @Test func pinKeepsRecentOrderAndCountsOnePayloadAcrossBothGroups() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let model = AppModel()
+        let store = model.shelf
+        defer { model.stop(); board.releaseGlobally() }
+        store.chooseRecording(true)
+        for item in ["first", "second", "third", "fourth"] {
+            try await record(item, on: board, into: store)
+        }
+        let ids = store.items.map(\.id)
+        let bytes = store.usedBytes
+        let target = ids[1]
+        store.togglePin(target)
+        let layout = IslandShelfLayout(model)
+        #expect(layout.group == .history && layout.entries.map(\.id) == ids)
+        #expect(layout.entries[1].isPinned && layout.entries[1].isRecent)
+        #expect(IslandShelfLayout(model, selection: .saved).entries.map(\.id) == [target])
+        #expect(store.items.count == 4 && store.usedBytes == bytes)
+        store.togglePin(target)
+        #expect(store.items.filter(\.isRecent).map(\.id) == ids && !store.items[1].isPinned)
+        store.togglePin(target)
+        store.remove(target, from: .saved)
+        #expect(store.items.filter(\.isRecent).map(\.id) == ids && !store.items[1].isPinned)
+        store.togglePin(target)
+        store.remove(target, from: .history)
+        #expect(store.items[1].isPinned && !store.items[1].isRecent)
+        try await record("third", on: board, into: store)
+        #expect(store.items.first?.id == target && store.items.first?.isRecent == true)
+        #expect(store.items.first?.isPinned == true && store.usedBytes == bytes)
+        let visible = store.clearableIDs(historyOnly: true)
+        #expect(visible.count == 4)
+        #expect(store.confirmClear(historyOnly: true, ids: visible))
+        #expect(store.items.map(\.id) == [target] && store.items.filter(\.isRecent).isEmpty)
+        #expect(store.items.first?.isPinned == true && store.usedBytes == 5)
+        try #require(store.copy(target, to: board))
+        #expect(board.string(forType: .string) == "third")
+    }
+
+    @Test func pinnedRecentSurvivesRotationAndIsChargedOnce() async throws {
+        let store = ShelfStore(capacity: 2, byteLimit: 6)
+        let board = NSPasteboard.withUniqueName()
+        defer { store.shutdown(); board.releaseGlobally() }
+        try await record("abc", on: board, into: store)
+        let id = try #require(store.items.first?.id)
+        store.togglePin(id)
+        try await record("def", on: board, into: store)
+        try await record("ghi", on: board, into: store)
+        #expect(store.items.filter(\.isRecent).map(\.title) == ["ghi", "abc"])
+        #expect(store.items.filter(\.isPinned).map(\.id) == [id] && store.usedBytes == 6)
+        store.clearHistory()
+        #expect(store.items.first?.isRecent == false && store.usedBytes == 3)
+    }
+
+    @Test func byteRotationIsAtomicWhenProtectedItemsLeaveTooLittleSpace() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore(byteLimit: 8)
+        defer { store.shutdown(); board.releaseGlobally() }
+        try put("é", on: board)
+        try #require(store.capture(from: board))
+        try await record("abc", on: board, into: store)
+        try await record("def", on: board, into: store)
+        let full = store.items.map(\.id)
+        try #require(full.count == 3 && store.usedBytes == 8)
+        try put("1234567", on: board)
+        let accepted = await store.record(from: board)
+        #expect(!accepted)
+        #expect(store.items.map(\.id) == full && store.usedBytes == 8)
+        try await record("1234", on: board, into: store)
+        #expect(store.items.filter(\.isPinned).map(\.title) == ["é"])
+        #expect(store.items.filter(\.isRecent).map(\.title) == ["1234"])
+        #expect(store.usedBytes == 6)
+    }
+
+    @Test func automaticImageBecomesOneProtectedItemWhenManuallyCaptured() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally() }
+        let png = try image(.png)
+        try #require(board.setData(png, forType: .png))
+        let recorded = await store.record(from: board)
+        try #require(recorded)
+        let imageItem = try #require(store.items.first)
+        #expect(imageItem.kind == .image && !imageItem.isPinned)
+        try #require(store.capture(from: board))
+        #expect(store.items.count == 1 && store.items.first?.isPinned == true && store.items.first?.isRecent == true)
+        store.clearHistory()
+        #expect(store.items.first?.isRecent == false)
+        #expect(store.items.map(\.id) == [imageItem.id] && store.usedBytes == png.count)
+        try #require(store.copy(imageItem.id, to: board))
+        #expect(board.data(forType: .png) == png)
+    }
+
+    @Test func timerSkipsExistingAndPausedContentsAndStopsAtShutdown() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally() }
+        #expect(store.recording == nil)
+        try put("before", on: board)
+        store.startRecording(on: board, interval: 0.025)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.items.isEmpty)
+        try put("first", on: board)
+        try await waitFor { store.items.first?.title == "first" }
+        let choice = store.recording
+        store.stopRecording()
+        #expect(store.recording == choice)
+        try put("paused", on: board)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.items.map(\.title) == ["first"])
+        store.startRecording(on: board, interval: 0.025)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.items.map(\.title) == ["first"])
+        try put("next", on: board)
+        try await waitFor { store.items.first?.title == "next" }
+        #expect(store.items.map(\.title) == ["next", "first"])
+        #expect(store.items.allSatisfy { !$0.isPinned })
+        store.chooseRecording(false)
+        #expect(store.recording == false)
+        try put("opted out", on: board)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.items.map(\.title) == ["next", "first"])
+        store.startRecording(on: board, interval: 0.025)
+        try put("resumed", on: board)
+        try await waitFor { store.items.first?.title == "resumed" }
+        store.shutdown()
+        #expect(store.items.isEmpty && store.usedBytes == 0)
+        try put("after", on: board)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.items.isEmpty && board.string(forType: .string) == "after")
+    }
+
+    @Test func onlyTheStoresOwnCopyGenerationIsIgnored() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally() }
+        try put("fixture", on: board)
+        try #require(store.capture(from: board))
+        let saved = try #require(store.items.first)
+        store.startRecording(on: board, interval: 0.025)
+        try put("external", on: board)
+        try await waitFor { store.items.contains { $0.title == "external" } }
+        try #require(store.copy(saved.id, to: board))
+        let generation = board.changeCount
+        // Removing the source makes accidental recapture visible even with deduplication.
+        store.remove(saved.id)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(board.changeCount == generation && board.string(forType: .string) == "fixture")
+        #expect(store.items.map(\.title) == ["external"])
+        try put("fixture", on: board)
+        try await waitFor { store.items.first?.title == "fixture" }
+        #expect(store.items.count == 2 && store.items.first?.isPinned == false)
+    }
+
+    private func fixtureFile(_ data: Data) throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try data.write(to: file, options: .withoutOverwriting)
+        return file
+    }
+
+    @Test func cancellingManualBackupPreservesTheReferenceAndAllowsRetry() async throws {
+        let bytes = Data(repeating: 0x41, count: 256 * 1_024)
+        let url = try fixtureFile(bytes)
+        let store = ShelfStore()
+        defer { store.shutdown(); try? FileManager.default.removeItem(at: url) }
+        try #require(store.acceptFiles([url]))
+        let item = try #require(store.items.first)
+        try #require(item.isPinned && !item.hasBackup && store.usedBytes == 0)
+        store.saveBackup(item.id)
+        try #require(store.pinningID == item.id)
+        #expect((0.0...1.0).contains(store.pinProgress))
+        store.cancelPin()
+        try await waitFor { store.pinningID == nil }
+        try await Task.sleep(for: .milliseconds(150))
+        let cancelled = try #require(store.items.first)
+        #expect(cancelled.id == item.id && cancelled.isPinned && !cancelled.hasBackup)
+        #expect(cancelled.fileURL == item.fileURL && store.usedBytes == 0)
+        #expect(cancelled.dragWriter() != nil)
+        store.saveBackup(item.id)
+        try await waitFor { store.pinningID == nil && store.items.first?.hasBackup == true }
+        #expect(store.items.map(\.id) == [item.id] && store.usedBytes == bytes.count)
+        store.remove(item.id)
+        #expect(store.items.isEmpty && store.usedBytes == 0)
+        let original = try Data(contentsOf: url)
+        #expect(original == bytes)
+    }
+
+    @Test func cancelledHistoryPinStaysUnpinnedAndNormalUnpinReleasesTheBackup() async throws {
+        let bytes = Data("cancel then retry".utf8)
+        let url = try fixtureFile(bytes)
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer {
+            store.shutdown()
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: url)
+        }
+        try #require(board.writeObjects([url as NSURL]))
+        let recorded = await store.record(from: board)
+        try #require(recorded)
+        let item = try #require(store.items.first)
+        store.togglePin(item.id)
+        try #require(store.pinningID == item.id)
+        store.cancelPin()
+        try await waitFor { store.pinningID == nil }
+        let cancelled = try #require(store.items.first)
+        #expect(cancelled.id == item.id && !cancelled.isPinned && !cancelled.hasBackup)
+        #expect(store.usedBytes == 0)
+        store.togglePin(item.id)
+        try await waitFor { store.pinningID == nil && store.items.first?.hasBackup == true }
+        let backup = try #require(store.items.first?.fileURL)
+        try #require(backup != item.fileURL && store.usedBytes == bytes.count)
+        store.togglePin(item.id)
+        let reference = try #require(store.items.first)
+        #expect(!reference.isPinned && !reference.hasBackup && !reference.isOrphan)
+        #expect(reference.fileURL == item.fileURL && store.usedBytes == 0)
+        try await waitFor { !FileManager.default.fileExists(atPath: backup.path) }
+        store.clearHistory()
+        #expect(store.items.isEmpty)
+        let original = try Data(contentsOf: url)
+        #expect(original == bytes)
+    }
+
+    @Test func unpinningAfterOriginalDeletionProtectsTheOnlyRemainingCopy() async throws {
+        let bytes = Data("fixture file".utf8)
+        let url = try fixtureFile(bytes)
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore(capacity: 1)
+        defer {
+            store.shutdown()
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: url)
+        }
+        try #require(board.writeObjects([url as NSURL]))
+        let recorded = await store.record(from: board)
+        try #require(recorded)
+        let item = try #require(store.items.first)
+        try #require(item.kind == .file && !item.isPinned && !item.hasBackup)
+        #expect(store.usedBytes == 0)
+        store.togglePin(item.id)
+        try await waitFor { store.pinningID == nil && store.items.first?.hasBackup == true }
+        try #require(store.items.first?.isPinned == true && store.usedBytes == bytes.count)
+        #expect(store.items.first?.isRecent == true && store.items.count == 1)
+        try FileManager.default.removeItem(at: url)
+        store.togglePin(item.id)
+        let orphan = try #require(store.items.first)
+        try #require(orphan.id == item.id && orphan.isOrphan && orphan.hasBackup && !orphan.isPinned)
+        store.clearHistory()
+        try put("would evict an ordinary history item", on: board)
+        let accepted = await store.record(from: board)
+        #expect(!accepted)
+        #expect(store.items.map(\.id) == [item.id] && store.usedBytes == bytes.count)
+        try #require(store.copy(item.id, to: board))
+        let value = try #require(board.string(forType: .fileURL))
+        let backup = try #require(URL(string: value))
+        try #require(backup.isFileURL && (backup.host ?? "").isEmpty)
+        try #require(backup.path != url.path && backup == orphan.fileURL)
+        let restored = try Data(contentsOf: backup)
+        #expect(restored == bytes)
+        board.clearContents()
+        store.shutdown()
+        #expect(store.items.isEmpty && store.usedBytes == 0)
+        try await waitFor { !FileManager.default.fileExists(atPath: backup.path) }
+    }
+
+    @Test func publishedFileCanStillBePastedAfterUnpinAndRemoval() async throws {
+        let bytes = Data("published fixture".utf8)
+        let file = try fixtureFile(bytes)
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally(); try? FileManager.default.removeItem(at: file) }
+        try #require(store.acceptFiles([file]))
+        let id = try #require(store.items.first?.id)
+        store.saveBackup(id)
+        try await waitFor { store.pinningID == nil && store.items.first?.hasBackup == true }
+        let copied = await store.copyCurrent(id, to: board)
+        try #require(copied)
+        store.togglePin(id)
+        store.remove(id)
+        let path = try #require(board.string(forType: .fileURL))
+        let published = try #require(URL(string: path))
+        #expect(published != file && store.usedBytes == bytes.count)
+        #expect(store.items.isEmpty && store.hasContentAtRiskOnUpdate())
+        #expect(try Data(contentsOf: published) == bytes)
+        try put("replace", on: board)
+        #expect(!store.hasContentAtRiskOnUpdate())
+        try #require(store.capture(from: board))
+        #expect(!FileManager.default.fileExists(atPath: published.path))
+        #expect(try Data(contentsOf: file) == bytes)
+    }
+
+    @Test func clipboardDecisionNeedsBothPreferenceAndConsent() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repo = PreferencesRepository(directory: directory)
+        func launch() -> AppModel {
+            AppModel(sharing: SharingService(testing: true), verificationStorage: repo)
+        }
+        let first = launch()
+        #expect(first.shelf.recording == nil && !repo.hasClipboardConsent)
+        first.shelf.chooseRecording(true)
+        first.stop()
+        #expect(try repo.load().clipboardRecording == true && repo.hasClipboardConsent)
+        let second = launch()
+        #expect(second.shelf.recording == true)
+        second.shelf.chooseRecording(false)
+        second.stop()
+        #expect(try repo.load().clipboardRecording == false && !repo.hasClipboardConsent)
+        var stale = try repo.load()
+        stale.clipboardRecording = true
+        try repo.save(stale)
+        let last = launch()
+        defer { last.stop() }
+        #expect(last.shelf.recording == false)
+    }
+
+    @Test func failedPauseRemainsVisibleUntilRetried() async throws {
+        let store = ShelfStore()
+        let board = NSPasteboard.withUniqueName()
+        defer { store.shutdown(); board.releaseGlobally() }
+        store.startRecording(on: board, interval: 0.025)
+        store.onChoice = { _ in false }
+        store.chooseRecording(false)
+        store.dismissMessage()
+        try put("must not record", on: board)
+        try await Task.sleep(for: .milliseconds(140))
+        #expect(store.items.isEmpty && store.failedChoice == false)
+        #expect(store.message == L10n.text("Shelf.pauseFailed"))
+        try #require(store.capture(from: board))
+        let pinned = store.items.map(\.id)
+        try await record("new history", on: board, into: store)
+        let stale = store.clearableIDs(historyOnly: true)
+        try await record("another item", on: board, into: store)
+        #expect(!store.confirmClear(historyOnly: true, ids: stale))
+        let valid = store.clearableIDs(historyOnly: true)
+        #expect(valid.count == 2 && store.confirmClear(historyOnly: true, ids: valid))
+        #expect(store.items.map(\.id) == pinned && store.failedChoice == false)
+        #expect(store.confirmClear(historyOnly: false, ids: pinned))
+        try put("still paused", on: board)
+        try await Task.sleep(for: .milliseconds(160))
+        #expect(store.items.isEmpty && store.message == L10n.text("Shelf.pauseFailed"))
+        store.onChoice = { _ in true }
+        store.chooseRecording(false)
+        #expect(store.message == nil && store.failedChoice == nil)
+    }
+
+    @Test func privateShareOutputDoesNotEnterHistory() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("BarSpace/Transfers/Items/fixture")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("fixture.zip")
+        try Data("fixture".utf8).write(to: file)
+        let board = NSPasteboard.withUniqueName()
+        let store = ShelfStore()
+        defer { store.shutdown(); board.releaseGlobally() }
+        try #require(board.writeObjects([file as NSURL]))
+        let ok = await store.record(from: board)
+        #expect(!ok && store.items.isEmpty)
     }
 }
