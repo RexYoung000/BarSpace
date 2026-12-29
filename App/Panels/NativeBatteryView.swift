@@ -397,7 +397,8 @@ import BarSpaceCore
     override var wantsUpdateLayer: Bool { true }
 
     func invalidateAppearance() {
-        runs.removeAll()
+        // Resolve fonts again, but keep bounded, uncolored runs. A different
+        // font descriptor cannot hit an old run because the font is in the key.
         masks.removeAll()
         fonts.removeAll()
         invalidateImages()
@@ -413,8 +414,12 @@ import BarSpaceCore
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        invalidateAppearance()
+        // Text runs take their fill from the drawing context. A theme switch
+        // keeps their metrics while symbols and colored images are rebuilt.
+        masks.removeAll()
+        invalidateImages()
     }
+
     private var colorObservation: NSKeyValueObservation?
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -427,7 +432,7 @@ import BarSpaceCore
         alignBacking()
     }
 
-    // Repaint all three stores in the new destination space together, before
+    // Repaint all stores in the new destination space together, before
     // Core Animation converts and retains the old images at transaction commit.
     private func alignBacking() {
         guard let window, let layer, let previous else { return }

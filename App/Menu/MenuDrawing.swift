@@ -330,7 +330,7 @@ private struct StripRow {
         if textChanged(from: old, to: new) { return true }
         switch mark {
         case .power: return old.menuSupply != new.menuSupply
-        case .sparkline: return past[sparkField].suffix(22) != recent[sparkField].suffix(22)
+        case .sparkline: return sparkChanged(from: past, to: recent)
         case .rings:
             for part in [style.dial.outer, style.dial.inner] {
                 if case .field(let field) = part, old.fraction(field) != new.fraction(field) { return true }
@@ -442,11 +442,31 @@ private struct StripRow {
         }
     }
 
+    private func sparkSamples(_ history: History) -> ArraySlice<History.Sample> {
+        let entries = history[sparkField].suffix(22)
+        guard let latest = entries.last, let prior = entries.dropLast().last, latest.connects(to: prior) else {
+            return []
+        }
+        return entries
+    }
+
+    // Slots are spaced by index. Time only changes the image when it changes
+    // a connection. Still compare every displayed value, including gaps.
+    private func sparkChanged(from past: History, to recent: History) -> Bool {
+        let a = sparkSamples(past), b = sparkSamples(recent)
+        guard a.count == b.count else { return true }
+        for (i, j) in zip(a.indices, b.indices) {
+            if a[i].value != b[j].value { return true }
+            if i > a.startIndex, a[i].connects(to: a[i - 1]) != b[j].connects(to: b[j - 1]) { return true }
+        }
+        return false
+    }
+
     private func spark(in rect: CGRect, ink: NSColor, history: History) {
         let field = sparkField
-        let entries = history[field].suffix(22)
+        let entries = sparkSamples(history)
         let area = rect.insetBy(dx: 0.5, dy: combined ? 1.25 : 3.5)
-        guard let latest = entries.last, let prior = entries.dropLast().last, latest.connects(to: prior) else {
+        guard !entries.isEmpty else {
             Self.text("—", frame: rect, size: 9, ink: ink)
             return
         }

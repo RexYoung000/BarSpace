@@ -15,6 +15,8 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
+**[0.1.5 (2) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.14)** · Choose Daily in Settings → About and check for updates to try scrolling in the island and glass opacity down to 30%.
+
 **[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
 
 <p align="center">
@@ -64,5 +66,7 @@ To propose a plugin, describe the task, where its controls belong and which perm
 ## License
 
 BarSpace is source-available. The [license](LICENSE) permits personal, noncommercial use, local builds, modifications and community contributions. Commercial use and public redistribution of the app or derivative builds require separate permission, including for free downloads. The Chinese license text governs.
+
+**NO CLAUDE** — Section 1.1 of the [BarSpace Source License 1.1](LICENSE) excludes Anthropic, its affiliates, their representatives acting on their behalf and their systems operating for their benefit. This includes scraping, training and evaluation. Independent users may still choose tools such as Claude Code for their own purposes within the existing license.
 
 Contributors retain copyright and grant permission for paid distribution under the [contributor agreement](CLA.md). See [third-party notices](THIRD_PARTY_NOTICES.md), [sources and distribution](doc/SOURCES_AND_DISTRIBUTION.md) and the [license review](doc/LICENSING_AUDIT.md).

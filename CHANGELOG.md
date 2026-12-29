@@ -1,5 +1,13 @@
 # BarSpace · 栏间
 
+## 0.1.5 (2) Daily · 每日版
+
+- Scroll Recents or the Shelf with the pointer over a row, a button or the group header. The island routes the wheel event to the visible list without taking keyboard focus.
+- On macOS 26 or later, set panel and expanded island glass opacity from 30% to 100%. The setting leaves text, icons and charts unchanged.
+- Reduce repeated work when updating graphs, preparing the battery panel and checking network interfaces. Community plugin manifests must use UTF-8.
+
+灵动岛收到滚轮事件时，按指针位置滚动「最近复制」或「存放栏」当前列表。macOS 26 及以上的面板和展开灵动岛支持 30% 至 100% 的玻璃不透明度，前景文字、图标和图表保持不变。减少曲线刷新、电池面板准备和网卡采样时的重复工作。社区插件清单按 UTF-8 校验。
+
 ## 0.1.5 Stable · 稳定版
 
 - Choose manual clipboard capture or opt in to recent history. Pin items without removing them from Recents.

@@ -1,10 +1,42 @@
 import Testing
 import Foundation
+import Darwin
 import BarSpaceCore
 @testable import BarSpaceSystem
 
-@Suite("状态计数与真机读数")
-struct SamplingTests {
+extension SamplingTests {
+    @Test func historyWindowPreservesBoundaryAndPreviousSnapshot() {
+        var readings = Readings()
+        var history = History()
+        let all = Set(PluginID.metrics)
+        for t in 0...60 {
+            readings[.watts] = t == 30 ? nil : Double(t)
+            history.add(readings, at: Double(t), enabled: all)
+        }
+        let old = history
+        history.add(readings, at: 61, enabled: [.battery])
+        #expect(Set(old.table.keys) == Set(History.tracked))
+        #expect(old[.watts].first == .init(0, 0))
+        #expect(old[.watts].count == 61)
+        #expect(Set(history.table.keys) == [.level, .watts])
+        #expect(history[.watts].first == .init(1, 1))
+        #expect(history[.watts][29] == .init(30, nil))
+        let stable = history
+        history.add(readings, at: .nan, enabled: [])
+        #expect(history == stable)
+        history.add(readings, at: 67, enabled: [.battery])
+        #expect(history[.watts].first?.time == 7)
+        history.add(readings, at: 73.01, enabled: [.battery])
+        #expect(history[.watts] == [.init(73.01, 60)])
+        readings[.watts] = 0
+        history.add(readings, at: 73.01, enabled: [.battery])
+        #expect(history[.watts] == [.init(73.01, 0)])
+        history.add(readings, at: 45, enabled: [.battery])
+        #expect(history[.watts] == [.init(45, 0)])
+        history.add(readings, at: 46, enabled: [])
+        #expect(history.table.isEmpty)
+    }
+
     @Test func invalidSignedPowerStillUsesUnsignedFallback() {
         var calls = 0
         func read() -> Double? { calls += 1; return 12 }
@@ -29,45 +61,6 @@ struct SamplingTests {
             #expect(LivePower.corroboratingCurrent(value, read: read) == -4.25)
         }
         #expect(count == 6)
-    }
-
-    @Test func differential() {
-        var counter = CounterSampler()
-        #expect(counter.update(["en0": .init(10, 30)], at: 1) == nil)
-        #expect(counter.update(["en0": .init(30, 60)], at: 3) == .init(10, 15))
-        #expect(counter.update(["en0": .init(100, 160)], at: 500) == nil)
-        #expect(counter.update(["en0": .init(1, 1), "en2": .init(200, 100)], at: 501) == nil)
-        #expect(counter.update(["en2": .init(220, 160)], at: 502) == .init(20, 60))
-        #expect(counter.update([:], at: 503) == .init())
-        #expect(counter.total == .init(40, 90))
-    }
-
-    @Test func disablingAndSuspendingHaveDifferentEffectsOnTotals() {
-        var counter = CounterSampler()
-        _ = counter.update(["en0": .init(8, 21)], at: 1)
-        _ = counter.update(["en0": .init(28, 51)], at: 2)
-        #expect(counter.total == .init(20, 30))
-        counter.resetBaseline()
-        let firstAwake = counter.update(["en0": .init(1000, 5010)], at: 3)
-        #expect(firstAwake == nil && counter.total == .init(20, 30))
-        _ = counter.update(["en0": .init(1012, 5019)], at: 4)
-        #expect(counter.total == .init(32, 39))
-        counter.endSession()
-        let afterRestart = counter.update(["en0": .init(2112, 9312)], at: 5)
-        #expect(afterRestart == nil && counter.total == .init(0, 0))
-        let second = counter.update(["en0": .init(2113, 9356)], at: 6)
-        #expect(second == .init(1, 44) && counter.total == .init(1, 44))
-    }
-
-    @Test func cpu() throws {
-        var meter = CPUSampler()
-        #expect(meter.update(.init(user: 25, system: 10, idle: 35, nice: 0)) == nil)
-        let next = meter.update(.init(user: 55, system: 30, idle: 84, nice: 1))
-        let load = try #require(next)
-        #expect(load.user == 31)
-        #expect(load.system == 20)
-        #expect(load.used == 51)
-        #expect(load.idle == 49)
     }
 
     @Test func health() throws {
@@ -363,7 +356,19 @@ struct SamplingTests {
         #expect(sample.battery.state == .charging && sample[.watts] == 7.2)
     }
 
+    private func hardwareModel() -> String? {
+        var bytes = [UInt8](repeating: 0, count: 256)
+        var length = bytes.count
+        guard sysctlbyname("hw.model", &bytes, &length, nil, 0) == 0,
+              (2...bytes.count).contains(length), bytes[length - 1] == 0 else { return nil }
+        return String(bytes: bytes.prefix(length - 1), encoding: .ascii)
+    }
+
     @Test func realMac() async throws {
+        // Only a recognized guest model changes the expectation. Missing counters alone never do.
+        let model = hardwareModel() ?? "unknown"
+        let isVirtualMac = model.wholeMatch(of: /VirtualMac[0-9]+,[0-9]+/) != nil
+        print("realMac hw.model=\(model) isVirtualMac=\(isVirtualMac)")
         let sampler = SystemSampler()
         let empty = await sampler.sample([])
         #expect(empty.values.isEmpty)
@@ -386,7 +391,22 @@ struct SamplingTests {
         #expect((observation[.memoryUsed] ?? 0) > 0)
         #expect((observation[.diskFree] ?? 0) > 0)
         #expect(observation[.upload] != nil)
-        #expect(observation[.diskRead] != nil)
+        if isVirtualMac {
+            for sample in [first, observation] {
+                #expect(sample[.diskRead] == nil)
+                #expect(sample[.diskWrite] == nil)
+                #expect(sample.unavailable[.disk] == L10n.text("Core.sampler.diskIO"))
+                #expect(sample.string(.diskRead) == "—")
+                #expect(sample.string(.diskWrite) == "—")
+                let capacity = try #require(sample.diskCapacity)
+                let free = try #require(sample[.diskFree])
+                #expect(capacity.isFinite && free > 0 && free <= capacity)
+                #expect(sample[.diskUsed] == capacity - free)
+            }
+        } else {
+            #expect(observation[.diskRead] != nil)
+            #expect(observation[.diskWrite] != nil)
+        }
         print("本机读数", PluginID.metrics.map { id in
             id.title + " " + id.manifest.fields.map { observation.string($0) }.joined(separator: " / ")
         }.joined(separator: "\n"))

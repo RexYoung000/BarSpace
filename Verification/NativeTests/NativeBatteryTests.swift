@@ -536,6 +536,14 @@ import BarSpaceCore
         let panel = controller.prepare(.detail(.battery), anchor: anchor)
         let root = try #require(panel.contentView as? NativeBatteryRoot)
         let glass = try #require(root.subviews.first { $0 is NSGlassEffectView })
+        model.change { $0.panelOpacity = 30 }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while abs(glass.alphaValue - 0.30) >= 0.001, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(panel.contentView === root)
+        #expect(abs(glass.alphaValue - 0.30) < 0.001)
+        #expect(root.battery.alphaValue == 1)
         model.change { $0.panelOpacity = 70 }
         try await Task.sleep(for: .milliseconds(100))
         #expect(abs(glass.alphaValue - 0.70) < 0.001)
@@ -553,7 +561,10 @@ import BarSpaceCore
         model.setBatteryPreview(sample, history: History())
         controller.close()
         let reopened = controller.prepare(.detail(.battery), anchor: anchor)
-        #expect(reopened.contentView is NativeBatteryRoot)
+        let nextRoot = try #require(reopened.contentView as? NativeBatteryRoot)
+        let nextGlass = try #require(nextRoot.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+        #expect(abs(nextGlass.alphaValue - 0.70) < 0.001)
+        #expect(nextRoot.battery.alphaValue == 1)
         let low = MenuAnchor(screen: screen, column: .init(x: area.midX, y: area.minY + 350, width: 24, height: 1))
         controller.reposition(low)
         try await Task.sleep(for: .milliseconds(100))
@@ -561,6 +572,22 @@ import BarSpaceCore
         #expect(short.rootView.size.height > short.rootView.size.maximum)
         #expect(reopened.frame.minY >= area.minY + 5)
         #expect(!reopened.isVisible)
+        controller.close()
+        let initiallyShort = controller.prepare(.detail(.battery), anchor: low)
+        #expect(initiallyShort.contentView is NSHostingView<PanelView>)
+        controller.close()
+
+        sample.battery.charge = ChargeLimitState()
+        model.setBatteryPreview(sample, history: History())
+        let unsupported = NativeBatteryRoot(model: model, fits: { _ in
+            Issue.record("只读状态不应继续准备原生外框")
+            return true
+        })
+        #expect(unsupported == nil)
+        let readOnly = controller.prepare(.detail(.battery), anchor: anchor)
+        let standard = try #require(readOnly.contentView as? NSHostingView<PanelView>)
+        #expect(standard.rootView.route == .detail(.battery))
+        #expect(!standard.rootView.model.readings.battery.charge.writable)
     }
 
     @Test(.enabled("原生玻璃面板资源回收") {
