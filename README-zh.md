@@ -16,7 +16,13 @@
 </p>
 
 <p align="center">
-  <img src="doc/images/IslandShelf-zh.png" width="430" alt="灵动岛展示五项系统读数、三个快捷操作和两个暂存条目">
+  <strong>菜单栏</strong><br>
+  <img src="doc/images/MenuBar.png" width="480" alt="菜单栏中的 CPU 和内存上下合排，旁边是上传与下载速度、电池电量和预计续航">
+</p>
+
+<p align="center">
+  <strong>灵动岛 · <a href="https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.9">每日版预览</a></strong><br>
+  <img src="doc/images/Island-zh.png" width="480" alt="展开灵动岛查看 CPU、内存、磁盘剩余空间、网速和电量，底部可打开剪贴板、擦拭模式和设置">
 </p>
 
 ## 设置你的菜单栏
