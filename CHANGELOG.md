@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.4 (5) Daily · 每日版
+
+- On macOS 26 and later, the expanded island curves outward at the top and blends the camera area into the glass below.
+- Panels avoid repeated layout on first open. Trend charts reuse the plotted line while the pointer moves. Charge limit controls skip unnecessary refreshes. Sampling intervals and precision stay the same.
+
+macOS 26 起，刘海屏展开灵动岛时，上沿向外弯曲，主体加宽，标题栏从刘海下缘淡入玻璃，阴影在指标卡片上方结束。减少面板首开的重复布局、移动游标时的曲线重绘和充电上限控件的不必要刷新，保留原有监测间隔与精度。
+
 ## 0.1.4 (4) Daily · 每日版
 
 - Panels draw trend lines at the display scale and reuse a standard glass surface clipped to the menu pointer. App icons load on demand. This reduces panel memory use without changing the sampling interval.

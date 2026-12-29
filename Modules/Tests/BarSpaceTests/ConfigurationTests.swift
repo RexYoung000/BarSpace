@@ -119,6 +119,8 @@ struct ConfigurationTests {
                 #expect(plan.trigger.contains(plan.exclusion))
                 #expect(plan.trigger.maxY == screen.maxY)
                 #expect(plan.expanded.maxY == screen.maxY)
+                #expect(plan.expanded.width == 417)
+                #expect(plan.message.width == 256)
                 #expect(plan.expanded.contains(plan.compact))
                 #expect(plan.compact.width == CGFloat(185 + (a ? 32 : 1) + (b ? 32 : 1)))
                 #expect(plan.anchor.midX == plan.exclusion.midX)
@@ -133,6 +135,7 @@ struct ConfigurationTests {
                     let without = IslandGeometry(screen: screen, topInset: 0, leading: nil, trailing: nil,
                         showLeft: showLeft, showRight: showRight, showMetrics: true, menuBarBottom: menu.minY)
                     #expect(!without.notched && without.trigger == without.exclusion)
+                    #expect(without.expanded.width == 346)
                     #expect(without.anchor.midX == screen.midX)
                     #expect(without.trigger.midX == screen.midX && without.trigger.width == 38)
                     #expect(without.compact.contains(without.trigger))

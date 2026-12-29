@@ -48,6 +48,39 @@ import BarSpaceCore
         }
     }
 
+    @Test func measuredPanelRespondsToLaterContentChanges() async throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.screens.first)
+        let area = screen.visibleFrame
+        let anchor = MenuAnchor(screen: screen, column: .init(x: area.midX, y: area.maxY, width: 24, height: 1))
+        let model = AppModel()
+        try #require(model.testing)
+        let controller = PanelController(model)
+        defer { controller.close(); model.stop() }
+        model.setBatteryPreview(Readings(), history: History())
+        let window = controller.prepare(.detail(.battery), anchor: anchor)
+        let host = try #require(window.contentView as? NSHostingView<PanelView>)
+        let initial = window.frame
+        var sample = Readings()
+        sample.battery.present = true
+        sample.battery.charge = .init(value: 95, supported: [80, 85, 90, 95, 100])
+        for value in [sample, Readings()] {
+            model.setBatteryPreview(value, history: History())
+            try await Task.sleep(for: .milliseconds(80))
+            host.layoutSubtreeIfNeeded()
+            let probe = NSHostingView(rootView: host.rootView.contents.frame(width: 400)
+                .environment(\.displayScale, window.backingScaleFactor))
+            let height = ceil(probe.fittingSize.height) + 7
+            let expected = PopoverPlacement(anchor: anchor.column, panel: .init(width: 400, height: height),
+                                            visible: area)
+            #expect(window.frame == expected.frame)
+            #expect(host.rootView.size.height == height)
+            #expect(!window.isVisible)
+            if value.battery.present { #expect(window.frame.height > initial.height) }
+            else { #expect(window.frame == initial) }
+        }
+    }
+
     @Test func offscreenPanelLifecycle() async throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.screens.first)

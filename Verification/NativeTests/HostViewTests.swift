@@ -384,6 +384,49 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         #expect(Bool(expanded != original))
     }
 
+    @Test func powerPlotKeepsOnlyTheUnchangedGrid() async throws {
+        _ = NSApplication.shared
+        func plot(_ watts: Double) -> TrendView {
+            var history = History()
+            var reading = Readings()
+            for second in 0...60 {
+                reading[.watts] = second == 60 ? watts : 1
+                history.add(reading, at: Double(second), enabled: [.battery])
+            }
+            return TrendView(history: history, primary: .watts, color: .green)
+        }
+
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 364, height: 180),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let host = NSHostingView(rootView: plot(5))
+        host.sizingOptions = []
+        window.contentView = host
+        func images() async throws -> [AnyObject] {
+            try await Task.sleep(for: .milliseconds(80))
+            host.layoutSubtreeIfNeeded()
+            func collect(_ view: NSView) -> [AnyObject] {
+                var result = view.subviews.flatMap(collect)
+                if view.bounds.height == 122, let contents = view.layer?.contents {
+                    result.append(contents as AnyObject)
+                }
+                return result
+            }
+            let result = collect(host)
+            try #require(result.count == 2)
+            return result
+        }
+        let first = try await images()
+        host.rootView = plot(5.5) // Same ±6 W range, different trace.
+        let changed = try await images()
+        #expect(first.filter { old in changed.contains { $0 === old } }.count == 1)
+        host.rootView = plot(14) // New ±15 W labels and grid positions.
+        let rescaled = try await images()
+        #expect(!changed.contains { old in rescaled.contains { $0 === old } })
+        #expect(!window.isVisible)
+    }
+
     @Test func compactTrendRedrawsWithGapsInTheSameView() async throws {
         _ = NSApplication.shared
         func plot(gap: ClosedRange<Int>) -> TrendView {

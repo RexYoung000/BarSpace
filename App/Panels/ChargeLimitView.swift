@@ -61,6 +61,17 @@ private struct ChargeWindowEvents: NSViewRepresentable {
 
 struct ChargeLimitView: View {
     let model: AppModel
+
+    var body: some View {
+        ChargeControls(model: model, state: model.readings.battery.charge)
+    }
+}
+
+// Unrelated samples need not rebuild the charge editor. Keep the live model
+// for busy/error updates and for validation at the time of each pointer event.
+private struct ChargeControls: View {
+    let model: AppModel
+    let state: ChargeLimitState
     @State private var draft = ChargeDraft()
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
@@ -80,7 +91,6 @@ struct ChargeLimitView: View {
     }
 
     private var controls: some View {
-        let state = model.readings.battery.charge
         let steps = draft.active ? draft.options : state.supported
         let actual = state.value
         let initial = actual.flatMap { steps.firstIndex(of: $0) }
