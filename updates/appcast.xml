@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (2) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 02:41:48 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>24</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (2) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (2) 每日版&lt;br&gt;macOS 26 及以上可在「设置 → 通用 → 背景」分别调整「菜单栏弹窗」和「展开的灵动岛」。点「通透磨砂」，不透明度降到 0%，磨砂度调至 100%。背景颜色仍可透出，后面的文字变模糊。两组都可以单独还原。&lt;br&gt;从 0.1.6 稳定版或 0.1.5 升级，请在应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (2) Daily&lt;br&gt;On macOS 26 or later, open Settings → General → Backgrounds. Choose Clear &amp;amp; frosted for the menu bar panel or the expanded Dynamic Island to set opacity to 0% and frost to 100%. Each has its own reset.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake when updating from 0.1.6 Stable or 0.1.5. Replacing the app manually clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.24/BarSpace-0.1.6-daily.24.dmg" length="10568539" type="application/octet-stream" sparkle:edSignature="XewqOlG5NutqxuE9SLy77ByUyn0YfbaBidRrZa7JkN0hXFoUbc/ohjRbU9jSSkWbFooNzRilvbFkU7gUxplICw=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (1)</title>
             <pubDate>Thu, 31 Dec 2026 01:52:35 +0800</pubDate>
             <sparkle:version>23</sparkle:version>
@@ -15,6 +25,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZugMdicmtKF11TDw2FN+ifgwu4ZVrDNrFoIuzQLms73wAgR0ZEvho5ktIBhh8O187zfnscTpKrskT2Y+EzwXCA==
-length: 2356
+edSignature: O2zYvZaJpQ8FCmdOdebnW39jhKEyaBob6ri4Qljrjqq201JiHQjaUSxkAQ36Hs2uv0ic5BfiXtRD1rmJGW5kCQ==
+length: 4015
 -->
