@@ -15,7 +15,7 @@
   <a href="README.md">English</a>
 </p>
 
-**[0.1.5 (6) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.18)** · 清空最近复制或停止记录后，栏间会等已取消的文字和图片读取任务清理完临时文件，再接续更新。[插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
+**[0.1.5 (7) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.19)** · 减少后台流量统计、趋势图和电池读数刷新时的重复计算。保存插件库前增加校验。[插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
 
 **[0.1.5 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · 剪贴板可选自动记录，展开的灵动岛与菜单栏面板共用外观设置。[从旧版本升级](doc/GETTING_STARTED-zh.md#updates)
 

@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.5 (7) Daily · 每日版
+
+- Background traffic counting skips sorting names that are only used for display. Trend charts and battery accessibility descriptions reuse calculations during each refresh. Sampling intervals are unchanged.
+- Before replacing the saved plugin library, BarSpace now checks each entry and rejects duplicate identifiers. If validation fails, the previous file stays intact.
+
+仅在后台统计流量时，栏间会跳过用于界面展示的网卡名称排序。趋势图和电池输入功率的辅助功能描述会复用同一次刷新中的计算结果，采样频率不变。保存插件库前会逐项校验并检查重复标识，校验失败时保留原文件。
+
 ## 0.1.5 (6) Daily · 每日版
 
 - If you clear Recents or stop recording while text or a PNG is being read, temporary files from the cancelled read could carry over to the next version. Starting with this build, BarSpace waits for those reads to finish before handing off to an update. If installation is briefly unavailable, try again after cleanup.
