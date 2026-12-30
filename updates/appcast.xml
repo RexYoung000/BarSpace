@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (9) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 00:23:21 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>21</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (9) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (9) 每日版&lt;br&gt;修复在灵动岛的「最近复制」和「存放栏」里滚动时，下方窗口跟着滚、列表往回滚时停住的问题。保留玻璃外观和原来的不透明度设置。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (9) Daily&lt;br&gt;Fixes wheel and trackpad scrolling in Recent and Shelf on the expanded island. The list could stall when scrolling back, or the window underneath could scroll instead.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.21/BarSpace-0.1.5-daily.21.dmg" length="10526611" type="application/octet-stream" sparkle:edSignature="fNSJUZaBV0T8L6Nq+krTb9va92txYyUnzb/07ofhlI9ZZZoG8lJaPaoXtgKOxtqMUOlrVcBL7XXAyhI0WYtlCw=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (8) Daily</title>
             <pubDate>Wed, 30 Dec 2026 19:05:28 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -85,6 +95,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: j2PpB5lNGOEvdvbo837wriEF2yg+biNSTn07fWFzZ5FnJ5Erfu3V0b2xEeFSZC9KQGghobM1SA6wq6LrSSkRDQ==
-length: 16488
+edSignature: EITKVG07fNWGqmzawN1PPzU0Y1Pz++5SXc6yGr+pV67xc/nWUPBhTToD6wCiHBiOS1QOAo12a62dkTxq7BbOBQ==
+length: 18194
 -->
