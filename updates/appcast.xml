@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (3) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 03:19:56 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>25</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (3) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (3) 每日版&lt;br&gt;收起的灵动岛可在左右各放 1 至 3 个读数，也可留空。打开「设置 → 灵动岛 → 收起时」，选好一项后点加号。两项上下排，第三项放在外侧。&lt;br&gt;程序坞显示开关仍会保存。开启时，打开设置才显示应用图标，最小化保留，关窗后隐藏。关闭开关时始终隐藏。设置右上角不再出现「回到电池」等按钮，查看弹窗请再点对应菜单栏读数。&lt;br&gt;从 0.1.6 或 0.1.5 升级，请在应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (3) Daily&lt;br&gt;Choose up to three readings on either side in Settings → Dynamic Island → When Collapsed. The optional Dock icon now follows the Settings window. Close Settings and click a menu bar reading to reopen its popover.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake when updating from 0.1.6 or 0.1.5. Replacing the app manually clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.25/BarSpace-0.1.6-daily.25.dmg" length="10636682" type="application/octet-stream" sparkle:edSignature="Lk1xqty05pUCHK7vj8JOgLpmddvQjCtEaEinRcgDsscXLzkRq7rfSBMONvwQf1QbzpPq+kjj3bDZwa8lMhRJDA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (2) Daily</title>
             <pubDate>Thu, 31 Dec 2026 02:41:48 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -25,6 +35,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: O2zYvZaJpQ8FCmdOdebnW39jhKEyaBob6ri4Qljrjqq201JiHQjaUSxkAQ36Hs2uv0ic5BfiXtRD1rmJGW5kCQ==
-length: 4015
+edSignature: S2DfGJu12xeauUo3p5De0NFrya9oknZWerQ8ROzbBnBzuoZ21jkwNBzOLqtHf27m1jEdc8uzYpGW8nc/+GDzDg==
+length: 5837
 -->
