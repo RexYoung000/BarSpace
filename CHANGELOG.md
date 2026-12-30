@@ -1,5 +1,13 @@
 # BarSpace · 栏间
 
+## 0.1.6 (3) Daily · 每日版
+
+- Display up to three readings on each side of the collapsed Dynamic Island. Keep a single reading or leave either side blank.
+- The optional Dock icon appears while Settings is open, including when minimized. Closing Settings leaves BarSpace running in the menu bar.
+- Settings no longer offers a shortcut back to the originating popover. Navigation inside Settings is unchanged.
+
+收起的灵动岛每侧可留空或选 1 至 3 个读数。程序坞选项开启后，图标随设置窗口出现，最小化时保留，关窗后隐藏。移除设置右上角的「回到电池」等跨窗口按钮，设置页内的返回仍可用。
+
 ## 0.1.6 (2) Daily · 每日版
 
 - The menu bar panel and expanded Dynamic Island have separate opacity and frost controls on macOS 26 and later. Choose Clear & frosted to remove the glass layer while keeping a blurred background.

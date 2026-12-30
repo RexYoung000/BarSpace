@@ -15,6 +15,8 @@
   <a href="README.md">English</a>
 </p>
 
+**[0.1.6 (3) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.25)** · 灵动岛左右各可选三个读数。设置窗口关闭后，程序坞图标和来源弹窗都不会留在屏幕上。[设置方法](doc/GETTING_STARTED-zh.md#compact)
+
 **[0.1.6 (2) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.24)** · macOS 26 及以上可分别调节菜单栏弹窗和展开灵动岛的背景。玻璃底色降到 0% 时仍可保留磨砂。[设置方法](doc/GETTING_STARTED-zh.md#backgrounds)
 
 **[0.1.6 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6)** · 修复灵动岛列表滚动穿透，满电接电时保持闪电图标。macOS 26 及以上可将玻璃背景不透明度调到 30%。[升级指南](doc/GETTING_STARTED-zh.md#updates) · [插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)

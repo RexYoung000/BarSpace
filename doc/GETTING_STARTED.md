@@ -2,6 +2,13 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
+<a id="compact"></a>
+## Island readings and the Settings window
+
+Open **Settings → Dynamic Island → When Collapsed**. Select a metric and reading, then use + on that side to add up to three readings. Two stack vertically and a third sits on the outside. Use the item menu to remove a reading or leave the last slot blank. Existing single readings stay in place.
+
+Enable **Show BarSpace in the Dock** in General to show the app icon while Settings is open or minimized. Close the window to hide it. Reopening Settings brings it back. Leave the option off to keep it hidden. To open a menu bar popover again, close Settings and click its reading. Back navigation inside Settings still works.
+
 <a id="backgrounds"></a>
 ## Adjust the two backgrounds independently
 
