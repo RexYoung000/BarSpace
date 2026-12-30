@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (8) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 19:05:28 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>20</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (8) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (8) 每日版&lt;br&gt;菜单栏小图和面板趋势图只保留各自显示的曲线，减少刷新时的数据复制。短时间内采样密集时扩大的缓冲区，恢复常规采样后可缩小。采样频率、时间范围和缺测时的断线显示不变。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (8) Daily&lt;br&gt;Menu bar charts and panel trends keep only the series they display, reducing copies as new readings arrive. Buffers can shrink again after a burst. Sampling intervals, chart time spans and gaps for missing readings are unchanged.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.20/BarSpace-0.1.5-daily.20.dmg" length="10511345" type="application/octet-stream" sparkle:edSignature="rwTGkw4hrAlEGsmI5uTpgCC/VU1jm/mcfFHEibQ5pG8vewfdLog32R/z5SzKM/sGZazi8ARt+942FDeOiAxQBQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (7) Daily</title>
             <pubDate>Wed, 30 Dec 2026 16:30:21 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -75,6 +85,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: bg/7UXwAjP7nXrz/lM7+L70OgA7t7gmzTY325ODjRmBwT8TeItCfC8NDYKTBSgcTkyjH6MsVvd7vQYNryWS0Ag==
-length: 14660
+edSignature: j2PpB5lNGOEvdvbo837wriEF2yg+biNSTn07fWFzZ5FnJ5Erfu3V0b2xEeFSZC9KQGghobM1SA6wq6LrSSkRDQ==
+length: 16488
 -->
