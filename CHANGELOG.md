@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.5 (6) Daily · 每日版
+
+- If you clear Recents or stop recording while text or a PNG is being read, temporary files from the cancelled read could carry over to the next version. Starting with this build, BarSpace waits for those reads to finish before handing off to an update. If installation is briefly unavailable, try again after cleanup.
+
+读取文字或 PNG 图片时，如果你清空「最近复制」或停止记录，随即更新应用，已取消的内容可能以临时文件的形式留到新版。从本版开始，栏间会等这些读取任务收尾后再交接。若安装暂时不可用，稍后重试即可。
+
 ## 0.1.5 (5) Daily · 每日版
 
 - The compact island sets up pointer tracking as soon as its view is created. Scrolling Recents or the Shelf checks the current group without rebuilding the list for every wheel event.
