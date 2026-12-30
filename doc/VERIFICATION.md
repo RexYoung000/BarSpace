@@ -4,13 +4,15 @@
 
 [清单与迁移测试](../Modules/Tests/BarSpaceTests/ScreenshotTests.swift)验证旧配置升级、默认停用与入口隔离。[原生截图测试](../Verification/NativeTests/ScreenshotPluginTests.swift)用合成图和离屏 AppKit 窗口覆盖点窗、框选、八点缩放与方向光标、存放栏开关和另存图标区分、工具与样式悬浮提示的切换和收起、逐像素移动、文字焦点与换行、七种工具、重复确认及停用取消。纯黑与纯白底图被同一块马赛克全部覆盖后，导出的 PNG 字节相同。检查图像只有一帧，不含透明通道、EXIF 或 GPS。
 
-自动化回归基于 daily build 10（`8c1cb7c`），macOS 27.0.1、Apple Silicon、Xcode 27.3。`Scripts/build --standalone` 与 `Scripts/test` 通过。113 项模块测试、42 项 Python 测试和 169 项原生测试通过。另有 2 项按条件跳过，分别为防休眠一分钟计时和电池面板减少透明度回退。
+自动化回归基于 daily 0.1.5 (3) / build 15（`8fe2621`），macOS 27.0.1、Apple Silicon、Xcode 27.3。`Scripts/build --standalone` 与 `Scripts/test` 通过。119 项模块测试、42 项 Python 测试、网络链路与计数器检查及 184 项原生测试通过。另有 2 项按条件跳过，分别为防休眠一分钟计时和电池面板减少透明度回退。
+
+**临时文件恢复**　在独立测试副本中，将存放栏容量设为 1 项，用合成 PNG 和专用剪贴板存入一张图。移除该测试图片的临时文件后，回拷失败且剪贴板未变。再次存入相同图片，条目 ID、固定状态和占用字节数不变，回拷与原图逐字节一致。此补充测试单独执行，未计入上述数量。
 
 **更新与存放容量**　在 `110e546` 上仅加入[维护者提供的测试](https://github.com/ssdiwu/BarSpace/pull/4#issuecomment-8182183058)，复现确认后 PNG 编码尚未结束、存放栏仍空时允许更新退出。合入补丁后，同一测试验证此时暂缓更新退出，完成交付或取消并清理后均能重试。共用存放栏固定 50 项后，重复存放只置顶，第 51 张与模拟超出字节预算的截图均复制并提示暂存失败，已有固定项不丢失。真实安装器重试仍待复核。
 
 **维护者联调**　维护者使用 `110e546` 和每日版 (6) 隔离测试。剪贴板保护三轮通过，自制单窗口连续取图、标注、存放 22 次并回拷第一张，结果一致。更新补丁的完成、取消路径各通过三轮。下文整屏测试与这组单窗口测试分别统计。
 
-截图、[存放栏](../Verification/NativeTests/ShelfStoreTests.swift)、[灵动岛同页存放栏](../Verification/NativeTests/IslandInlineTests.swift)和[更新](../Verification/NativeTests/UpdateTests.swift)共 72 项专项测试在中英文环境下均通过。新增用例覆盖空回调、超时、迟到画面和取消。在独立剪贴板上，确认后、PNG 交付前写入新文字或清空，原实现会覆盖新内容。修复后剪贴板保持用户的最后操作，存放栏没有新增条目，下一次确认仍能正常交付。
+截图、[存放栏](../Verification/NativeTests/ShelfStoreTests.swift)、[灵动岛同页存放栏](../Verification/NativeTests/IslandInlineTests.swift)、[更新](../Verification/NativeTests/UpdateTests.swift)、存放栏分组、临时内容恢复、存储回归共 81 项专项测试在中英文环境下均通过。新增用例覆盖空回调、超时、迟到画面和取消。在独立剪贴板上，确认后、PNG 交付前写入新文字或清空，原实现会覆盖新内容。修复后剪贴板保持用户的最后操作，存放栏没有新增条目，下一次确认仍能正常交付。
 
 关闭自动记录，用独立剪贴板按「同时加入存放栏、仅复制、同时加入存放栏」提交三张不同成图。存放栏依次有 1、1、2 项，读取列表不改变最新复制内容，调用第一项的复制动作后 PNG 与原图逐字节一致。早期联调有一次存放栏计数异常，后续三轮未复现，原因待查。
 
