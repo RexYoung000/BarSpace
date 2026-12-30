@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.6 (2) Daily · 每日版
+
+- The menu bar panel and expanded Dynamic Island have separate opacity and frost controls on macOS 26 and later. Choose Clear & frosted to remove the glass layer while keeping a blurred background.
+
+macOS 26 及以上可在「设置 → 通用 → 背景」分别调节菜单栏弹窗和展开灵动岛的不透明度与磨砂度。选择「通透磨砂」即可将玻璃底色降至 0%，同时保留最高磨砂度。文字、图表和按钮不受背景模糊影响。
+
 ## 0.1.6 Stable · 稳定版
 
 ### 相对 0.1.5 稳定版的变化

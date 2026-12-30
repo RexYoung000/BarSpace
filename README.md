@@ -15,6 +15,8 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
+**[0.1.6 (2) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.24)** · On macOS 26 and later, adjust opacity and frost separately for the menu bar panel and the expanded Dynamic Island. [Background settings](doc/GETTING_STARTED.md#backgrounds)
+
 **[0.1.6 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6)** · Scroll Recent and Shelf in the island, keep the battery bolt steady after a full charge and adjust glass opacity down to 30% on macOS 26 or later. [Upgrade guide](doc/GETTING_STARTED.md#updates) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
 
 <p align="center">

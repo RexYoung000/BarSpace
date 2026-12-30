@@ -2,7 +2,12 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-On macOS 26 and later, BarSpace uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Go to **Settings → General → Panel and Dynamic Island opacity** to adjust the backgrounds of menu bar panels and the expanded island from 30% to 100%. The default of 100% preserves the system effect. The slider leaves text, charts and buttons unchanged. Reduce Transparency disables the slider without changing your saved setting.
+<a id="backgrounds"></a>
+## Adjust the two backgrounds independently
+
+On macOS 26 and later, open **Settings → General → Backgrounds**. The menu bar panel and the expanded Dynamic Island have separate controls. To see colors without the detail underneath, choose **Clear & frosted** for either surface. It sets opacity to 0% and frost to 100%. **Reset** restores the original glass for that surface.
+
+Opacity adjusts the glass layer. Frost blends in a separate system material, which can add a light or dark tint. Both controls range from 0% to 100%. The camera mask and the faint backing behind the scrolling list remain in place. Both surfaces inherit your previous opacity on upgrade. Lower opacity starts with more frost. Later edits are independent. Reduce Transparency switches to a solid background without discarding your values.
 
 On a notched display, open **Settings → Dynamic Island → When Expanded → Notch fade**. Choose how far the fade extends into the top of the cards. Use 3 pt (the default) for a lighter edge, 6 pt for a softer transition, or 4 or 5 pt in between. Reduce Transparency keeps your choice but uses a solid background.
 
