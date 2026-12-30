@@ -15,7 +15,7 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[0.1.5 (9) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.21)** · Fixes scrolling in the expanded island when the window behind it would scroll or the list would stall on the way back. [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
+**[0.1.5 (10) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.22)** · The battery bolt stays visible at 100% and 99% after a full charge while your Mac remains plugged in. [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
 
 **[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
 

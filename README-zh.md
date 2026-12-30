@@ -15,7 +15,7 @@
   <a href="README.md">English</a>
 </p>
 
-**[0.1.5 (9) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.21)** · 修复灵动岛列表滚动时带动下方窗口、往回滚时列表停住的问题。[插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
+**[0.1.5 (10) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.22)** · 满电后持续接电，电量回落到 99% 仍显示闪电，功率曲线保留真实变化。[插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
 
 **[0.1.5 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · 剪贴板可选自动记录，展开的灵动岛与菜单栏面板共用外观设置。[从旧版本升级](doc/GETTING_STARTED-zh.md#updates)
 

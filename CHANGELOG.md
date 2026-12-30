@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.5 (10) Daily · 每日版
+
+- After the battery reaches 100%, the menu bar keeps the bolt at 99% on the same power connection. At 98% or below, a confirmed battery draw can show the down arrow again. Unplugging takes effect immediately. The power reading and chart still show actual changes.
+
+满电后持续接电，100% 和回落到 99% 时都保留闪电。降到 98% 或以下且确认电池仍在供电时，再显示下行箭头。拔线立即切换，电池功率和曲线继续显示实际变化。
+
 ## 0.1.5 (9) Daily · 每日版
 
 - Fixed wheel and trackpad scrolling in the expanded island. The visible list now handles both directions and momentum, including when a gesture reaches the edge. The glass appearance and opacity setting are preserved.
