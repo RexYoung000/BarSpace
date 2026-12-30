@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.5 (8) Daily · 每日版
+
+- Menu bar charts and panel trends retain only the series they display, reducing extra copies as new readings arrive. Oversized sample buffers can shrink again after a burst. The sampling rate, chart time span and gaps for missing readings stay the same.
+
+菜单栏小图和面板趋势图只保留各自显示的曲线，减少读数刷新时的数据复制。短时间内采样密集时扩大的缓冲区，恢复常规采样后可缩小。采样频率、图表时间范围和缺测时的断线显示不变。
+
 ## 0.1.5 (7) Daily · 每日版
 
 - Background traffic counting skips sorting names that are only used for display. Trend charts and battery accessibility descriptions reuse calculations during each refresh. Sampling intervals are unchanged.

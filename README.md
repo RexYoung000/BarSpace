@@ -15,7 +15,7 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[0.1.5 (7) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.19)** · Less work when tracking network usage and refreshing charts and battery readings. Extra checks protect the saved plugin library. [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
+**[0.1.5 (8) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.20)** · Menu bar and panel charts keep only the data series they display. The sampling rate and chart time span stay the same. [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
 
 **[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
 
