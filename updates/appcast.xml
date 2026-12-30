@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (7) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 16:30:21 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>19</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (7) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (7) 每日版&lt;br&gt;减少后台统计流量和刷新趋势图时的临时分配，电池面板的输入功率读数和辅助功能描述会复用同一份格式化结果。采样频率不变。&lt;br&gt;保存插件库前会检查每个条目和重复标识。校验失败时保留原文件。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (7) Daily&lt;br&gt;Network accounting and charts allocate fewer temporary objects. The battery panel reuses the displayed input power for its accessibility description. Sampling intervals are unchanged.&lt;br&gt;BarSpace now checks entries and duplicate identifiers before writing the plugin library. If validation fails, the existing file stays intact.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.19/BarSpace-0.1.5-daily.19.dmg" length="10504619" type="application/octet-stream" sparkle:edSignature="UUZuMwt9Cgqw+S0rv8CLZMHz0U41MeDMcNsf7XmcVDDZDUljhQ1NNm327WrHK/zjFO9OUtxA6qONJpDMnhq5Ag=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (6) Daily</title>
             <pubDate>Wed, 30 Dec 2026 15:35:36 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -65,6 +75,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: jGEwI4uPeS/8E8JLg5g6Ck6m6RmXniNp99cMFtR6t3R00ihkgwTgapxFug03ft+8nhO18WBRFhOi+usTHOY6Ag==
-length: 12696
+edSignature: bg/7UXwAjP7nXrz/lM7+L70OgA7t7gmzTY325ODjRmBwT8TeItCfC8NDYKTBSgcTkyjH6MsVvd7vQYNryWS0Ag==
+length: 14660
 -->
