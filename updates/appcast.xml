@@ -5,106 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.5 (10) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 00:58:48 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>22</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (10) Daily</sparkle:shortVersionString>
+            <title>0.1.6 (1)</title>
+            <pubDate>Thu, 31 Dec 2026 01:52:35 +0800</pubDate>
+            <sparkle:version>23</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (1)</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (10) 每日版&lt;br&gt;满电后持续接电，菜单栏在 100% 和回落到 99% 时保持闪电。降至 98% 或以下且确认电池仍在供电时显示下行箭头。拔线立即切换。电池功率和曲线保留真实变化。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (10) Daily&lt;br&gt;After a full charge, the bolt stays at 100% and 99% while plugged in. The down arrow can return at 98% or below when the battery is supplying power. Unplugging takes effect immediately. Live wattage and the graph keep showing actual changes.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.22/BarSpace-0.1.5-daily.22.dmg" length="10530420" type="application/octet-stream" sparkle:edSignature="vD1Y1E2dsv0wSfkYUzPMoQvX1oIcFGZwDO80mATJOrr6F6tIydd8FZydLQd3ZbsdCpXyA/+x5J5bcCeQH0uODQ=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (9) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 00:23:21 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>21</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (9) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (9) 每日版&lt;br&gt;修复在灵动岛的「最近复制」和「存放栏」里滚动时，下方窗口跟着滚、列表往回滚时停住的问题。保留玻璃外观和原来的不透明度设置。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (9) Daily&lt;br&gt;Fixes wheel and trackpad scrolling in Recent and Shelf on the expanded island. The list could stall when scrolling back, or the window underneath could scroll instead.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.21/BarSpace-0.1.5-daily.21.dmg" length="10526611" type="application/octet-stream" sparkle:edSignature="fNSJUZaBV0T8L6Nq+krTb9va92txYyUnzb/07ofhlI9ZZZoG8lJaPaoXtgKOxtqMUOlrVcBL7XXAyhI0WYtlCw=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (8) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 19:05:28 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>20</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (8) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (8) 每日版&lt;br&gt;菜单栏小图和面板趋势图只保留各自显示的曲线，减少刷新时的数据复制。短时间内采样密集时扩大的缓冲区，恢复常规采样后可缩小。采样频率、时间范围和缺测时的断线显示不变。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (8) Daily&lt;br&gt;Menu bar charts and panel trends keep only the series they display, reducing copies as new readings arrive. Buffers can shrink again after a burst. Sampling intervals, chart time spans and gaps for missing readings are unchanged.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.20/BarSpace-0.1.5-daily.20.dmg" length="10511345" type="application/octet-stream" sparkle:edSignature="rwTGkw4hrAlEGsmI5uTpgCC/VU1jm/mcfFHEibQ5pG8vewfdLog32R/z5SzKM/sGZazi8ARt+942FDeOiAxQBQ=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (7) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 16:30:21 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>19</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (7) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (7) 每日版&lt;br&gt;减少后台统计流量和刷新趋势图时的临时分配，电池面板的输入功率读数和辅助功能描述会复用同一份格式化结果。采样频率不变。&lt;br&gt;保存插件库前会检查每个条目和重复标识。校验失败时保留原文件。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (7) Daily&lt;br&gt;Network accounting and charts allocate fewer temporary objects. The battery panel reuses the displayed input power for its accessibility description. Sampling intervals are unchanged.&lt;br&gt;BarSpace now checks entries and duplicate identifiers before writing the plugin library. If validation fails, the existing file stays intact.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.19/BarSpace-0.1.5-daily.19.dmg" length="10504619" type="application/octet-stream" sparkle:edSignature="UUZuMwt9Cgqw+S0rv8CLZMHz0U41MeDMcNsf7XmcVDDZDUljhQ1NNm327WrHK/zjFO9OUtxA6qONJpDMnhq5Ag=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (6) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 15:35:36 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>18</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (6) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (6) 每日版&lt;br&gt;读取文字或 PNG 图片时，如果你清空「最近复制」或停止记录，随后马上更新，已取消的内容可能以临时文件的形式留到新版。&lt;br&gt;从本版开始，栏间会等这些读取任务收尾后再交接。若暂时无法安装，请稍后重试。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (6) Daily&lt;br&gt;If you clear Recents or stop recording during a text or PNG read, an immediate update could carry over a temporary file from the cancelled read. Starting with this build, BarSpace waits for those reads to finish before handing off to an update. If installation is briefly unavailable, try again in a moment.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.18/BarSpace-0.1.5-daily.18.dmg" length="10503027" type="application/octet-stream" sparkle:edSignature="QcWXY8WX+T7NFi/0G24xKDtiA9bR1IOO+Np7/TqScvaPdmH97FWo2gcyXz4712wAuSTSva6qnpbwpR9u+iYDBQ=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (5) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 15:05:24 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>17</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (5) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (5) 每日版&lt;br&gt;灵动岛创建时就准备好悬停区域。滚动「最近复制」或「存放栏」时，栏间会实时核对当前分组，省去每次重建列表的开销。&lt;br&gt;减少菜单栏刷新、生成辅助功能描述、切换监测项和调整菜单顺序时的重复计算。采样间隔保持不变。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (5) Daily&lt;br&gt;The compact island starts tracking hover as soon as its view is created. Scrolling Recents or the Shelf checks the current group without rebuilding the list for each wheel event.&lt;br&gt;Menu updates, accessibility descriptions, metric switches and menu reordering do less repeated work. Sampling intervals are unchanged.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.17/BarSpace-0.1.5-daily.17.dmg" length="10502411" type="application/octet-stream" sparkle:edSignature="ouoYpgt0juL0GuvM1yf/d5Ho0+ca8f7aP2D8CLETqvLzUpnLcpjmMbY5F/FykxP7id6uFhF7VIZHLKmyYRxMAA=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (4) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 14:49:06 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>16</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (4) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (4) 每日版&lt;br&gt;修复部分时区在午夜切换夏令时，导致 7 天和 30 天的用量少算第一个小时的问题。滚动 24 小时的计算方式不变。&lt;br&gt;社区插件的名称、作者和单个关键词仍各限 40 个字符，支持更多组合字符。清单仍限 4096 字节。若新保存的字段超过 160 字节，手动换回旧版可能无法读取整个插件库。保留原文件，用本版重开即可。&lt;br&gt;建议选择「安装并重启应用」接续暂存和防休眠。手动替换会清空暂存。0.1.4 稳定版及每日版 (2) 等旧版用户请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (4) Daily&lt;br&gt;Fixes a missing first hour in 7-day and 30-day usage reports when daylight saving time changes at midnight. The rolling 24-hour window is unchanged.&lt;br&gt;Plugin names, authors and individual keywords still allow up to 40 characters, including complex Unicode sequences. The manifest limit remains 4,096 bytes. If a saved field exceeds 160 bytes, older builds may fail to load the whole library. Keep the file and reopen it in this build.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Manual replacement clears temporary items. On 0.1.4 Stable, 0.1.4 Daily (2) and earlier builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.16/BarSpace-0.1.5-daily.16.dmg" length="10502747" type="application/octet-stream" sparkle:edSignature="FWrZlEc1uSGy5JmRwJ1lILmrN+J0QBKtXOCLpS6R4iyZrsjTe/zlmaIBcgPcS3uL/J238HaKQlLwhCWcsb8HBg=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (3) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 04:19:01 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>15</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (3) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (3) 每日版&lt;br&gt;现在可以在「最近复制」中重新固定已取消固定的文件夹。栏间只保留引用，不会复制文件夹内容，也不会把同一路径下的新文件夹当成原件。&lt;br&gt;如果暂存的文字或图片失效，重新加入相同内容即可修复原条目，保留原有分组。&lt;br&gt;从 0.1.5 或 0.1.4 每日版 (3) 至 (8) 升级，请选择「安装并重启应用」接续暂存和防休眠。普通退出或手动替换会清空暂存。更早版本请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (3) Daily&lt;br&gt;You can pin a folder again in Recents. BarSpace keeps a reference and will not silently adopt a different folder at the same path.&lt;br&gt;If a temporary text or image file disappears, adding the same content again restores the existing entry without losing its group memberships.&lt;br&gt;From 0.1.5 or 0.1.4 Daily (3) through (8), use Install and Relaunch to keep temporary items and Keep Awake. Quitting or replacing the app manually clears temporary items. On older builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.15/BarSpace-0.1.5-daily.15.dmg" length="10502969" type="application/octet-stream" sparkle:edSignature="aGu8hXeSplLLVM9jFaFzpdUaeGz1QZQr3rRSRehgVHdZa/7ZroJX81itUadKy9h10Aib90uFCnHG4FCRX9VOAQ=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (2) Daily</title>
-            <pubDate>Wed, 30 Dec 2026 03:58:33 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>14</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (2) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 (2) 每日版&lt;br&gt;改进灵动岛「最近复制」和「存放栏」的滚动。在列表文字、按钮或分组标题上滚动时，当前列表处理滚轮，键盘焦点留在原来的应用。&lt;br&gt;macOS 26 及以上可把菜单栏面板和展开灵动岛的背景不透明度调到 30%。默认仍为 100%，文字和图标不变。减少电池面板绘制、曲线刷新和网卡采样时的重复工作。&lt;br&gt;源码许可 1.1 加入 NO CLAUDE 条款，保留独立用户自选工具的权利。&lt;br&gt;从 0.1.5 稳定版或 0.1.4 每日版 (3) 至 (8) 更新，请选择「安装并重启应用」接续暂存和防休眠。普通退出或手动换包会清空暂存。更早的版本请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (2) Daily&lt;br&gt;Wheel events over text, buttons and the group header now scroll the visible Recents or Shelf list without taking keyboard focus.&lt;br&gt;On macOS 26 or later, lower the panel and expanded island background opacity to 30%. Text and icons stay unchanged. The default is 100%. Battery rendering, graph updates and network sampling do less repeated work.&lt;br&gt;BarSpace Source License 1.1 adds a NO CLAUDE exclusion. Independent users may still choose their own tools.&lt;br&gt;From 0.1.5 Stable or 0.1.4 Daily (3) through (8), choose Install and Relaunch to keep temporary items and Keep Awake. Quitting or replacing the app manually clears temporary items. On older builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.14/BarSpace-0.1.5-daily.14.dmg" length="10502805" type="application/octet-stream" sparkle:edSignature="u/l+PTJ19BanUsaltfMf/BwQ4avezrErjsoDzBrd0o2MRUqN7TCiCvn4X5SovsGnRZw8Y0q+NOz+VA5HdX/3AQ=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.5 (1)</title>
-            <pubDate>Tue, 29 Dec 2026 23:35:07 +0800</pubDate>
-            <sparkle:version>13</sparkle:version>
-            <sparkle:shortVersionString>0.1.5 (1)</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.5 稳定版&lt;br&gt;剪贴板可选择自动记录或仅手动暂存。固定后仍可在最近复制里找到。电池详情减少首开时的临时内存。macOS 26 起可调整灵动岛与面板的玻璃背景。&lt;br&gt;从 0.1.4 稳定版或每日版 (2) 升级，旧版无法接续暂存。请先取回重要内容并确认已另存，再清空存放栏并停止防休眠。&lt;br&gt;从每日版 (3) 至 (8) 升级，选择「安装并重启应用」接续剪贴板与防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 Stable&lt;br&gt;Choose clipboard history or manual capture. Pin an item without removing it from Recents. Battery details use less temporary memory on first open. Customize native glass on macOS 26 and later.&lt;br&gt;From 0.1.4 Stable or Daily (2), save important items elsewhere before clearing the shelf and stopping Keep Awake. These versions cannot transfer temporary items.&lt;br&gt;From Daily (3) through (8), choose Install and Relaunch to keep Clipboard and Keep Awake sessions. Quitting clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5/BarSpace-0.1.5.dmg" length="10464725" type="application/octet-stream" sparkle:edSignature="N3zEfIsqykB5WKC880x1AFTxu3uO2MmWH+tzJRClgoE5S5STE8hombJ09fEU3mV2rkCW1F9cK1AF282BzHCpDw=="></enclosure>
+            <description>&lt;p&gt;栏间 0.1.6 稳定版&lt;br&gt;修复灵动岛列表滚动穿透和回滚卡住。满电后持续接电，回落到 99% 仍保持闪电。macOS 26 及以上可将面板和灵动岛的背景不透明度调到 30%。&lt;br&gt;改进剪贴板条目恢复、插件兼容性和部分时区的用量统计，减少菜单栏与图表刷新时的重复计算。&lt;br&gt;从 0.1.5 或 0.1.4 每日版 (3) 至 (8) 升级，请选「安装并重启应用」接续暂存与防休眠。普通退出或手动替换会清空暂存。更早版本请先取回重要内容、清空存放栏并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 Stable&lt;br&gt;Fixes scrolling in the island, keeps the bolt at 99% after a full charge while plugged in, and allows 30% background opacity on macOS 26 or later. Improves clipboard recovery, plugin compatibility, local usage totals and chart refreshes.&lt;br&gt;From 0.1.5 or 0.1.4 Daily (3) through (8), choose Install and Relaunch to keep temporary items and Keep Awake. Quitting or manually replacing the app clears temporary items. On earlier builds, save your items elsewhere, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6/BarSpace-0.1.6.dmg" length="10530436" type="application/octet-stream" sparkle:edSignature="a3N0BkBCVLKoPIul6jdEx0mIFDPEuZEwEErwJyMDdLsXRZk/3x860zI+LAtj8xV7f11xE/SVcb9kdJWvOAMlCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: aGVDScsX8ALVBol7DAf0fkA7RKMdxNsX7my1jV6snMo1RfBwhR/OX9MIpp+ynpJFvkEsvoOWNUtBsW9cVVAhCQ==
-length: 20006
+edSignature: ZugMdicmtKF11TDw2FN+ifgwu4ZVrDNrFoIuzQLms73wAgR0ZEvho5ktIBhh8O187zfnscTpKrskT2Y+EzwXCA==
+length: 2356
 -->
