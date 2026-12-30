@@ -680,6 +680,97 @@ import Testing
 
             let oldOffset = previous?.contentView.bounds.origin
             let top = list.contentView.bounds.origin.y
+            if previous != nil {
+                // A fresh local address must not reassign old momentum to this group.
+                let tail = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                    wheelCount: 1, wheel1: -10, wheel2: 0, wheel3: 0))
+                tail.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 2)
+                let sample = try #require(NSEvent(cgEvent: tail))
+                #expect(!view.handleShelfWheel(sample, from: panel, at: title))
+                #expect(list.contentView.bounds.minY == top)
+            }
+            // Reproduce a change of event.window mid-gesture without showing
+            // a panel or posting an event. Test actual displacement both ways.
+            let plate = try #require(view.testShelfBacking)
+            #expect(!plate.isVisible && !plate.canBecomeKey && !plate.canBecomeMain)
+            #expect(plate.isOpaque && abs(plate.alphaValue - 0.12) < 0.001 && !panel.isOpaque)
+            #expect(plate.frame == panel.convertToScreen(rows))
+            let local = plate.convertPoint(fromScreen: panel.convertPoint(toScreen: title))
+            @MainActor func precise(_ delta: Int32, _ phase: CGScrollPhase) throws -> NSEvent {
+                let raw = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                    wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+                raw.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                return try #require(NSEvent(cgEvent: raw))
+            }
+            for delta: Int32 in [-1, 1] {
+                for i in 0..<86 {
+                    let sample = try precise(delta, i == 0 ? .began : i == 85 ? .ended : .changed)
+                    let source = i == 0 ? panel : plate
+                    let point = i == 0 ? title : local
+                    try #require(view.handleShelfWheel(sample, deliveredTo: panel, from: source, at: point))
+                }
+                #expect(abs(list.contentView.bounds.minY - top - (delta < 0 ? 86 : 0)) < 1)
+            }
+            let begin = try precise(-1, .began)
+            let changed = try precise(-1, .changed)
+            let cancelled = try precise(-1, .cancelled)
+            #expect(!view.handleShelfWheel(changed, deliveredTo: plate, from: nil, at: local))
+            #expect(!view.handleShelfWheel(begin, deliveredTo: other, from: panel, at: title))
+            #expect(!view.handleShelfWheel(begin, deliveredTo: panel, from: plate, at: .init(x: -20, y: -20)))
+            try #require(view.handleShelfWheel(begin, deliveredTo: plate, from: plate, at: local))
+            try #require(view.handleShelfWheel(changed, deliveredTo: plate, from: nil, at: .zero))
+            try #require(view.handleShelfWheel(changed, deliveredTo: panel, from: plate, at: .zero))
+            try #require(view.handleShelfWheel(cancelled, deliveredTo: plate, from: panel, at: title))
+            #expect(!view.handleShelfWheel(changed, deliveredTo: plate, from: nil, at: local))
+            #expect(abs(list.contentView.bounds.minY - top - 3) < 1)
+            try #require(view.handleShelfWheel(begin, deliveredTo: plate, from: panel, at: title))
+            #expect(!view.handleShelfWheel(changed, deliveredTo: plate, from: other, at: title))
+            #expect(!view.handleShelfWheel(changed, deliveredTo: plate, from: nil, at: local))
+            #expect(!view.handleShelfWheel(begin, deliveredTo: plate, from: panel, at: header))
+            #expect(!view.handleShelfWheel(begin, deliveredTo: plate, from: nil, at: local))
+            // A valid header start can continue through either local window.
+            // A backing outside its own list still cannot start a new gesture.
+            let beforeHeader = list.contentView.bounds.minY
+            try #require(view.handleShelfWheel(begin, from: panel, at: header))
+            #expect(view.handleShelfWheel(changed, deliveredTo: plate, from: nil, at: .zero))
+            #expect(view.handleShelfWheel(changed, deliveredTo: panel, from: plate, at: local))
+            #expect(abs(list.contentView.bounds.minY - beforeHeader - 3) < 1)
+            #expect(view.handleShelfWheel(cancelled, deliveredTo: plate, from: panel, at: title))
+            #expect(!view.handleShelfWheel(changed, from: panel, at: title))
+            list.contentView.scroll(to: CGPoint(x: 0, y: top))
+            list.reflectScrolledClipView(list.contentView)
+            if group == .history {
+                // A handled event does not imply movement. Deliver short precise
+                // steps with a phase boundary and momentum, without posting input.
+                for i in 0..<197 {
+                    let delta: Int32 = (i == 160 || i == 196) ? 0 : -1
+                    let raw = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                        wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+                    if i <= 160 {
+                        let phase: CGScrollPhase = i == 0 ? .began : i == 160 ? .ended : .changed
+                        raw.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                    } else {
+                        // Core Graphics momentum begin, continue, end.
+                        raw.setIntegerValueField(.scrollWheelEventMomentumPhase, value: i == 161 ? 1 : i == 196 ? 3 : 2)
+                    }
+                    let sample = try #require(NSEvent(cgEvent: raw))
+                    try #require(sample.hasPreciseScrollingDeltas && sample.scrollingDeltaY == CGFloat(delta))
+                    try #require(view.handleShelfWheel(sample, from: panel, at: title))
+                }
+                let afterGesture = list.contentView.bounds.minY
+                #expect(abs(afterGesture - top - 195) < 1)
+                try await Task.sleep(for: .milliseconds(240))
+                #expect(abs(list.contentView.bounds.minY - top - 195) < 1)
+                // An actual scroller drag changes the origin independently of
+                // wheel input. The next tick must start at the new position.
+                list.contentView.scroll(to: CGPoint(x: 0, y: top + 100))
+                list.reflectScrolledClipView(list.contentView)
+                let reverse = try wheel(7)
+                try #require(view.handleShelfWheel(reverse, from: panel, at: button))
+                #expect(abs(list.contentView.bounds.minY - top - 93) < 1)
+                list.contentView.scroll(to: CGPoint(x: 0, y: top))
+                list.reflectScrolledClipView(list.contentView)
+            }
             let upperEdge = try await scroll(title, step)
             #expect(abs(upperEdge - top) < 1)
             let down = try await scroll(thumbnail, -step)
@@ -702,6 +793,20 @@ import Testing
             #expect(abs(lowerEdge - bottom) < 1)
             list.contentView.scroll(to: CGPoint(x: 0, y: top))
             list.reflectScrolledClipView(list.contentView)
+            // A coarse wheel uses the list's line height. An oversized step is
+            // consumed at the lower limit without building up a reverse delay.
+            let coarse = try wheel(-1, units: .line)
+            try #require(!coarse.hasPreciseScrollingDeltas && list.verticalLineScroll > 0)
+            try #require(view.handleShelfWheel(coarse, from: panel, at: header))
+            #expect(abs(list.contentView.bounds.minY - top - list.verticalLineScroll) < 1)
+            let overshoot = try wheel(-5000)
+            try #require(view.handleShelfWheel(overshoot, from: panel, at: divider))
+            #expect(abs(list.contentView.bounds.minY - bottom) < 1)
+            let inward = try wheel(4)
+            try #require(view.handleShelfWheel(inward, from: panel, at: title))
+            #expect(abs(list.contentView.bounds.minY - bottom + 4) < 1)
+            list.contentView.scroll(to: CGPoint(x: 0, y: top))
+            list.reflectScrolledClipView(list.contentView)
             #expect(!panel.isKeyWindow && panel.firstResponder === first)
             if let previous, previous !== list { #expect(previous.contentView.bounds.origin == oldOffset) }
 
@@ -719,7 +824,14 @@ import Testing
             state.visible = true
             state.dropActive = true
             #expect(!view.handleShelfWheel(probe, from: panel, at: title))
+            view.syncShelfBacking()
+            #expect(view.testShelfBacking == nil)
             state.dropActive = false
+            view.syncShelfBacking()
+            #expect(view.testShelfBacking != nil && view.testShelfBacking !== plate)
+            #expect(!view.handleShelfWheel(probe, deliveredTo: plate, from: panel, at: title))
+            #expect(!view.handleShelfWheel(probe, deliveredTo: panel, from: plate, at: local))
+            try #require(view.handleShelfWheel(begin, from: panel, at: title))
             previous = list
             lastTitle = title
         }
@@ -728,7 +840,7 @@ import Testing
         model.shown(.shelf, .island).wrappedValue = false
         #expect(!view.handleShelfWheel(probe, from: panel, at: lastTitle))
         try await settle()
-        #expect(scroller(in: view) == nil)
+        #expect(scroller(in: view) == nil && view.testShelfBacking == nil)
         model.shown(.shelf, .island).wrappedValue = true
         #expect(!view.handleShelfWheel(probe, from: panel, at: lastTitle))
         try await settle()

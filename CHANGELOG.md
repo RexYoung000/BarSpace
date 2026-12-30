@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.5 (9) Daily · 每日版
+
+- Fixed wheel and trackpad scrolling in the expanded island. The visible list now handles both directions and momentum, including when a gesture reaches the edge. The glass appearance and opacity setting are preserved.
+
+修复灵动岛「最近复制」和「存放栏」滚动时带动下方窗口，或向下能滚、往回滚却停住的问题。列表接住滚轮、触控板手势和惯性，滚到两端也留在列表内。保留玻璃外观和原来的不透明度设置。
+
 ## 0.1.5 (8) Daily · 每日版
 
 - Menu bar charts and panel trends retain only the series they display, reducing extra copies as new readings arrive. Oversized sample buffers can shrink again after a burst. The sampling rate, chart time span and gaps for missing readings stay the same.
