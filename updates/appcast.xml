@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (4) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 14:49:06 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (4) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (4) 每日版&lt;br&gt;修复部分时区在午夜切换夏令时，导致 7 天和 30 天的用量少算第一个小时的问题。滚动 24 小时的计算方式不变。&lt;br&gt;社区插件的名称、作者和单个关键词仍各限 40 个字符，支持更多组合字符。清单仍限 4096 字节。若新保存的字段超过 160 字节，手动换回旧版可能无法读取整个插件库。保留原文件，用本版重开即可。&lt;br&gt;建议选择「安装并重启应用」接续暂存和防休眠。手动替换会清空暂存。0.1.4 稳定版及每日版 (2) 等旧版用户请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (4) Daily&lt;br&gt;Fixes a missing first hour in 7-day and 30-day usage reports when daylight saving time changes at midnight. The rolling 24-hour window is unchanged.&lt;br&gt;Plugin names, authors and individual keywords still allow up to 40 characters, including complex Unicode sequences. The manifest limit remains 4,096 bytes. If a saved field exceeds 160 bytes, older builds may fail to load the whole library. Keep the file and reopen it in this build.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Manual replacement clears temporary items. On 0.1.4 Stable, 0.1.4 Daily (2) and earlier builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.16/BarSpace-0.1.5-daily.16.dmg" length="10502747" type="application/octet-stream" sparkle:edSignature="FWrZlEc1uSGy5JmRwJ1lILmrN+J0QBKtXOCLpS6R4iyZrsjTe/zlmaIBcgPcS3uL/J238HaKQlLwhCWcsb8HBg=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (3) Daily</title>
             <pubDate>Wed, 30 Dec 2026 04:19:01 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -35,6 +45,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: UO+J0aMSplJpeB/iKp10eUQ2DgWsQAZaQ3BBtzrZAsgvwYN0iCLTGJGcYeFLUnJlckVU9ZH8X1M++vTo1jSyBA==
-length: 6569
+edSignature: c32+tQrpl5UIHP0V3j8qlN/I+v+6vVMQKMUnU7Gvbw1oRVKtM6wjdTqTXIe+feiMZ0yQ7EOFCz1ylCQiPSZfDg==
+length: 8757
 -->
