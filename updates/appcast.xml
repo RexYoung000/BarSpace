@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.5 (10) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 00:58:48 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>22</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (10) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.5 (10) 每日版&lt;br&gt;满电后持续接电，菜单栏在 100% 和回落到 99% 时保持闪电。降至 98% 或以下且确认电池仍在供电时显示下行箭头。拔线立即切换。电池功率和曲线保留真实变化。&lt;br&gt;建议从应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。插件库若含超过 160 个 UTF-8 字节的名称、作者或单个关键词，请勿手动换回全局 15 或更早版本。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (10) Daily&lt;br&gt;After a full charge, the bolt stays at 100% and 99% while plugged in. The down arrow can return at 98% or below when the battery is supplying power. Unplugging takes effect immediately. Live wattage and the graph keep showing actual changes.&lt;br&gt;On compatible builds, choose Install and Relaunch to keep temporary items and Keep Awake. Manual replacement clears temporary items. If a plugin name, author or individual keyword exceeds 160 UTF-8 bytes, avoid manually reverting to build 15 or earlier.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.22/BarSpace-0.1.5-daily.22.dmg" length="10530420" type="application/octet-stream" sparkle:edSignature="vD1Y1E2dsv0wSfkYUzPMoQvX1oIcFGZwDO80mATJOrr6F6tIydd8FZydLQd3ZbsdCpXyA/+x5J5bcCeQH0uODQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.5 (9) Daily</title>
             <pubDate>Thu, 31 Dec 2026 00:23:21 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -95,6 +105,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: EITKVG07fNWGqmzawN1PPzU0Y1Pz++5SXc6yGr+pV67xc/nWUPBhTToD6wCiHBiOS1QOAo12a62dkTxq7BbOBQ==
-length: 18194
+edSignature: aGVDScsX8ALVBol7DAf0fkA7RKMdxNsX7my1jV6snMo1RfBwhR/OX9MIpp+ynpJFvkEsvoOWNUtBsW9cVVAhCQ==
+length: 20006
 -->
