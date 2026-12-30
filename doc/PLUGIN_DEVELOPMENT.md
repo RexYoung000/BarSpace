@@ -59,6 +59,11 @@ function render(now) {
 | Return value | One plain string of 1–16 characters and at most 96 UTF-8 bytes. No leading or trailing whitespace, control characters or line breaks. Do not return objects, promises or markup. |
 | Limits | Two seconds per run. A watchdog stops the worker if sampled resident memory exceeds 96 MiB. The preview supports four installed plugins. |
 
+<a id="metadata-compatibility"></a>
+### Sharing a plugin library with older builds
+
+Starting with 0.1.5 (4) Daily, the name, author and each keyword still have a 40-character limit. The whole plugin.json file still has a 4,096-byte limit. A field containing combining characters may exceed 160 UTF-8 bytes. After importing or reloading such a plugin, manually switching to an older build may make the entire library unreadable in that build. Reopen it in a compatible version and keep the library file. For older builds, keep each field within both 40 characters and 160 UTF-8 bytes.
+
 ## Help people find the plugin
 
 Add an optional `keywords` field to the manifest. Here is its value. See the [complete example](../Examples/WorldClock/plugin.json).

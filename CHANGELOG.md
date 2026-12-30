@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.5 (4) Daily · 每日版
+
+- A valid name, author or keyword can now use up to 40 characters even when its UTF-8 representation exceeds 160 bytes. The manifest is still limited to 4,096 bytes. Read the [compatibility note](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) before switching to an older build.
+- The 7-day and 30-day usage reports include the full first local day when midnight is skipped or repeated. The rolling 24-hour window is unchanged.
+
+名称、作者或单个关键词不超过 40 个字符时，不再因其 UTF-8 编码超过 160 字节而误拒。清单仍限 4096 字节。手动换回旧版前请看[兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)。修正部分时区在午夜切换夏令时导致 7 天、30 天用量漏算首小时的问题，滚动 24 小时的口径保持不变。
+
 ## 0.1.5 (3) Daily · 每日版
 
 - Pin a folder again from Recents without copying its contents. If another folder replaces the original at the same path, BarSpace will not silently pin the replacement.

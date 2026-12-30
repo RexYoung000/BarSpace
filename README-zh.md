@@ -15,7 +15,7 @@
   <a href="README.md">English</a>
 </p>
 
-**[0.1.5 (3) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.15)** · 在「最近复制」重新固定文件夹。文字或图片的暂存文件丢失后，重新加入相同内容即可恢复。在「设置 → 关于」选择每日版并检查更新。
+**[0.1.5 (4) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.16)** · 修复部分组合字符导致的插件导入失败，以及在午夜切换夏令时的地区，7 天和 30 天用量统计漏算首小时的问题。[插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
 
 **[0.1.5 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · 剪贴板可选自动记录，展开的灵动岛与菜单栏面板共用外观设置。[从旧版本升级](doc/GETTING_STARTED-zh.md#updates)
 
