@@ -183,6 +183,153 @@ import BarSpaceCore
         }
     }
 
+    @Test(.enabled("功率图例以完整单位显示并复用最近的图像") {
+        await MainActor.run { !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
+    })
+    @available(macOS 26, *)
+    func powerLegend() throws {
+        let model = AppModel()
+        try #require(model.testing)
+        let controller = PanelController(model)
+        defer { controller.close(); model.stop() }
+        let screen = try #require(NSScreen.screens.first)
+        let area = screen.visibleFrame
+        let anchor = MenuAnchor(screen: screen, column: .init(x: area.midX, y: area.maxY, width: 24, height: 1))
+        var readings = Readings()
+        readings.battery.present = true
+        readings.battery.state = .onBattery
+        readings.battery.charge = .init(value: 95, supported: [80, 85, 90, 95, 100])
+        var history = History()
+        for second in 0...60 {
+            readings[.watts] = second == 30 ? 10 : 3
+            history.add(readings, at: Double(second), enabled: [.battery])
+        }
+        model.setBatteryPreview(readings, history: history)
+        let panel = controller.prepare(.detail(.battery), anchor: anchor)
+        let root = try #require(panel.contentView as? NativeBatteryRoot)
+        let view = root.battery
+        @MainActor func select(_ x: CGFloat) throws -> CGImage {
+            let event = try #require(NSEvent.mouseEvent(with: .mouseMoved,
+                location: view.convert(NSPoint(x: x, y: 350), to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            view.mouseMoved(with: event)
+            view.updateLayer()
+            let layers = try #require(view.layer?.sublayers)
+            try #require(layers.count >= 6)
+            let image = try #require(layers[3].contents)
+            try #require(CFGetTypeID(image as CFTypeRef) == CGImage.typeID)
+            return image as! CGImage
+        }
+        // The last 9 pt of the right-aligned label contain a full-height W.
+        // A truncated line ends with low dots instead.
+        func unitHeight(_ image: CGImage) throws -> CGFloat {
+            let data = try #require(image.dataProvider?.data)
+            let bytes = try #require(CFDataGetBytePtr(data))
+            try #require(image.bitsPerPixel == 32 && image.bytesPerRow >= 4 * image.width)
+            let scale = CGFloat(image.height) / 23
+            let start = max(0, image.width - Int(9 * scale))
+            let rows = (0..<image.height).filter { row in
+                (start..<image.width).contains { bytes[row * image.bytesPerRow + $0 * 4 + 3] > 40 }
+            }
+            return CGFloat(rows.count) / scale
+        }
+        let latest = try select(10)
+        let point = try select(223)
+        #expect(PowerAxis.reading(10) == "+10.0 W")
+        #expect(try unitHeight(point) >= 6)
+        #expect(point !== latest)
+        let back = try select(10)
+        #expect(back === latest)
+        let again = try select(223)
+        #expect(again === point)
+        view.invalidateAppearance()
+        let renewed = try select(223)
+        #expect(renewed !== point)
+        #expect(try unitHeight(renewed) >= 6)
+
+        let idle = try select(10)
+        try #require(view.refresh())
+        let stillIdle = try select(10)
+        #expect(stillIdle === idle)
+        let reentered = try select(223)
+        #expect(reentered !== renewed)
+
+        // Two adjacent timestamps share a wattage but must not share a time label.
+        let earlier = try select(100)
+        let later = try select(120)
+        #expect(earlier !== later)
+        @MainActor func replaceSelection(_ watts: Double?) throws -> CGImage {
+            var series = History()
+            for second in 0...60 {
+                readings[.watts] = second == 30 ? watts : 3
+                series.add(readings, at: Double(second), enabled: [.battery])
+            }
+            model.setBatteryPreview(readings, history: series)
+            try #require(view.refresh())
+            return try select(223)
+        }
+        let negative = try replaceSelection(-13.091)
+        #expect(try unitHeight(negative) >= 6)
+        let rounded = try replaceSelection(-13.1)
+        #expect(rounded === negative)
+        let zero = try replaceSelection(0)
+        #expect(try unitHeight(zero) >= 6)
+        #expect(zero !== negative)
+        let subprecision = try replaceSelection(-0.01)
+        #expect(subprecision === zero)
+        let layers = try #require(view.layer?.sublayers)
+        try #require(layers.count >= 6)
+        #expect(!layers[5].isHidden)
+        let missing = try replaceSelection(nil)
+        #expect(missing !== zero)
+        #expect(!layers[4].isHidden && layers[5].isHidden)
+        let restored = try replaceSelection(0)
+        #expect(restored === zero && !layers[5].isHidden)
+    }
+
+    @MainActor private final class HoverWindow: NSPanel {
+        var simulatedPoint = NSPoint.zero
+        override var mouseLocationOutsideOfEventStream: NSPoint { simulatedPoint }
+    }
+
+    @available(macOS 26, *)
+    @Test func hoverAfterReflow() throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let panel = HoverWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600),
+                                styleMask: [.borderless], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.close() }
+        let view = NativeBatteryView(model: model)
+        panel.contentView?.addSubview(view)
+        var r = Readings()
+        r.battery.present = true
+        r.battery.state = .onBattery
+        r.battery.charge = .init(value: 95, supported: [80, 90, 95, 100])
+        model.setBatteryPreview(r, history: History())
+        try #require(view.refresh())
+        view.updateLayer()
+        let layers = try #require(view.layer?.sublayers)
+        try #require(layers.count >= 6)
+        let entry = view.convert(NSPoint(x: 250, y: 484), to: nil)
+        let e = try #require(NSEvent.enterExitEvent(with: .mouseEntered, location: entry, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+            context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        view.mouseEntered(with: e)
+        #expect(!layers[2].isHidden)
+        // The user moved inside the button. No further movement events
+        // arrive there. Its old lower edge will overlap the new upper edge.
+        panel.simulatedPoint = view.convert(NSPoint(x: 250, y: 470), to: nil)
+        r.battery.state = .unknown
+        model.setBatteryPreview(r, history: History())
+        try #require(view.refresh())
+        view.updateLayer()
+        #expect(layers[2].isHidden)
+        #expect(!panel.isVisible)
+    }
+
     @Test(.enabled("自适应尺寸与绘制需要原生玻璃") {
         await MainActor.run { !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     })
@@ -224,11 +371,79 @@ import BarSpaceCore
         @MainActor func images() throws -> (AnyObject, AnyObject, AnyObject) {
             battery.updateLayer()
             let layers = try #require(actual.sublayers)
-            try #require(layers.count >= 3)
-            return (try #require(actual.contents) as AnyObject, try #require(layers[0].contents) as AnyObject,
-                    try #require(layers[2].contents) as AnyObject)
+            try #require(layers.count >= 4)
+            return (try #require(actual.contents) as AnyObject, try #require(layers[1].contents) as AnyObject,
+                    try #require(layers[3].contents) as AnyObject)
         }
+        @MainActor func checkAreas(_ offset: CGFloat) throws -> [NSTrackingArea] {
+            battery.updateTrackingAreas()
+            let owned = battery.trackingAreas.filter { $0.owner === battery }
+            let moves = owned.filter { $0.options.contains(.mouseMoved) }
+            try #require(moves.count == 1)
+            let chart = moves[0]
+            #expect(!chart.options.contains(.inVisibleRect))
+            #expect(chart.rect == NSRect(x: 67.5, y: 303 + offset, width: 311, height: 123))
+            for x: CGFloat in [68, 378] {
+                for y: CGFloat in [303.5, 425.5] {
+                    #expect(chart.rect.contains(NSPoint(x: x, y: y + offset)))
+                }
+            }
+            #expect(chart.options.contains([.mouseEnteredAndExited, .activeAlways, .enabledDuringMouseDrag]))
+            for p in [NSPoint(x: 25, y: 24), NSPoint(x: 345, y: 24), NSPoint(x: 377, y: 24),
+                      NSPoint(x: 220, y: 470 + offset), NSPoint(x: 361, y: 516 + offset)] {
+                let buttons = owned.filter { $0.rect.contains(p) && $0.options.contains(.mouseEnteredAndExited) }
+                #expect(buttons.count == 1)
+                #expect(buttons.allSatisfy { !$0.options.contains(.mouseMoved) })
+            }
+            for p in [NSPoint(x: 22, y: 99), NSPoint(x: 125, y: 221), NSPoint(x: 43, y: 350 + offset)] {
+                #expect(!owned.contains { $0.rect.contains(p) })
+            }
+            return owned
+        }
+        let originalAreas = try checkAreas(0)
+        battery.updateLayer()
+        let parts = try #require(actual.sublayers)
+        try #require(parts.count >= 6)
+        // The first two stores meet in the gap at y=172. The lower one
+        // must sit behind the live curve and its pointer feedback.
+        #expect(actual.contentsGravity == .bottom)
+        #expect(parts[0].frame == NSRect(x: 0, y: 172, width: 400, height: 366))
+        let originalSpace = window.colorSpace
+        for destination in [NSColorSpace.displayP3, .sRGB] {
+            window.colorSpace = destination
+            // A profile-only change can arrive without a backing notification.
+            // Inspect before requesting a draw or waiting for another sample.
+            for part in [actual, parts[0], parts[1], parts[3]] {
+                let stored = try #require(part.contents)
+                try #require(CFGetTypeID(stored as CFTypeRef) == CGImage.typeID)
+                let bitmap = stored as! CGImage
+                #expect(bitmap.colorSpace == destination.cgColorSpace)
+                #expect(CGFloat(bitmap.width) == part.bounds.width * window.backingScaleFactor)
+                let h = part === actual ? 172 : part.bounds.height
+                #expect(CGFloat(bitmap.height) == h * window.backingScaleFactor)
+            }
+            let saved = try #require(parts[0].contents) as AnyObject
+            window.colorSpace = destination
+            #expect(parts[0].contents as AnyObject? === saved)
+        }
+        window.colorSpace = originalSpace
+        @MainActor func edge(_ type: NSEvent.EventType, _ point: NSPoint) throws {
+            let e = try #require(NSEvent.enterExitEvent(with: type, location: battery.convert(point, to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+            if type == .mouseEntered { battery.mouseEntered(with: e) } else { battery.mouseExited(with: e) }
+            battery.updateLayer()
+        }
+        try edge(.mouseEntered, NSPoint(x: 377, y: 24))
+        #expect(!parts[2].isHidden)
+        try edge(.mouseExited, NSPoint(x: 377, y: 49))
+        #expect(parts[2].isHidden)
+        try edge(.mouseEntered, NSPoint(x: 378, y: 350))
+        #expect(!parts[4].isHidden && !parts[5].isHidden)
+        try edge(.mouseExited, NSPoint(x: 381, y: 350))
+        #expect(parts[4].isHidden && parts[5].isHidden)
         let initial = try images()
+        let initialLower = try #require(parts[0].contents) as AnyObject
         try move(thumb)
         let selected = try images()
         #expect(initial.0 === selected.0 && initial.1 === selected.1 && initial.2 !== selected.2)
@@ -239,16 +454,38 @@ import BarSpaceCore
         try move(NSPoint(x: 375, y: 24))
         let after = try images()
         #expect(after.0 === initial.0 && after.1 === initial.1)
+        #expect(parts[0].contents as AnyObject? === initialLower)
         r[.watts] = 3.6
         history.add(r, at: 61, enabled: [.battery])
         model.setBatteryPreview(r, history: history)
         try await Task.sleep(for: .milliseconds(100))
+        // Observation must update the trace before the test asks for images.
+        let observed = try #require(actual.sublayers?[1].contents) as AnyObject
+        #expect(observed !== after.1)
+        let steadyAreas = try checkAreas(0)
+        #expect(originalAreas.count == steadyAreas.count && originalAreas.allSatisfy { steadyAreas.contains($0) })
         let renewed = try images()
+        #expect(renewed.1 === observed)
         #expect(renewed.0 === after.0 && renewed.1 !== after.1)
+        try move(thumb)
+        let hovered = try images()
+        battery.needsDisplay = false
+        r[.watts] = 4.1
+        history.add(r, at: 62, enabled: [.battery])
+        model.setBatteryPreview(r, history: history)
+        // Check synchronously, before AppKit can service a redundant display request.
+        try #require(battery.refresh())
+        #expect(!battery.needsDisplay)
+        let trace = try #require(actual.sublayers?[1].contents) as AnyObject
+        let legend = try #require(actual.sublayers?[3].contents) as AnyObject
+        #expect(trace !== hovered.1 && legend !== hovered.2)
+        try move(NSPoint(x: 375, y: 24))
         r.battery.state = .unknown
         model.setBatteryPreview(r, history: history)
         try await Task.sleep(for: .milliseconds(100))
         #expect(window.frame.height > start.height)
+        _ = try checkAreas(27)
+        #expect(parts[0].frame == NSRect(x: 0, y: 172, width: 400, height: 393))
         #expect(window.frame.maxY == start.maxY)
         #expect(window.contentView === root)
         let updated = try #require(battery.accessibilityChildren() as? [NSAccessibilityElement])
@@ -265,6 +502,7 @@ import BarSpaceCore
         model.setBatteryPreview(r, history: history)
         try await Task.sleep(for: .milliseconds(100))
         #expect(window.frame == start)
+        _ = try checkAreas(0)
         #expect(slider.isAccessibilityEnabled())
         #expect(slider.accessibilityValue() as? String == "85%")
         #expect(!battery.subviews.contains { $0 is NSProgressIndicator })
@@ -298,6 +536,14 @@ import BarSpaceCore
         let panel = controller.prepare(.detail(.battery), anchor: anchor)
         let root = try #require(panel.contentView as? NativeBatteryRoot)
         let glass = try #require(root.subviews.first { $0 is NSGlassEffectView })
+        model.change { $0.panelOpacity = 30 }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while abs(glass.alphaValue - 0.30) >= 0.001, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(panel.contentView === root)
+        #expect(abs(glass.alphaValue - 0.30) < 0.001)
+        #expect(root.battery.alphaValue == 1)
         model.change { $0.panelOpacity = 70 }
         try await Task.sleep(for: .milliseconds(100))
         #expect(abs(glass.alphaValue - 0.70) < 0.001)
@@ -315,7 +561,10 @@ import BarSpaceCore
         model.setBatteryPreview(sample, history: History())
         controller.close()
         let reopened = controller.prepare(.detail(.battery), anchor: anchor)
-        #expect(reopened.contentView is NativeBatteryRoot)
+        let nextRoot = try #require(reopened.contentView as? NativeBatteryRoot)
+        let nextGlass = try #require(nextRoot.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+        #expect(abs(nextGlass.alphaValue - 0.70) < 0.001)
+        #expect(nextRoot.battery.alphaValue == 1)
         let low = MenuAnchor(screen: screen, column: .init(x: area.midX, y: area.minY + 350, width: 24, height: 1))
         controller.reposition(low)
         try await Task.sleep(for: .milliseconds(100))
@@ -323,6 +572,22 @@ import BarSpaceCore
         #expect(short.rootView.size.height > short.rootView.size.maximum)
         #expect(reopened.frame.minY >= area.minY + 5)
         #expect(!reopened.isVisible)
+        controller.close()
+        let initiallyShort = controller.prepare(.detail(.battery), anchor: low)
+        #expect(initiallyShort.contentView is NSHostingView<PanelView>)
+        controller.close()
+
+        sample.battery.charge = ChargeLimitState()
+        model.setBatteryPreview(sample, history: History())
+        let unsupported = NativeBatteryRoot(model: model, fits: { _ in
+            Issue.record("只读状态不应继续准备原生外框")
+            return true
+        })
+        #expect(unsupported == nil)
+        let readOnly = controller.prepare(.detail(.battery), anchor: anchor)
+        let standard = try #require(readOnly.contentView as? NSHostingView<PanelView>)
+        #expect(standard.rootView.route == .detail(.battery))
+        #expect(!standard.rootView.model.readings.battery.charge.writable)
     }
 
     @Test(.enabled("原生玻璃面板资源回收") {

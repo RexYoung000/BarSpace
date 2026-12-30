@@ -3,13 +3,117 @@ import SwiftUI
 import BarSpaceCore
 
 private final class IslandPanel: NSPanel {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, let island = contentView as? IslandTrackingView,
+           island.handleShelfWheel(event, from: event.window, at: event.locationInWindow) { return }
+        super.sendEvent(event)
+    }
+
     var acceptKey = false
     override var canBecomeKey: Bool { acceptKey }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-final class IslandTrackingView: NSHostingView<IslandView> {
+/// The unexpanded notch is a single black button. Keep the tracking and drop
+/// target attached to the panel when the animated content first replaces it.
+private final class IslandTrigger: NSButton {
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.setFillColor(NSColor.black.cgColor)
+        // Clip the top two corners above the menu bar. The compact shape
+        // uses the same radius as IslandView, including its lower edge.
+        let r = IslandView.compactNotchRadius
+        let rect = CGRect(x: 0, y: -r, width: bounds.width, height: bounds.height + r)
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil))
+        context.fillPath()
+    }
+    override func accessibilityPerformPress() -> Bool {
+        isEnabled && sendAction(action, to: target)
+    }
+}
+
+final class IslandTrackingView: NSView {
+    let rootView: IslandView
+    private var trigger: IslandTrigger?
+    private var hosting: NSHostingView<IslandView>?
+    private var expansionSize: CGSize?
+
+    init(rootView: IslandView) {
+        self.rootView = rootView
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func present() {
+        guard hosting == nil else { return }
+        let state = rootView.state
+        if state.geometry?.notched == true && state.phase == .resting && !state.dropActive {
+            if trigger == nil {
+                let button = IslandTrigger(frame: bounds)
+                button.wantsLayer = true
+                button.autoresizingMask = [.width, .height]
+                button.isBordered = false
+                button.title = ""
+                button.setAccessibilityLabel(IslandView.expandLabel)
+                button.target = self
+                button.action = #selector(activate)
+                addSubview(button)
+                trigger = button
+            }
+            return
+        }
+        trigger?.removeFromSuperview()
+        trigger = nil
+        let content = NSHostingView(rootView: rootView)
+        content.sizingOptions = []
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+        hosting = content
+    }
+    @objc private func activate() { rootView.state.trigger?() }
+
+    // Expanded content has a fixed width and a minimum height. During the
+    // animation SwiftUI centers this stack inside the smaller window. Move
+    // the same stack with the window, without proposing a new size every frame.
+    func prepareResize(to size: CGSize, animated: Bool) {
+        guard let hosting else { return }
+        let state = rootView.state
+        if #available(macOS 26, *), animated, state.phase.isOpen, !state.dropActive,
+           state.geometry?.notched == true, window?.backingScaleFactor == 2, size.width > bounds.width {
+            expansionSize = size
+            hosting.autoresizingMask = []
+            alignExpansion()
+        } else if expansionSize != nil {
+            finishExpansion()
+        }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        alignExpansion()
+    }
+
+    private func alignExpansion() {
+        guard let size = expansionSize else { return }
+        if bounds.width >= size.width {
+            finishExpansion()
+            return
+        }
+        let height = max(bounds.height, size.height - IslandGeometry.expandedBottomInset)
+        hosting?.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - height / 2,
+                                width: size.width, height: height)
+    }
+
+    private func finishExpansion() {
+        expansionSize = nil
+        hosting?.autoresizingMask = [.width, .height]
+        hosting?.frame = bounds
+    }
+
     var movement: ((Bool) -> Void)?
     var offerShelf: (() -> Bool)?
     var receiveFiles: ((NSDraggingInfo) -> Bool)?
@@ -19,6 +123,59 @@ final class IslandTrackingView: NSHostingView<IslandView> {
         if let plan = rootView.state.geometry, frame.width > plan.expanded.width,
            !plan.interactionFrame(in: frame).contains(point) { return nil }
         return super.hitTest(point)
+    }
+
+    private weak var shelfHeader: ShelfMarker?
+    private weak var shelfRows: ShelfMarker?
+
+    // SwiftUI can mount a new group's document before dismantling the old one.
+    final class ShelfMarker: NSView {
+        var header = false
+        var group: ShelfGroup?
+        private weak var owner: IslandTrackingView?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            detach()
+            guard let island = window?.contentView as? IslandTrackingView else { return }
+            owner = island
+            if header { island.shelfHeader = self }
+            else { island.shelfRows = self }
+        }
+
+        func detach() {
+            if owner?.shelfHeader === self { owner?.shelfHeader = nil }
+            if owner?.shelfRows === self { owner?.shelfRows = nil }
+            owner = nil
+        }
+    }
+
+    func handleShelfWheel(_ event: NSEvent, from source: NSWindow?, at point: NSPoint) -> Bool {
+        let state = rootView.state
+        guard event.type == .scrollWheel, let window, source === window, window.contentView === self,
+              !window.ignoresMouseEvents, state.phase.isOpen, state.visible, !state.dropActive,
+              let plan = state.geometry, plan.interactionFrame(in: bounds).contains(convert(point, from: nil)),
+              let hosting, hosting.superview === self, let rows = shelfRows, rows.isDescendant(of: hosting),
+              !rows.isHiddenOrHasHiddenAncestor, let scroll = rows.enclosingScrollView,
+              scroll.isDescendant(of: hosting), !scroll.visibleRect.isEmpty else { return false }
+        // An unclipped SwiftUI marker's visibleRect can extend across the
+        // entire host. Limit wheel handling to each view's own visible bounds.
+        func containsPointer(_ view: NSView) -> Bool {
+            view.bounds.intersection(view.visibleRect).contains(view.convert(point, from: nil))
+        }
+        if !containsPointer(scroll) {
+            guard let header = shelfHeader, header.group == rows.group, header.isDescendant(of: hosting),
+                  !header.isHiddenOrHasHiddenAncestor,
+                  containsPointer(header) else { return false }
+        }
+        // Selection may already have changed while the previous page is still attached.
+        let layout = IslandShelfLayout(rootView.model, selection: state.shelfGroup)
+        guard !layout.entries.isEmpty, layout.group == rows.group else { return false }
+        // Let AppKit handle the original deltas, phases and momentum exactly once,
+        // including at either limit where the visible origin may not change.
+        scroll.scrollWheel(with: event)
+        return true
     }
 
     private func acceptsLocation(_ sender: NSDraggingInfo) -> Bool {
@@ -75,6 +232,7 @@ final class IslandTrackingView: NSHostingView<IslandView> {
     private var previousRight: IslandContent?
     private var display: NSScreen?
     private var waitingForMenu = false
+    private var presentationObservation: NSKeyValueObservation?
     var anchor: MenuAnchor? {
         guard !suppressed, model.prefs.island.enabled, panel?.isVisible == true,
               let screen = display, let plan = state.geometry, screen.frame == plan.screen,
@@ -126,8 +284,23 @@ final class IslandTrackingView: NSHostingView<IslandView> {
     func layout() {
         waitingForMenu = false
         let settings = model.prefs.island
-        guard settings.enabled else { setStatus(L10n.text("UI.island.off")); hide(); return }
+        guard settings.enabled else {
+            presentationObservation = nil
+            setStatus(L10n.text("UI.island.off"))
+            hide()
+            return
+        }
         guard !suppressed else { hide(); return }
+        if presentationObservation == nil {
+            // Reading the global presentation options on every sample asks
+            // the system about the active app, even on an unchanged desktop.
+            presentationObservation = NSApp.observe(\.currentSystemPresentationOptions) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.presentationObservation != nil, !self.suppressed else { return }
+                    self.layout()
+                }
+            }
+        }
         let builtIn = NSScreen.screens.first { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
             return CGDisplayIsBuiltin(number.uint32Value) != 0
@@ -158,9 +331,8 @@ final class IslandTrackingView: NSHostingView<IslandView> {
             return
         }
         setStatus(plan.notched ? L10n.text("UI.island.notched") : L10n.text("UI.island.overlay"))
-        if panel == nil { makePanel() }
         let shelfEnabled = model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles
-        if let content = panel?.contentView as? IslandTrackingView {
+        if let content = preparePanel().contentView as? IslandTrackingView {
             if shelfEnabled { content.registerForDraggedTypes([.fileURL]) }
             else {
                 content.unregisterDraggedTypes()
@@ -177,7 +349,9 @@ final class IslandTrackingView: NSHostingView<IslandView> {
 
     private func setStatus(_ text: String) { if model.islandInfo != text { model.islandInfo = text } }
 
-    private func makePanel() {
+    /// Build the panel without ordering it front or changing the key window.
+    func preparePanel() -> NSPanel {
+        if let panel { return panel }
         let window = IslandPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless],
                                  backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -191,7 +365,6 @@ final class IslandTrackingView: NSHostingView<IslandView> {
         window.animationBehavior = .none
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let content = IslandTrackingView(rootView: IslandView(model: model, state: state))
-        content.sizingOptions = []
         content.movement = { [weak self] entered in self?.moved(entered) }
         content.offerShelf = { [weak self] in
             guard let self, !self.suppressed,
@@ -224,14 +397,14 @@ final class IslandTrackingView: NSHostingView<IslandView> {
         }
         window.contentView = content
         panel = window
+        return window
     }
 
     func refresh() {
         guard !suppressed, model.prefs.island.enabled else { return }
-        let hidden = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
-        if hidden && panel?.isVisible == true { layout(); return }
-        if !hidden && waitingForMenu {
-            layout()
+        // The menu bar frame can lag behind the presentation change.
+        if waitingForMenu {
+            if !NSApp.currentSystemPresentationOptions.contains(.fullScreen) { layout() }
             return
         }
         if wings?.isVisible == true || state.left != nil || state.right != nil { updateWings() }
@@ -351,6 +524,7 @@ final class IslandTrackingView: NSHostingView<IslandView> {
 
     private func position(animated: Bool) {
         guard let panel, !suppressed, let frame = state.panelFrame(for: model) else { return }
+        (panel.contentView as? IslandTrackingView)?.present()
         resize(to: frame, animated: animated)
         panel.hasShadow = state.phase.isOpen
         panel.acceptKey = state.phase == .pinned
@@ -364,8 +538,10 @@ final class IslandTrackingView: NSHostingView<IslandView> {
     private func resize(to frame: CGRect, animated: Bool) {
         guard let panel, !suppressed else { return }
         targetFrame = frame
+        let animate = animated && panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        (panel.contentView as? IslandTrackingView)?.prepareResize(to: frame.size, animated: animate)
         if panel.frame != frame {
-            if animated && panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if animate {
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = state.phase == .resting ? 0.14 : 0.2
                     context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -456,6 +632,7 @@ final class IslandTrackingView: NSHostingView<IslandView> {
         wings?.contentView = nil
     }
     func stop() {
+        presentationObservation = nil
         relayout?.cancel()
         hide()
         wings?.close()

@@ -15,7 +15,9 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[Try 0.1.4 (6) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.10)** · Install manually once, then choose Daily in Settings → About for future previews. [Screenshot plugin API](doc/PLUGINS.md#截图插件交付成图)
+**[0.1.5 (3) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.15)** · Pin a folder again in Recents. If a temporary text or image file disappears, add the same content again. In manual mode, choose Add to Shelf after copying it. Choose Daily in Settings → About to check for updates.
+
+**[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
 
 <p align="center">
   <strong>Menu bar</strong><br>
@@ -41,7 +43,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 
 | Plugin | What you can do |
 | --- | --- |
-| [Clipboard](doc/GETTING_STARTED.md#shelf) | Choose optional recent history or manual capture in Daily. The 0.1.4 stable release has a manual Clipboard Shelf. |
+| [Clipboard](doc/GETTING_STARTED.md#shelf) | Choose optional history or manual capture. Pin an item to the Shelf and keep it in Recents. |
 | [WeChat Copy](doc/GETTING_STARTED.md#wechat) | Share selected messages and attachments, then paste one ZIP into an app of your choice. |
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
@@ -64,5 +66,7 @@ To propose a plugin, describe the task, where its controls belong and which perm
 ## License
 
 BarSpace is source-available. The [license](LICENSE) permits personal, noncommercial use, local builds, modifications and community contributions. Commercial use and public redistribution of the app or derivative builds require separate permission, including for free downloads. The Chinese license text governs.
+
+**NO CLAUDE** — Section 1.1 of the [BarSpace Source License 1.1](LICENSE) excludes Anthropic, its affiliates, their representatives acting on their behalf and their systems operating for their benefit. This includes scraping, training and evaluation. Independent users may still choose tools such as Claude Code for their own purposes within the existing license.
 
 Contributors retain copyright and grant permission for paid distribution under the [contributor agreement](CLA.md). See [third-party notices](THIRD_PARTY_NOTICES.md), [sources and distribution](doc/SOURCES_AND_DISTRIBUTION.md) and the [license review](doc/LICENSING_AUDIT.md).

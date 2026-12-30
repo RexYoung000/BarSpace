@@ -15,7 +15,9 @@
   <a href="README.md">English</a>
 </p>
 
-**[试用 0.1.4 (6) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.10)** · 首次请手动安装。要继续接收每日版，请在「设置 → 关于」选择每日版。[截图插件接入](doc/PLUGINS.md#截图插件交付成图)
+**[0.1.5 (3) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.15)** · 在「最近复制」重新固定文件夹。文字或图片的暂存文件丢失后，重新加入相同内容即可恢复。在「设置 → 关于」选择每日版并检查更新。
+
+**[0.1.5 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · 剪贴板可选自动记录，展开的灵动岛与菜单栏面板共用外观设置。[从旧版本升级](doc/GETTING_STARTED-zh.md#updates)
 
 <p align="center">
   <strong>菜单栏</strong><br>
@@ -41,7 +43,7 @@
 
 | 插件 | 怎么用 |
 | --- | --- |
-| [剪贴板](doc/GETTING_STARTED-zh.md#shelf) | 每日版可选择自动记录最近复制的内容或仅手动暂存。0.1.4 稳定版仍使用「复制存放栏」。 |
+| [剪贴板](doc/GETTING_STARTED-zh.md#shelf) | 选择自动记录或手动暂存，固定常用内容后仍可在最近复制里找到。 |
 | [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
@@ -64,5 +66,7 @@ open .build/Xcode/Build/Products/Debug/BarSpace.app
 ## 许可
 
 栏间的源代码公开可读。[源码许可](LICENSE)允许个人非商业自用、本地编译、修改与社区协作。商业使用、公开分发完整应用或衍生构建均需另获授权，免费分发也适用。以中文许可正文为准。
+
+**NO CLAUDE**　[源码许可 1.1 第 1.1 条](LICENSE)排除对 Anthropic 及其关联方、代表和为其利益运行的系统的授权，包括抓取、训练和评测。独立用户仍可在原许可范围内为自己的用途选择工具，包括 Claude Code。
 
 贡献者保留著作权，并按[贡献者协议](CLA.md)授权栏间用于付费发行。另见[第三方声明](THIRD_PARTY_NOTICES.md)、[参考来源与分发](doc/SOURCES_AND_DISTRIBUTION.md)和[许可核查](doc/LICENSING_AUDIT.md)。

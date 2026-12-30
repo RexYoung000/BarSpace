@@ -4,9 +4,26 @@
 
 ## 每日版与插件
 
-使用 daily 分支开发[截图插件](PLUGINS.md#截图插件交付成图)。原生接口随应用编译。运行 `/usr/bin/python3 -B Scripts/build_number.py check` 可读取版号、全局构建号、通道和本版序号。0.1.4 每日版 (6) 对应全局 10。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。
+0.1.5 (3) 每日版对应全局 15，稳定版 0.1.5 (1) 对应全局 13。源码构建号由 Scripts/build_number.py 校验。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。原生插件协作基于 daily 分支，参见[截图插件接口](PLUGINS.md#截图插件交付成图)。
 
 [安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
+
+## 云端回归
+
+GitHub 用于保存源码。候选分支的轻量检查在 Codex 云机上执行，不使用 GitHub Actions。每次从已确认的版本和干净的工作区开始，记录提交与代码树。改动后由独立的云端会话在相同基线上重建待交付的补丁，核对代码树再运行检查。独立验收通过后才可将同一份改动提交并推送至候选分支。
+
+在安装了 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3 和 Bash 的 Linux 云机上，进入仓库根目录执行以下命令。
+
+```sh
+git rev-parse HEAD 'HEAD^{tree}'
+git status --short --branch
+Scripts/test-portable
+git diff --check HEAD
+```
+
+脚本复用当前版本的计数器源码与原测试，另运行版本编号和合成签名测试。核对三项 Swift、七项编号、四项签名的实际通过记录与退出码，按改动范围追加专项测试。这些用例也在 Mac 完整测试中，统计时只计一次。
+
+Linux 检查不覆盖 AppKit 窗口、硬件、功耗和签名共享组。原生测试仍可在 Mac 上按下文运行。`SamplingTests.realMac` 根据 `hw.model` 区分 VirtualMac 与实体 Mac。只有虚拟磁盘的 VirtualMac 应能读到容量，读写速度保持缺测并显示原因。实体或未识别机型须取得读写速度。
 
 ## 无团队构建
 

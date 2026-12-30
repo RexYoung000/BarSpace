@@ -1,5 +1,43 @@
 # BarSpace · 栏间
 
+## 0.1.5 (3) Daily · 每日版
+
+- Pin a folder again from Recents without copying its contents. If another folder replaces the original at the same path, BarSpace will not silently pin the replacement.
+- If a temporary text or image file is missing, adding the same content again repairs the existing entry and keeps its group memberships.
+
+文件夹取消固定后，可从「最近复制」重新固定。仍然只保留引用，同一路径换了文件夹不会自动改指新对象。文字或图片的临时文件丢失后，重新加入相同内容可以修复原条目，保留已有分组。
+
+## 0.1.5 (2) Daily · 每日版
+
+- Scroll Recents or the Shelf with the pointer over a row, a button or the group header. The island routes the wheel event to the visible list without taking keyboard focus.
+- On macOS 26 or later, set panel and expanded island glass opacity from 30% to 100%. The setting leaves text, icons and charts unchanged.
+- Reduce repeated work when updating graphs, preparing the battery panel and checking network interfaces. Community plugin manifests must use UTF-8.
+
+灵动岛收到滚轮事件时，按指针位置滚动「最近复制」或「存放栏」当前列表。macOS 26 及以上的面板和展开灵动岛支持 30% 至 100% 的玻璃不透明度，前景文字、图标和图表保持不变。减少曲线刷新、电池面板准备和网卡采样时的重复工作。社区插件清单按 UTF-8 校验。
+
+## 0.1.5 Stable · 稳定版
+
+- Choose manual clipboard capture or opt in to recent history. Pin items without removing them from Recents.
+- Use native glass on macOS 26 and later, adjust panel opacity and tune the fade below the notch.
+- Battery details draw in layers to reduce temporary memory use. Monitoring intervals are unchanged.
+- Choose Stable or Daily in About. Compatible in-app updates keep temporary clipboard items and Keep Awake sessions.
+
+剪贴板支持手动暂存和自选的自动记录，固定后仍保留最近复制。macOS 26 起可调节原生玻璃背景和刘海渐变。电池详情分层绘制，保留原有监测频率。关于页可选择更新通道。支持接续的版本通过应用内更新保留暂存和防休眠。
+
+## 0.1.4 (8) Daily · 每日版
+
+- Battery details release temporary drawing buffers between layers and reuse text and icon measurements. This reduces memory use when opening the panel on supported Macs.
+- The compact island loads its expanded view on demand. The menu bar reuses text measurements and icons. Sampling intervals remain unchanged.
+
+电池详情分层绘制，及时释放临时绘图内存，复用文字与图标。刘海屏按需加载灵动岛展开内容。菜单栏复用文字排版和图标，监测频率不变。
+
+## 0.1.4 (7) Daily · 每日版
+
+- The native battery panel skips redundant redraws and tracks continuous pointer movement only over the power chart. Sampling frequency and precision are unchanged.
+- Power labels keep their units visible. Buttons clear their hover highlight when the layout changes.
+
+原生电池详情减少重复绘制，仅在功率曲线区域连续跟踪鼠标。修复功率单位显示不全、布局变化后按钮悬停高亮残留的问题。保留原有监测频率和读数精度。
+
 ## 0.1.4 (6) Daily · 每日版
 
 - On notched displays with macOS 26 or later, choose a fade depth of 3, 4, 5 or 6 pt in Dynamic Island settings. The default is 3 pt.

@@ -5,66 +5,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.4 (6) Daily</title>
-            <pubDate>Tue, 29 Dec 2026 17:31:52 +0800</pubDate>
+            <title>0.1.5 (3) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 04:19:01 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>0.1.4 (6) Daily</sparkle:shortVersionString>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (3) Daily</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.4 (6) 每日版&lt;br&gt;在「设置 → 灵动岛 → 展开内容」中选择刘海渐变。3 pt 更浅，6 pt 更柔和，默认 3 pt。适用于 macOS 26 及以上的刘海屏。&lt;br&gt;优化电池详情的内存占用、曲线刷新和悬停反馈。保留监测频率和读数精度。&lt;br&gt;从每日版 (3) 至 (5) 升级时选择「安装并重启应用」，接续剪贴板和防休眠。普通退出会清空暂存。从 (2) 升级前请取回重要内容，清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (6) Daily&lt;br&gt;Choose a notch fade from 3 to 6 pt in Settings → Dynamic Island → When Expanded. The default is 3 pt. Available on notched displays with macOS 26 or later.&lt;br&gt;The battery panel uses less memory in testing and handles chart updates and pointer movement more efficiently. Sampling frequency and precision are unchanged.&lt;br&gt;From Daily (3) through (5), choose Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve important items, clear Clipboard and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.10/BarSpace-0.1.4-daily.10.dmg" length="10434212" type="application/octet-stream" sparkle:edSignature="ubLouLqE/PK+uzPqFSBANqkThcjKZNwi0d7pA2TuCRpgUldUuYSsyHSDBbqFLLTp0ADU79YzjC8X9A4EqhPnAA=="></enclosure>
+            <description>&lt;p&gt;栏间 0.1.5 (3) 每日版&lt;br&gt;现在可以在「最近复制」中重新固定已取消固定的文件夹。栏间只保留引用，不会复制文件夹内容，也不会把同一路径下的新文件夹当成原件。&lt;br&gt;如果暂存的文字或图片失效，重新加入相同内容即可修复原条目，保留原有分组。&lt;br&gt;从 0.1.5 或 0.1.4 每日版 (3) 至 (8) 升级，请选择「安装并重启应用」接续暂存和防休眠。普通退出或手动替换会清空暂存。更早版本请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (3) Daily&lt;br&gt;You can pin a folder again in Recents. BarSpace keeps a reference and will not silently adopt a different folder at the same path.&lt;br&gt;If a temporary text or image file disappears, adding the same content again restores the existing entry without losing its group memberships.&lt;br&gt;From 0.1.5 or 0.1.4 Daily (3) through (8), use Install and Relaunch to keep temporary items and Keep Awake. Quitting or replacing the app manually clears temporary items. On older builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.15/BarSpace-0.1.5-daily.15.dmg" length="10502969" type="application/octet-stream" sparkle:edSignature="aGu8hXeSplLLVM9jFaFzpdUaeGz1QZQr3rRSRehgVHdZa/7ZroJX81itUadKy9h10Aib90uFCnHG4FCRX9VOAQ=="></enclosure>
         </item>
     <item>
-            <title>0.1.4 (5) Daily</title>
-            <pubDate>Tue, 29 Dec 2026 15:09:27 +0800</pubDate>
+            <title>0.1.5 (2) Daily</title>
+            <pubDate>Wed, 30 Dec 2026 03:58:33 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>0.1.4 (5) Daily</sparkle:shortVersionString>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (2) Daily</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.4 (5) 每日版&lt;br&gt;刘海屏展开灵动岛时，顶部两侧向外弯曲，主体加宽，黑色遮挡从刘海下缘开始淡出，阴影在指标卡片上方结束。&lt;br&gt;减少面板首次打开时的重复布局与曲线刷新开销。移动鼠标查看历史读数时，游标单独更新。采样频率不变。&lt;br&gt;从每日版 (3) 或 (4) 升级时，请用「安装并重启应用」接续剪贴板和防休眠。普通退出会清空暂存。从 (2) 升级请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (5) Daily&lt;br&gt;On displays with a notch, the wider island curves outward at the top and fades into native glass before the metric cards.&lt;br&gt;Panels avoid redundant initial layout. Trend charts refresh more efficiently and update the hover cursor separately. Sampling intervals stay the same.&lt;br&gt;From Daily (3) or (4), choose Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve and clear items and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.9/BarSpace-0.1.4-daily.9.dmg" length="10226198" type="application/octet-stream" sparkle:edSignature="Rx17zSUDNXjZBFb6Gifwj8EomQ0PwW/3jt0jAMdNSiLw2yyz3WwB7amgP6pGUDBGBf2vdl1r3hlILN0XbzgiCA=="></enclosure>
+            <description>&lt;p&gt;栏间 0.1.5 (2) 每日版&lt;br&gt;改进灵动岛「最近复制」和「存放栏」的滚动。在列表文字、按钮或分组标题上滚动时，当前列表处理滚轮，键盘焦点留在原来的应用。&lt;br&gt;macOS 26 及以上可把菜单栏面板和展开灵动岛的背景不透明度调到 30%。默认仍为 100%，文字和图标不变。减少电池面板绘制、曲线刷新和网卡采样时的重复工作。&lt;br&gt;源码许可 1.1 加入 NO CLAUDE 条款，保留独立用户自选工具的权利。&lt;br&gt;从 0.1.5 稳定版或 0.1.4 每日版 (3) 至 (8) 更新，请选择「安装并重启应用」接续暂存和防休眠。普通退出或手动换包会清空暂存。更早的版本请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 (2) Daily&lt;br&gt;Wheel events over text, buttons and the group header now scroll the visible Recents or Shelf list without taking keyboard focus.&lt;br&gt;On macOS 26 or later, lower the panel and expanded island background opacity to 30%. Text and icons stay unchanged. The default is 100%. Battery rendering, graph updates and network sampling do less repeated work.&lt;br&gt;BarSpace Source License 1.1 adds a NO CLAUDE exclusion. Independent users may still choose their own tools.&lt;br&gt;From 0.1.5 Stable or 0.1.4 Daily (3) through (8), choose Install and Relaunch to keep temporary items and Keep Awake. Quitting or replacing the app manually clears temporary items. On older builds, retrieve important items, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5-daily.14/BarSpace-0.1.5-daily.14.dmg" length="10502805" type="application/octet-stream" sparkle:edSignature="u/l+PTJ19BanUsaltfMf/BwQ4avezrErjsoDzBrd0o2MRUqN7TCiCvn4X5SovsGnRZw8Y0q+NOz+VA5HdX/3AQ=="></enclosure>
         </item>
     <item>
-            <title>0.1.4 (4) Daily</title>
-            <pubDate>Tue, 29 Dec 2026 13:51:06 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>8</sparkle:version>
-            <sparkle:shortVersionString>0.1.4 (4) Daily</sparkle:shortVersionString>
+            <title>0.1.5 (1)</title>
+            <pubDate>Tue, 29 Dec 2026 23:35:07 +0800</pubDate>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>0.1.5 (1)</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.4 (4) 每日版&lt;br&gt;降低面板绘制曲线时的内存、打开瞬间的峰值和关闭后的留存。正常监测频率保持不变。&lt;br&gt;从每日版 (3) 升级，请用「安装并重启应用」接续剪贴板与防休眠。普通退出会清空暂存。从 (2) 升级前请先取回重要内容、清空暂存并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (4) Daily&lt;br&gt;Lower memory use while drawing charts, opening panels and after closing them. Sampling intervals stay the same.&lt;br&gt;From Daily (3), use Install and Relaunch to keep Clipboard and Keep Awake. A normal quit clears temporary items. From Daily (2), retrieve and clear items and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.8/BarSpace-0.1.4-daily.8.dmg" length="10168790" type="application/octet-stream" sparkle:edSignature="bSxNYFH1nWzapfpAePILZ/TV7MPMSQrM9Kq6qJSQwqHG1T3u6mvPY/VFa3a3rY1zINslV57V7e7CBIOObTnSDg=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.4 (3) Daily</title>
-            <pubDate>Tue, 29 Dec 2026 13:36:43 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>7</sparkle:version>
-            <sparkle:shortVersionString>0.1.4 (3) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.4 (3) 每日版&lt;br&gt;从本版升级到后续兼容版本时，选择安装并重启，剪贴板暂存、固定文件副本和防休眠会自动接续。限时任务保留原截止时间。普通退出仍会清空暂存。若从 (2) 升级，请先取回重要内容、清空暂存并结束防休眠。&lt;br&gt;macOS 26 起，展开的灵动岛与面板共用原生玻璃和不透明度设置。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (3) Daily&lt;br&gt;Starting with this build, Install and Relaunch can transfer Clipboard and Keep Awake to the next compatible update. Timers keep their original deadline. Quitting clears temporary items. Upgrading from Daily (2)? Retrieve your items, clear Clipboard and stop Keep Awake first.&lt;br&gt;On macOS 26 and later the expanded island shares the panel’s native glass and opacity setting.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.7/BarSpace-0.1.4-daily.7.dmg" length="10147858" type="application/octet-stream" sparkle:edSignature="ioe/dpZIXVK6KSqBBoUL0sJjjxKT8lK/1GpNY97HayfTgZ7rFSyNdwtKdhKeoBlkinvj8yt8XSneNtpD/bSWDw=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.4 (2) Daily</title>
-            <pubDate>Tue, 29 Dec 2026 12:26:47 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>6</sparkle:version>
-            <sparkle:shortVersionString>0.1.4 (2) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.4 (2) 每日版&lt;br&gt;可选记录最近复制的内容，固定后仍保留在「最近复制」。退出栏间或停用剪贴板会清空暂存，包括固定项。&lt;br&gt;macOS 26 起使用原生 Regular 玻璃，可在「设置 → 通用」调节面板背景不透明度。充电上限改用分段按钮。&lt;br&gt;「关于」显示已安装版本和更新通道。要继续收到每日版，请选择「每日版」。切回稳定版后等待更新的稳定版，不自动降级。&lt;br&gt;&lt;br&gt;BarSpace 0.1.4 (2) Daily&lt;br&gt;Opt in to clipboard history and pin items without removing them from Recents. Quitting or disabling Clipboard clears all temporary items, including pins.&lt;br&gt;Adjust native Regular glass in Settings → General on macOS 26 or later. The charge limit now uses separate buttons.&lt;br&gt;Select Daily in Settings → About for future previews. Switching to Stable waits for a newer stable release.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4-daily.6/BarSpace-0.1.4-daily.6.dmg" length="9959519" type="application/octet-stream" sparkle:edSignature="5U3HXBMch8hMsR475OTZdKCh2+6ajv7UKHeKp+4jfjD3yawW3t0Rsjot3NNj1xDpPc9mHDBRzivN+GyZchAXCg=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.4</title>
-            <pubDate>Tue, 29 Dec 2026 01:52:32 +0800</pubDate>
-            <sparkle:version>5</sparkle:version>
-            <sparkle:shortVersionString>0.1.4 (1)</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.4 · 关闭设置后，预览也跟着停下来&lt;br&gt;&lt;br&gt;关闭或最小化设置后，菜单栏预览停止绘制，系统监测照常刷新。&lt;br&gt;插件页可以直接搜「网速」「剪贴板」「防休眠」了。&lt;br&gt;想写自己的插件？到「设置 → 插件 → 添加插件」导出世界时钟示例，改好城市后从文件夹添加即可。&lt;br&gt;充电时，短暂的电流波动不再让闪电图标来回切换。&lt;br&gt;&lt;br&gt;安装会重启栏间，请先取回存放栏内容，结束进行中的分享、擦拭和防休眠任务。&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.4/BarSpace-0.1.4.dmg" length="10161256" type="application/octet-stream" sparkle:edSignature="pV0QzFY95v6cthNrX2280XXyUFCrmNLsCe+PqGdNRmEZO+9ADIf75kaCp7+pTnWUe1MA+SVUFcoBER+SdOOfBQ=="></enclosure>
+            <description>&lt;p&gt;栏间 0.1.5 稳定版&lt;br&gt;剪贴板可选择自动记录或仅手动暂存。固定后仍可在最近复制里找到。电池详情减少首开时的临时内存。macOS 26 起可调整灵动岛与面板的玻璃背景。&lt;br&gt;从 0.1.4 稳定版或每日版 (2) 升级，旧版无法接续暂存。请先取回重要内容并确认已另存，再清空存放栏并停止防休眠。&lt;br&gt;从每日版 (3) 至 (8) 升级，选择「安装并重启应用」接续剪贴板与防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.5 Stable&lt;br&gt;Choose clipboard history or manual capture. Pin an item without removing it from Recents. Battery details use less temporary memory on first open. Customize native glass on macOS 26 and later.&lt;br&gt;From 0.1.4 Stable or Daily (2), save important items elsewhere before clearing the shelf and stopping Keep Awake. These versions cannot transfer temporary items.&lt;br&gt;From Daily (3) through (8), choose Install and Relaunch to keep Clipboard and Keep Awake sessions. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.5/BarSpace-0.1.5.dmg" length="10464725" type="application/octet-stream" sparkle:edSignature="N3zEfIsqykB5WKC880x1AFTxu3uO2MmWH+tzJRClgoE5S5STE8hombJ09fEU3mV2rkCW1F9cK1AF282BzHCpDw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: QJhz1uThalGc8fK9Irv5aXxwLIODPYIM12s6hSg7MVaFTeDAUFl0DdnoUx76i3m+hjjYNb09ImgN7U8LoxLjDQ==
-length: 10303
+edSignature: UO+J0aMSplJpeB/iKp10eUQ2DgWsQAZaQ3BBtzrZAsgvwYN0iCLTGJGcYeFLUnJlckVU9ZH8X1M++vTo1jSyBA==
+length: 6569
 -->

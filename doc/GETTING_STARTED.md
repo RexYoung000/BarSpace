@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-On macOS 26 and later, Daily uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Choose **Settings → General → Panel and Dynamic Island opacity** to adjust the panel and expanded island backgrounds from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
+On macOS 26 and later, Daily uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Go to **Settings → General → Panel and Dynamic Island opacity** to adjust the backgrounds of menu bar panels and the expanded island from 30% to 100%. The default of 100% preserves the system effect. The slider leaves text, charts and buttons unchanged. Reduce Transparency disables the slider without changing your saved setting.
 
 On a notched display, open **Settings → Dynamic Island → When Expanded → Notch fade**. Choose how far the fade extends into the top of the cards. Use 3 pt (the default) for a lighter edge, 6 pt for a softer transition, or 4 or 5 pt in between. Reduce Transparency keeps your choice but uses a solid background.
 
@@ -48,7 +48,7 @@ Hover over the notch to expand the island. On displays without a notch, turn on 
 <a id="shelf"></a>
 ## Clipboard and Shelf
 
-In the Daily build, open **Settings → Plugins → Clipboard**. Choose automatic recording or manual capture. Only new copies after opting in are eligible. Pause at any time. Marked secrets and transient items are skipped, but ordinary text may still contain secrets. Rapid copies can be missed. The 0.1.4 stable release offers manual capture via **Clipboard Shelf → Save Clipboard**.
+Open **Settings → Plugins → Clipboard**. Choose automatic recording or manual capture. Only new copies after opting in are eligible. Pause at any time. Marked secrets and transient items are skipped, but ordinary text may still contain secrets. Rapid copies can be missed.
 
 Use **Add to Shelf** or drag in files from Finder. The island shows up to three full-width entries at once. Scroll up or down over the list, just as in Settings and the panel. Copy or drag items out. Pin a recent item to show it on the Shelf as well. Its position in Recent stays the same. When it appears in both lists, × removes it only from the current list. Files are references until you pin a recent file or request a temporary copy of a manually added file. Wait for the copy to finish before moving the original. Folders remain references.
 
@@ -93,10 +93,11 @@ Some of the input powers the computer. Check **Battery Power** to see what reach
 
 On supported Macs, click a charge limit or drag across the percentages and release to apply your selection. Setting it to **100%** removes the cap. macOS decides when charging resumes.
 
+<a id="updates"></a>
 ## Check for updates
 
-To move from 0.1.4 Stable to the [Daily preview](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.4-daily.10), install it manually once. Retrieve temporary items, finish active sessions and quit the previous copy before replacing it in Applications. Choose your update channel in **Settings → About**. Stable is the default. Daily offers early builds and newer stable releases. Switching back to Stable keeps your current build until a newer stable release is available.
+Open **Settings → About → Check for Updates**. Stable is the default. Daily also receives newer stable releases. Switching back to Stable does not downgrade the installed app.
 
-Open **Settings → About → Check for Updates**. When upgrading from Daily (2), first retrieve important items, clear the shelf and end Keep Awake. Let file copies, sharing and cleaning finish before installing.
+**From 0.1.4 Stable or 0.1.4 Daily (2)**, retrieve important items and verify that they are saved elsewhere before clearing the shelf. Stop Keep Awake and let any active transfers finish. These builds cannot carry temporary items across an update.
 
-Starting with Daily (3), choose **Install and Relaunch** to pass Recents, pins, shelf items and Keep Awake to a compatible update. Timers keep their original end time. Quitting, replacing the app manually or disabling a plugin still ends its session. Copies made during the restart are not recorded retroactively. Save important files separately.
+**From 0.1.4 Daily (3) through (8), or from 0.1.5**, choose **Install and Relaunch**. Compatible updates keep Recents, the Shelf, pinned items and Keep Awake. Timers keep their original end time. Quitting, manually replacing the app or turning off a plugin still ends its session. Copies made during the restart are not recorded retroactively. Save important files separately.

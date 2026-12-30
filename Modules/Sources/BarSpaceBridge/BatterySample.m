@@ -40,9 +40,12 @@ NSDictionary<NSString *, NSNumber *> *BSBatterySample(void) {
             // The physical connection and IOPS's current power source can differ.
             @"charging": @"IsCharging", @"external": @"ExternalConnected", @"full": @"FullyCharged"};
         for (NSString *key in keys) {
+            // IOPS takes priority, including a real zero or false. Only ask
+            // the registry for missing values and registry-only fields.
+            if (data[key]) continue;
             NSNumber *value = number(CFBridgingRelease(IORegistryEntryCreateCFProperty(service,
                 (__bridge CFStringRef)keys[key], kCFAllocatorDefault, 0)));
-            if (value && !data[key]) data[key] = @([value longLongValue]);
+            if (value) data[key] = @([value longLongValue]);
         }
         NSDictionary *power = CFBridgingRelease(IORegistryEntryCreateCFProperty(service,
                 CFSTR("PowerTelemetryData"), kCFAllocatorDefault, 0));
