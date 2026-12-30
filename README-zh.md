@@ -15,9 +15,7 @@
   <a href="README.md">English</a>
 </p>
 
-**[0.1.5 (10) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.22)** · 满电后持续接电，电量回落到 99% 仍显示闪电，功率曲线保留真实变化。[插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
-
-**[0.1.5 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · 剪贴板可选自动记录，展开的灵动岛与菜单栏面板共用外观设置。[从旧版本升级](doc/GETTING_STARTED-zh.md#updates)
+**[0.1.6 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6)** · 修复灵动岛列表滚动穿透，满电接电时保持闪电图标。macOS 26 及以上可将玻璃背景不透明度调到 30%。[升级指南](doc/GETTING_STARTED-zh.md#updates) · [插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
 
 <p align="center">
   <strong>菜单栏</strong><br>

@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-On macOS 26 and later, Daily uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Go to **Settings → General → Panel and Dynamic Island opacity** to adjust the backgrounds of menu bar panels and the expanded island from 30% to 100%. The default of 100% preserves the system effect. The slider leaves text, charts and buttons unchanged. Reduce Transparency disables the slider without changing your saved setting.
+On macOS 26 and later, BarSpace uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Go to **Settings → General → Panel and Dynamic Island opacity** to adjust the backgrounds of menu bar panels and the expanded island from 30% to 100%. The default of 100% preserves the system effect. The slider leaves text, charts and buttons unchanged. Reduce Transparency disables the slider without changing your saved setting.
 
 On a notched display, open **Settings → Dynamic Island → When Expanded → Notch fade**. Choose how far the fade extends into the top of the cards. Use 3 pt (the default) for a lighter edge, 6 pt for a softer transition, or 4 or 5 pt in between. Reduce Transparency keeps your choice but uses a solid background.
 
@@ -90,6 +90,8 @@ Click a network reading. The live graph shows speed. Below it, select a period t
 If **Input / negotiated** shows **82 / 100 W**, the Mac is drawing about 82 W against a negotiated limit of 100 W. If the label reads **Input / adapter**, the second number is the adapter rating and the negotiated limit is unknown.
 
 Some of the input powers the computer. Check **Battery Power** to see what reaches the battery. A positive reading means charging, a negative reading means the battery is supplying power.
+
+After a full charge, the bolt stays at 99% while your Mac remains plugged in. At 98% or below, a confirmed battery draw shows the down arrow. Unplugging takes effect immediately. The wattage and chart keep their actual signs.
 
 On supported Macs, click a charge limit or drag across the percentages and release to apply your selection. Setting it to **100%** removes the cap. macOS decides when charging resumes.
 

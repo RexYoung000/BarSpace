@@ -1,5 +1,23 @@
 # BarSpace · 栏间
 
+## 0.1.6 Stable · 稳定版
+
+### 相对 0.1.5 稳定版的变化
+
+- **灵动岛**　修复「最近复制」和「存放栏」上下滚动时带动下方窗口、回滚卡住和切换分组后惯性串到另一列表的问题。macOS 26 及以上可将面板和展开灵动岛的背景不透明度设为 30% 至 100%。
+- **电池**　满电后持续接电，100% 和 99% 都保留闪电。到 98% 或以下且确认耗电才显示下行箭头。功率和曲线保留实时读数。
+- **剪贴板**　支持从最近复制重新固定原文件夹。临时文字或图片文件缺失时，重新加入相同内容可修复条目。清空记录或停止记录后，更新前会等已取消的读取任务清理完毕。
+- **监测与插件**　减少菜单栏、趋势图和网络采样的重复计算，修正部分时区的 7 天及 30 天用量统计。改进组合字符兼容性和插件库保存校验。手动回退前请阅读[兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)。
+- 项目采用[栏间源码许可 1.1](LICENSE)，保留个人非商业使用及分发限制，加入第 1.1 条列明的排除对象。
+
+### Changes since 0.1.5 Stable
+
+- Fixed scroll-through, stalled reverse scrolling and momentum crossing tabs in the expanded island. Panel and island backgrounds support 30% to 100% opacity on macOS 26 and later.
+- The battery bolt stays visible at 100% and 99% after a full charge while plugged in. At 98% or below, confirmed battery draw can show the down arrow. Live wattage and charts retain their actual values.
+- Re-pin original folders from Recent, repair missing temporary text or image files by adding the same content, and finish cleaning up cancelled reads before an update.
+- Reduced repeated chart and network work, corrected 7-day and 30-day totals in affected time zones, and improved Unicode support and library validation for plugins. See [plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) before downgrading.
+- [BarSpace Source License 1.1](LICENSE) retains the personal noncommercial use and distribution terms and adds the exclusions in section 1.1.
+
 ## 0.1.5 (10) Daily · 每日版
 
 - After the battery reaches 100%, the menu bar keeps the bolt at 99% on the same power connection. At 98% or below, a confirmed battery draw can show the down arrow again. Unplugging takes effect immediately. The power reading and chart still show actual changes.
