@@ -15,7 +15,7 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[0.1.5 (4) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.16)** · Fixes plugin imports with complex Unicode characters and the start of 7-day and 30-day usage reports when daylight saving time changes at midnight. [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
+**[0.1.5 (5) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5-daily.17)** · The island tracks the pointer from its first appearance. Scrolling, menu updates and reordering now do less repeated work. [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
 
 **[0.1.5 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.5)** · Opt in to clipboard history and adjust the appearance of the expanded island and menu bar panels. [Upgrade guide](doc/GETTING_STARTED.md#updates)
 

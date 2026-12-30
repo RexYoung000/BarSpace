@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.5 (5) Daily · 每日版
+
+- The compact island sets up pointer tracking as soon as its view is created. Scrolling Recents or the Shelf checks the current group without rebuilding the list for every wheel event.
+- Menu updates reuse more of the work needed to compare readings and prepare accessibility descriptions. Changing metric settings and reordering menu items also require fewer intermediate collections. Sampling intervals are unchanged.
+
+灵动岛创建时就准备好悬停区域。滚动「最近复制」或「存放栏」时仍会核对当前分组，省去每次重建列表的开销。菜单栏刷新、辅助功能描述、监测项开关和排序也减少了重复计算，采样间隔不变。
+
 ## 0.1.5 (4) Daily · 每日版
 
 - A valid name, author or keyword can now use up to 40 characters even when its UTF-8 representation exceeds 160 bytes. The manifest is still limited to 4,096 bytes. Read the [compatibility note](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) before switching to an older build.
