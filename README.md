@@ -15,11 +15,14 @@
   <a href="README-zh.md">简体中文</a>
 </p>
 
-**[0.1.6 (3) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.25)** · Choose up to three readings per side of the collapsed Dynamic Island. The optional Dock icon follows the Settings window. [Set it up](doc/GETTING_STARTED.md#compact)
+## Pick a release
 
-**[0.1.6 (2) Daily](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.24)** · On macOS 26 and later, adjust opacity and frost separately for the menu bar panel and the expanded Dynamic Island. [Background settings](doc/GETTING_STARTED.md#backgrounds)
+| Channel | What you get |
+| --- | --- |
+| [Stable 0.1.6](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
+| [Daily 0.1.6 (4)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.26) | Up to two readings per side, curved top corners on notched displays and an optional Dock icon that follows Settings. Independent opacity and frost controls require macOS 26 or later. |
 
-**[0.1.6 Stable](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6)** · Scroll Recent and Shelf in the island, keep the battery bolt steady after a full charge and adjust glass opacity down to 30% on macOS 26 or later. [Upgrade guide](doc/GETTING_STARTED.md#updates) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility)
+[Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 
 <p align="center">
   <strong>Menu bar</strong><br>
@@ -50,7 +53,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
 
-**Can I install my own plugin?** In 0.1.4 or later, choose **Settings → Plugins → Add Plugin** to install a local JavaScript folder or export the [World Clock example](Examples/WorldClock). Change a city and reload without rebuilding BarSpace. [Build your first plugin](doc/PLUGIN_DEVELOPMENT.md) · [简体中文](doc/PLUGIN_DEVELOPMENT-zh.md).
+**Can I install my own plugin?** Choose **Settings → Plugins → Add Plugin** to install a local JavaScript folder or export the [World Clock example](Examples/WorldClock). Change a city and reload without rebuilding BarSpace. [Build your first plugin](doc/PLUGIN_DEVELOPMENT.md) · [简体中文](doc/PLUGIN_DEVELOPMENT-zh.md).
 
 ## Build and contribute
 

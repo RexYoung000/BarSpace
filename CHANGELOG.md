@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.6 (4) Daily · 每日版
+
+- On notched displays the upper corners curve outward when the island is showing readings. Each side now holds up to two readings. The preview matches the compact window. The center trigger stays in place.
+
+修复灵动岛收起显示读数时左右上角呈直角的问题。刘海屏的实际窗口和设置预览使用同一条外弯弧线。每侧最多显示两个读数，左右各自设置，中央触发区不变。
+
 ## 0.1.6 (3) Daily · 每日版
 
 - Display up to three readings on each side of the collapsed Dynamic Island. Keep a single reading or leave either side blank.
@@ -185,6 +191,8 @@ Meet Puzzle Cat, the new BarSpace app icon. The blue puzzle piece represents the
 - Check active tasks and the shelf before restarting. About now links to the author on GitHub and RedNote. Technical references stay in the docs.
 
 ## 0.1.0 (1) · Source preview
+
+**首版历史范围**　主动放电、循环充放电、硬件写入、风扇和校准、第三方插件安装或市场、未经选择的后台剪贴板记录、自动更新服务均不进入首版。之后加入的功能请查对应版本记录。
 
 The system app name is 栏间. Its optional background helper is 栏间网络统计. The project name and development build path remain BarSpace.
 

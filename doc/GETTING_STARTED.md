@@ -2,10 +2,24 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
+[Updates](#updates) · [Dynamic Island and Dock](#compact) · [Backgrounds](#backgrounds) · [Menu bar](#layout) · [Plugins](#plugins) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
+
+## Open BarSpace for the first time
+
+1. On the [download page](https://github.com/ssdiwu/BarSpace/releases/latest), open **Assets** and download the file ending in **.dmg**.
+2. Open the disk image. Drag **栏间** to **Applications**, then launch it from there. **栏间** is the name you’ll see in Finder.
+3. Look at the top right of your screen. Click a reading to open its panel. Click it again or press **Esc** to close it.
+
+**No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
+
+**[Daily 0.1.6 (4)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.26)** supports up to two readings per side. Stable 0.1.6 offers one per side, a single opacity control and no separate frost control. The following Settings and Dock instructions apply to Daily.
+
 <a id="compact"></a>
 ## Island readings and the Settings window
 
-Open **Settings → Dynamic Island → When Collapsed**. Select a metric and reading, then use + on that side to add up to three readings. Two stack vertically and a third sits on the outside. Use the item menu to remove a reading or leave the last slot blank. Existing single readings stay in place.
+Open **Settings → Dynamic Island → When Collapsed**. Select a metric and reading, then use + on that side to add a second row. Each side holds at most two readings. Use the item menu to remove a reading or leave the last slot blank. Your first two choices stay in place. A third reading saved by an earlier build is retained for rollback until you remove a reading on that side.
+
+On a notched display, the top corners of the reading area curve out to the screen edge, even with just one side in use. The floating layout on other displays is unchanged.
 
 Enable **Show BarSpace in the Dock** in General to show the app icon while Settings is open or minimized. Close the window to hide it. Reopening Settings brings it back. Leave the option off to keep it hidden. To open a menu bar popover again, close Settings and click its reading. Back navigation inside Settings still works.
 
@@ -17,16 +31,6 @@ On macOS 26 and later, open **Settings → General → Backgrounds**. The menu b
 Opacity adjusts the glass layer. Frost blends in a separate system material, which can add a light or dark tint. Both controls range from 0% to 100%. The camera mask and the faint backing behind the scrolling list remain in place. Both surfaces inherit your previous opacity on upgrade. Lower opacity starts with more frost. Later edits are independent. Reduce Transparency switches to a solid background without discarding your values.
 
 On a notched display, open **Settings → Dynamic Island → When Expanded → Notch fade**. Choose how far the fade extends into the top of the cards. Use 3 pt (the default) for a lighter edge, 6 pt for a softer transition, or 4 or 5 pt in between. Reduce Transparency keeps your choice but uses a solid background.
-
-[Menu bar](#layout) · [Plugins](#plugins) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
-
-## Open BarSpace for the first time
-
-1. On the [download page](https://github.com/ssdiwu/BarSpace/releases/latest), open **Assets** and download the file ending in **.dmg**.
-2. Open the disk image. Drag **栏间** to **Applications**, then launch it from there. **栏间** is the name you’ll see in Finder.
-3. Look at the top right of your screen. Click a reading to open its panel. Click it again or press **Esc** to close it.
-
-**No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
 
 <a id="layout"></a>
 ## Put two readings in one column
@@ -50,12 +54,14 @@ Open **Settings → Plugins → All**. Scroll down to **Official Plugins**. The 
 
 ![Plugins settings with system monitors and official plugins in separate groups](images/Plugins.png)
 
-- **Only remember the action?** In 0.1.4 or later, search for “network speed”, “clipboard” or “keep awake”. Select **All** or **Disabled** to find a disabled tool.
+- **Only remember the action?** Search for “network speed”, “clipboard” or “keep awake”. Select **All** or **Disabled** to find a disabled tool.
 - **No matches?** Clear the search field and select **All**. **Needs Setup** shows items that need attention. An empty result there can be normal.
 - **Enabled but missing?** Check the tool’s location settings. Hiding an entry keeps the tool enabled.
-- **Writing a plugin?** In 0.1.4 or later, open **Add Plugin → Export World Clock Example…** or **Add from Folder…**. [Change the city and reload](PLUGIN_DEVELOPMENT.md).
+- **Writing a plugin?** Open **Add Plugin → Export World Clock Example…** or **Add from Folder…**. [Change the city and reload](PLUGIN_DEVELOPMENT.md).
 
 Hover over the notch to expand the island. On displays without a notch, turn on the floating panel in **Settings → Dynamic Island** and click the handle below the menu bar.
+
+**Looking for screenshots?** The [screenshot and annotation plugin](https://github.com/ssdiwu/BarSpace/pull/4) is under review. Neither release listed above includes it. [Menu icon storage](https://github.com/ssdiwu/BarSpace/issues/5) is a proposal.
 
 <a id="shelf"></a>
 ## Clipboard and Shelf
@@ -81,6 +87,8 @@ BarSpace only receives what WeChat shares. It cannot recover omitted attachments
 Enable **Settings → Plugins → Sleep Mode**. Choose **Allow Display Sleep** to let the display turn off, or **Keep Display On** to keep it lit. Pick a duration and click **Keep Awake**. Enabling the plugin alone does not start a session.
 
 **Keep the lid open.** Sleep Mode prevents idle sleep. Click **End Session** to stop early. The timer ending, disabling the plugin or quitting BarSpace also ends the session.
+
+Stopping a session releases BarSpace’s own request. macOS power settings and requests from other apps can still keep your Mac awake. Check the current blockers with the read-only command `pmset -g assertions`.
 
 <a id="cleaning"></a>
 ## Wipe the keyboard and trackpad
@@ -112,6 +120,6 @@ On supported Macs, click a charge limit or drag across the percentages and relea
 
 Open **Settings → About → Check for Updates**. Stable is the default. Daily also receives newer stable releases. Switching back to Stable does not downgrade the installed app.
 
-**From 0.1.4 Stable or 0.1.4 Daily (2)**, retrieve important items and verify that they are saved elsewhere before clearing the shelf. Stop Keep Awake and let any active transfers finish. These builds cannot carry temporary items across an update.
+**From 0.1.5, 0.1.6 or 0.1.4 Daily (3) through (8)**, choose **Install and Relaunch**. Compatible updates keep Recents, the Shelf, pinned items and Keep Awake. Timers keep their original end time. Quitting, manually replacing the app or turning off a plugin still ends its session. Copies made during the restart are not recorded retroactively. Save important files separately.
 
-**From 0.1.4 Daily (3) through (8), or from 0.1.5**, choose **Install and Relaunch**. Compatible updates keep Recents, the Shelf, pinned items and Keep Awake. Timers keep their original end time. Quitting, manually replacing the app or turning off a plugin still ends its session. Copies made during the restart are not recorded retroactively. Save important files separately.
+**From older builds, including 0.1.4 Stable and 0.1.4 Daily (2)**, retrieve important items and verify that they are saved elsewhere before clearing the shelf. Stop Keep Awake and let any active transfers finish. These builds cannot carry temporary items across an update.

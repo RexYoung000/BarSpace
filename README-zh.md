@@ -15,11 +15,14 @@
   <a href="README.md">English</a>
 </p>
 
-**[0.1.6 (3) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.25)** · 灵动岛左右各可选三个读数。设置窗口关闭后，程序坞图标和来源弹窗都不会留在屏幕上。[设置方法](doc/GETTING_STARTED-zh.md#compact)
+## 选择版本
 
-**[0.1.6 (2) 每日版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.24)** · macOS 26 及以上可分别调节菜单栏弹窗和展开灵动岛的背景。玻璃底色降到 0% 时仍可保留磨砂。[设置方法](doc/GETTING_STARTED-zh.md#backgrounds)
+| 通道 | 主要区别 |
+| --- | --- |
+| [稳定版 0.1.6](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | 灵动岛每侧可选一项。macOS 26 起共用一组背景不透明度，最低 30%。剪贴板列表支持双向滚动。 |
+| [每日版 0.1.6 (4)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.26) | 每侧最多两项，刘海屏上沿带外弯倒角。macOS 26 起两处背景可独立调节不透明度和磨砂。可让程序坞图标随设置窗口开关。 |
 
-**[0.1.6 稳定版](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6)** · 修复灵动岛列表滚动穿透，满电接电时保持闪电图标。macOS 26 及以上可将玻璃背景不透明度调到 30%。[升级指南](doc/GETTING_STARTED-zh.md#updates) · [插件兼容说明](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)
+[安全升级](doc/GETTING_STARTED-zh.md#updates) · [灵动岛和程序坞](doc/GETTING_STARTED-zh.md#compact) · [背景与磨砂](doc/GETTING_STARTED-zh.md#backgrounds) · [插件兼容](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility) · [历版更新](CHANGELOG.md)
 
 <p align="center">
   <strong>菜单栏</strong><br>
@@ -50,7 +53,7 @@
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
 
-**我能装自己写的插件吗？** 从 0.1.4 起可以。在「设置 → 插件 → 添加插件」导入本地 JavaScript 文件夹，或导出[世界时钟示例](Examples/WorldClock)。改好城市后重新加载即可。[从第一个插件开始](doc/PLUGIN_DEVELOPMENT-zh.md) · [English](doc/PLUGIN_DEVELOPMENT.md)。
+**我能装自己写的插件吗？** 可以。在「设置 → 插件 → 添加插件」导入本地 JavaScript 文件夹，或导出[世界时钟示例](Examples/WorldClock)。改好城市后重新加载即可。[从第一个插件开始](doc/PLUGIN_DEVELOPMENT-zh.md) · [English](doc/PLUGIN_DEVELOPMENT.md)。
 
 ## 构建与参与开发
 
