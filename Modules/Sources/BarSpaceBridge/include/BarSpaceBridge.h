@@ -24,6 +24,9 @@ FOUNDATION_EXPORT NSDictionary<NSString *, NSNumber *> * _Nullable BSBatterySamp
 @interface BSReadOnlySensors : NSObject
 - (instancetype)init;
 - (double)processorTemperature;
+/// Peak of the last processorTemperature pass, or NAN without a valid CPU sensor.
+@property(nonatomic, readonly) double cpuPeakTemperature;
+- (double)airportTemperature;
 - (double)batteryTemperature;
 - (double)batteryPower;
 - (double)signedBatteryWatts;

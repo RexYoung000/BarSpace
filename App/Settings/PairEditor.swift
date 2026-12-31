@@ -40,11 +40,13 @@ struct MetricPickers: View {
     }
 
     var body: some View {
-        // AppKit keeps the picker's title for VoiceOver even with labelsHidden().
-        // Supplying the same accessibilityLabel as well would make it speak twice.
-        let markLabel = L10n.format("Settings.markAt", caption)
-        let readingLabel = L10n.format("Settings.readingAt", caption)
-        Picker(markLabel, selection: $mark) {
+        markPicker.frame(minWidth: island ? 100 : 82, maxWidth: .infinity)
+        readingPicker.frame(minWidth: island ? 125 : 108, maxWidth: .infinity)
+    }
+
+    // AppKit retains these titles for VoiceOver with labelsHidden().
+    var markPicker: some View {
+        Picker(L10n.format("Settings.markAt", caption), selection: $mark) {
             if island {
                 Text(L10n.text("Settings.island.followMenu")).tag(Mark?.none)
                 Divider()
@@ -53,15 +55,16 @@ struct MetricPickers: View {
                 Text(option.title).tag(Optional(option))
             }
         }.labelsHidden()
-            .frame(minWidth: island ? 100 : 82, maxWidth: .infinity)
-        Picker(readingLabel, selection: $field) {
+    }
+
+    var readingPicker: some View {
+        Picker(L10n.format("Settings.readingAt", caption), selection: $field) {
             if island {
                 Text(L10n.text("Settings.island.iconOnly")).tag(Field?.none).disabled(!canHideField)
                 Divider()
             }
             ForEach(id.manifest.fields) { value in Text(value.title).tag(Optional(value)) }
         }.labelsHidden()
-            .frame(minWidth: island ? 125 : 108, maxWidth: .infinity)
     }
 }
 

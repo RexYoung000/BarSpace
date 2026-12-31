@@ -20,7 +20,7 @@
 | Channel | What you get |
 | --- | --- |
 | [Stable 0.1.6 · build 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
-| [Daily 0.1.6 (5) · build 27](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27) | Bundled [Quick Capture](doc/GETTING_STARTED.md#capture), independent icons for up to two readings per side of the island, curved corners on notched displays and an optional Dock icon tied to Settings. Separate opacity and frost controls require macOS 26 or later. |
+| [Daily 0.1.6 (6) · build 28](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.28) | The [collapsed island](doc/GETTING_STARTED.md#compact) has the same three editors as the menu bar. Arrange up to two rows per side and click a row for details. The [CPU panel](doc/GETTING_STARTED.md#cpu) offers five temperature sources and a 60-second usage or temperature graph. |
 
 [Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 
@@ -38,7 +38,7 @@
 
 1. [Download the DMG](https://github.com/ssdiwu/BarSpace/releases/latest) from **Assets**. Drag **栏间** (BarSpace) to **Applications** and open it. Requires macOS 14 or later on Apple silicon or Intel.
 2. Right-click a reading and choose **Settings → Menu Bar**. Pick the CPU, memory, disk, network and battery readings you want to see.
-3. Try stacking network speed above free disk space. Click the top row for network history or the bottom row for disk details. Hover over the notch to open the island. On a display without a notch, you can use a floating panel.
+3. Try stacking network speed above free disk space. Click the top row for network history or the bottom row for disk details. Hover over the center of the notch to expand the island or click the center to pin it. On a display without a notch, you can use a floating panel.
 
 [Customize your layout](doc/GETTING_STARTED.md#layout) · [Read network usage](doc/GETTING_STARTED.md#network-usage) · [Understand battery power](doc/GETTING_STARTED.md#battery)
 
@@ -53,7 +53,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
 
-**Daily (5)** also includes [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). Enable it under **Native contributions** and set a shortcut to capture, annotate, copy or save a PNG. It’s off by default with no shortcut assigned.
+Since [Daily 0.1.6 (5)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27), BarSpace has included [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). Enable it under **Native contributions** and set a shortcut to capture, annotate, copy or save a PNG. It’s off by default with no shortcut assigned.
 
 **Can I install my own plugin?** Choose **Settings → Plugins → Add Plugin** to install a local JavaScript folder or export the [World Clock example](Examples/WorldClock). Change a city and reload without rebuilding BarSpace. [Build your first plugin](doc/PLUGIN_DEVELOPMENT.md) · [简体中文](doc/PLUGIN_DEVELOPMENT-zh.md).
 

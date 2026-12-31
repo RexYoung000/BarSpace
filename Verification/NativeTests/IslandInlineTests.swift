@@ -124,7 +124,9 @@ import Testing
         let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.contentView = nil; window.close() }
-        let host = NSHostingView(rootView: VStack { IslandSettings(model: model) }
+        let navigation = SettingsNavigation()
+        navigation.islandEditor = .pairs
+        let host = NSHostingView(rootView: VStack { IslandSettings(model: model, navigation: navigation) }
             .environment(\.accessibilityEnabled, true))
         host.sizingOptions = []
         window.contentView = host

@@ -6,13 +6,14 @@ enum IslandPhase: Equatable {
     var isOpen: Bool { self == .open || self == .pinned }
 }
 
-/// A separate window paints both wings. It is never a key window, receives no
-/// pointer events and steps aside near native overflow controls.
+/// The drawing window stays passive. Only the live, interactive rows have
+/// separate native buttons. Previews and menu avoidance keep the spoken values.
 struct IslandWings: View {
     let model: AppModel
     let left: [IslandContent]
     let right: [IslandContent]
     let geometry: IslandGeometry
+    var hasNativeButtons = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -30,6 +31,7 @@ struct IslandWings: View {
         .background(.black, in: IslandOutline(reach: geometry.compactReach, bottomRadius: 11))
         .environment(\.colorScheme, .dark)
         .allowsHitTesting(false)
+        .accessibilityHidden(hasNativeButtons)
     }
 
     private func side(_ items: [IslandContent], width: CGFloat) -> some View {
@@ -165,6 +167,13 @@ struct IslandWings: View {
     @ObservationIgnored var trigger: (() -> Void)?
     @ObservationIgnored var dismiss: (() -> Void)?
     @ObservationIgnored var jump: ((PanelRoute) -> Void)?
+    @ObservationIgnored private(set) var wingAnchor: CGRect?
+
+    func openReading(_ id: PluginID, column: CGRect) {
+        wingAnchor = column
+        defer { wingAnchor = nil }
+        jump?(.detail(id))
+    }
 }
 
 extension IslandGeometry {

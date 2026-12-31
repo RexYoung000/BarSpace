@@ -237,6 +237,16 @@ public struct Readings: Equatable, Sendable {
     public var interfaces: [String] = []
     public var networkStartedAt: Date?
     public var cpuSensorLabel: String?
+    public var thermalPressure: ThermalPressure?
+    public var cpuPeakTemperature: Double?
+    public var cpuMean30Temperature: Double?
+    public var airportTemperature: Double?
+    /// Uptime of the sensor pass, including failed attempts. Cached frames keep the original time.
+    public var cpuTemperatureSampledAt: TimeInterval?
+    public var batteryTemperatureSampledAt: TimeInterval?
+    public var cpuMean30SampleCount = 0
+    /// Elapsed observation since the first valid reading, capped at 30 seconds.
+    public var cpuMean30ObservedSeconds: TimeInterval = 0
     public var updatedAt: Date?
     public var unavailable: [PluginID: String] = [:]
 
@@ -268,14 +278,24 @@ public struct Readings: Equatable, Sendable {
         for key in plugin.manifest.fields { values[key] = nil }
         unavailable[plugin] = nil
         switch plugin {
-        case .cpu: cpuSensorLabel = nil
+        case .cpu:
+            cpuSensorLabel = nil
+            thermalPressure = nil
+            cpuPeakTemperature = nil
+            cpuMean30Temperature = nil
+            airportTemperature = nil
+            cpuTemperatureSampledAt = nil
+            cpuMean30SampleCount = 0
+            cpuMean30ObservedSeconds = 0
         case .memory: memoryCapacity = nil
         case .disk: diskCapacity = nil
         case .network:
             networkSample = nil
             interfaces.removeAll()
             networkStartedAt = nil
-        case .battery: battery = BatteryInfo()
+        case .battery:
+            battery = BatteryInfo()
+            batteryTemperatureSampledAt = nil
         case .wechat, .wipe, .shelf, .awake, .screenshot: break
         }
     }
@@ -424,10 +444,13 @@ public struct History: Equatable, Sendable {
         PluginCatalog.all.first { $0.fields.contains(field) }.map { (field, $0.id) }
     }
     public private(set) var table: [Field: [Sample]] = [:]
+    private var temperatures = TemperatureHistory()
+    public subscript(temperature source: TemperatureSource) -> [Sample] { temperatures[source] }
     public init() {}
 
     public mutating func add(_ readings: Readings, at now: TimeInterval, enabled: Set<PluginID>) {
         guard now.isFinite else { return }
+        temperatures.add(readings, at: now, enabled: enabled)
         guard !enabled.isEmpty else { table.removeAll(); return }
         for (field, plugin) in Self.sources {
             guard enabled.contains(plugin) else { table[field] = nil; continue }
@@ -466,6 +489,7 @@ public struct History: Equatable, Sendable {
     }
 
     public mutating func discard(_ plugin: PluginID) {
+        temperatures.discard(plugin)
         for key in plugin.manifest.fields { table[key] = nil }
     }
 

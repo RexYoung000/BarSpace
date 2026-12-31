@@ -395,6 +395,7 @@ final class IslandTrackingView: NSView {
     private var panel: IslandPanel?
     private var targetFrame: CGRect?
     private var wings: IslandPanel?
+    private var wingTargets: [IslandPanel] = []
     private var lastWings: IslandGeometry?
     private var previousLeft: [IslandContent] = []
     private var previousRight: [IslandContent] = []
@@ -405,7 +406,7 @@ final class IslandTrackingView: NSView {
         guard !suppressed, model.prefs.island.enabled, panel?.isVisible == true,
               let screen = display, let plan = state.geometry, screen.frame == plan.screen,
               NSScreen.screens.contains(screen) else { return nil }
-        return MenuAnchor(screen: screen, column: plan.anchor)
+        return MenuAnchor(screen: screen, column: state.wingAnchor ?? plan.anchor)
     }
     private var delayed: Task<Void, Never>?
     private var hoverGuard: Task<Void, Never>?
@@ -801,44 +802,100 @@ final class IslandTrackingView: NSView {
     }
 
     private func updateWings() {
+        guard panel?.isVisible == true else { hideWings(); return }
+        for window in prepareWings(at: NSEvent.mouseLocation) where !window.isVisible {
+            window.orderFrontRegardless()
+        }
+    }
+
+    /// Prepare without ordering windows or sampling the pointer in interactive mode.
+    func prepareWings(at cursor: @autoclosure () -> CGPoint) -> [NSPanel] {
         guard let region = state.geometry, !suppressed, !state.dropActive, state.phase == .resting,
-              panel?.isVisible == true, !state.left.isEmpty || !state.right.isEmpty else {
-            if wings?.isVisible == true { wings?.orderOut(nil) }
-            return
+              model.prefs.island.enabled, !state.left.isEmpty || !state.right.isEmpty else {
+            hideWings()
+            return []
         }
-        // This check is part of the existing display refresh, only for opt-in wings.
-        // Keep neither coordinates nor input history.
-        let cursor = NSEvent.mouseLocation
-        if region.compactSurface.insetBy(dx: -10, dy: -4).contains(cursor) && !region.trigger.contains(cursor) {
-            if wings?.isVisible == true { wings?.orderOut(nil) }
-            return
+        let avoids = model.prefs.islandAvoidsMenu
+        if avoids {
+            let point = cursor()
+            if region.compactSurface.insetBy(dx: -10, dy: -4).contains(point) && !region.trigger.contains(point) {
+                hideWings()
+                return []
+            }
         }
-        if wings == nil {
-            let window = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                                     backing: .buffered, defer: false)
-            window.title = L10n.format("UI.window.title", L10n.text("App.name"), L10n.text("UI.island.readings"))
-            window.isReleasedWhenClosed = false
-            window.hidesOnDeactivate = false
-            window.backgroundColor = .clear
-            window.isOpaque = false
-            window.hasShadow = false
-            window.ignoresMouseEvents = true
-            window.level = .statusBar
-            window.animationBehavior = .none
-            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-            wings = window
-        }
-        guard let window = wings else { return }
-        if lastWings != region || previousLeft != state.left || previousRight != state.right {
-            let v = NSHostingView(rootView: IslandWings(model: model, left: state.left, right: state.right, geometry: region))
+        let window = wings ?? wingPanel(frame: region.compactSurface, passive: true)
+        wings = window
+        if lastWings != region || previousLeft != state.left || previousRight != state.right ||
+            avoids != wingTargets.isEmpty {
+            retireTargets()
+            let v = NSHostingView(rootView: IslandWings(model: model, left: state.left, right: state.right,
+                                                       geometry: region, hasNativeButtons: !avoids))
             v.sizingOptions = []
             window.contentView = v
             window.setFrame(region.compactSurface, display: true)
+            if !avoids {
+                addTargets(state.left, column: CGRect(x: region.compact.minX, y: region.compact.minY,
+                           width: region.left, height: region.compact.height), key: \.leftReadings)
+                addTargets(state.right, column: CGRect(x: region.trigger.maxX, y: region.compact.minY,
+                           width: region.right, height: region.compact.height), key: \.rightReadings)
+            }
             lastWings = region
             previousLeft = state.left
             previousRight = state.right
         }
-        if !window.isVisible { window.orderFrontRegardless() }
+        return [window] + wingTargets
+    }
+
+    private func wingPanel(frame: CGRect, passive: Bool) -> IslandPanel {
+        let window = IslandPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                                 backing: .buffered, defer: false)
+        window.title = L10n.format("UI.window.title", L10n.text("App.name"), L10n.text("UI.island.readings"))
+        window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.hasShadow = false
+        window.ignoresMouseEvents = passive
+        window.level = passive ? .statusBar : .init(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        window.animationBehavior = .none
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        return window
+    }
+
+    // A transparent view returning nil from hitTest cannot forward clicks to
+    // another app. Keep the centre, empty sides and decorative arcs physically
+    // outside the two input windows. AppKit's y axis runs from bottom to top.
+    private func addTargets(_ items: [IslandContent], column: CGRect, key: KeyPath<Preferences, [IslandContent]>) {
+        guard !items.isEmpty, !column.isEmpty else { return }
+        let window = wingPanel(frame: column, passive: false)
+        let height = column.height / CGFloat(items.count)
+        for (index, item) in items.enumerated() {
+            let rect = CGRect(x: 0, y: CGFloat(items.count - 1 - index) * height, width: column.width, height: height)
+            let button = IslandWingButton(frame: rect, model: model, item: item) { [weak self] in
+                guard let self, !self.suppressed, !self.state.dropActive, self.state.phase == .resting,
+                      !self.model.prefs.islandAvoidsMenu, self.model.prefs.islandReadings(key) == items else { return false }
+                self.state.openReading(item.plugin, column: column)
+                return true
+            }
+            window.contentView?.addSubview(button)
+        }
+        wingTargets.append(window)
+    }
+
+    private func retireTargets() {
+        for target in wingTargets {
+            target.ignoresMouseEvents = true
+            target.contentView = nil
+            target.close()
+        }
+        wingTargets.removeAll()
+    }
+
+    private func hideWings() {
+        // A mode switch may hide the drawing before it can restore its AX labels.
+        if !wingTargets.isEmpty { lastWings = nil }
+        retireTargets()
+        if wings?.isVisible == true { wings?.orderOut(nil) }
     }
 
     private func observe() {
@@ -874,7 +931,7 @@ final class IslandTrackingView: NSView {
         state.phase = .resting
         model.islandExpanded = false
         wasMouseInside = false
-        wings?.orderOut(nil)
+        hideWings()
         (panel?.contentView as? IslandTrackingView)?.retireShelfBacking()
         panel?.orderOut(nil)
         targetFrame = nil

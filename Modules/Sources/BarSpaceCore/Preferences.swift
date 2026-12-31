@@ -22,6 +22,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Keep it top-level so older v1 readers preserve it on save.
     public static let islandFadeDepthRange = 3...6
     public var islandFadeDepth = Self.islandFadeDepthRange.lowerBound
+    // Keep these outside the strictly validated v1 island object for rollback.
+    public var islandAvoidsMenu = false
+    public var cpuTemperatureSource: TemperatureSource = .cpuMean
+    public var cpuTrendTemperature = false
     public var dock = false
     public var plugins = Dictionary(uniqueKeysWithValues: PluginID.allCases.map { ($0, PluginPreferences($0)) })
     public var order = PluginID.metrics
@@ -48,6 +52,12 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var rightReadings: [IslandContent] {
         get { [island.right, rightExtra?.first].compactMap { $0 } }
         set { island.right = newValue.first; rightExtra = Self.extra(newValue, previous: rightExtra) }
+    }
+
+    public mutating func swapIslandSides() {
+        // Move legacy slots intact. Reordering is not an explicit removal.
+        (island.left, island.right) = (island.right, island.left)
+        (leftExtra, rightExtra) = (rightExtra, leftExtra)
     }
 
     // Daily 25 saved a third slot. Keep it for rollback without promoting
@@ -120,6 +130,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         case plugins, screenshotEnabled
         case order, pairs, singles, lines, gap, markGap, usagePeriod, networkWidth, extraWidth
         case island, leftExtra, rightExtra, islandStyles
+        case hiddenIslandRows, islandAvoidsMenu, cpuTemperatureSource, cpuTrendTemperature
         case wipeDuration, awakeMode, awakeMinutes, clipboardRecording, retention
     }
 
@@ -147,6 +158,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         try c.encode(islandFrost, forKey: .islandFrost)
         try c.encode(islandFadeDepth, forKey: .islandFadeDepth)
         try c.encode(dock, forKey: .dock)
+        if islandAvoidsMenu { try c.encode(true, forKey: .islandAvoidsMenu) }
+        if cpuTemperatureSource != .cpuMean { try c.encode(cpuTemperatureSource, forKey: .cpuTemperatureSource) }
+        if cpuTrendTemperature { try c.encode(true, forKey: .cpuTrendTemperature) }
         var entries = plugins
         let screenshot = entries.removeValue(forKey: .screenshot)
         try c.encode(entries, forKey: .plugins)
@@ -163,11 +177,15 @@ public struct Preferences: Codable, Equatable, Sendable {
         try c.encode(island, forKey: .island)
         try c.encodeIfPresent(leftExtra, forKey: .leftExtra)
         try c.encodeIfPresent(rightExtra, forKey: .rightExtra)
-        let styles = [
-            "left": WingStyle(island.left), "leftExtra": WingStyle(leftExtra?.first),
-            "right": WingStyle(island.right), "rightExtra": WingStyle(rightExtra?.first)
+        let rows = [
+            "left": island.left, "leftExtra": leftExtra?.first,
+            "right": island.right, "rightExtra": rightExtra?.first
         ].compactMapValues { $0 }
+        let styles = rows.compactMapValues { WingStyle($0) }
         if !styles.isEmpty { try c.encode(styles, forKey: .islandStyles) }
+        // Daily 27 rejects new style keys. IslandContent encodes only plugin and field.
+        let hidden = rows.filter { $0.value.isHidden }
+        if !hidden.isEmpty { try c.encode(hidden, forKey: .hiddenIslandRows) }
         try c.encode(wipeDuration, forKey: .wipeDuration)
         try c.encode(awakeMode, forKey: .awakeMode)
         try c.encode(awakeMinutes, forKey: .awakeMinutes)
@@ -196,6 +214,11 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.islandFrost) { islandFrost = try c.decode(Int.self, forKey: .islandFrost) }
         if c.contains(.islandFadeDepth) { islandFadeDepth = try c.decode(Int.self, forKey: .islandFadeDepth) }
         if c.contains(.dock) { dock = try c.decode(Bool.self, forKey: .dock) }
+        if c.contains(.islandAvoidsMenu) { islandAvoidsMenu = try c.decode(Bool.self, forKey: .islandAvoidsMenu) }
+        if c.contains(.cpuTemperatureSource) {
+            cpuTemperatureSource = try c.decode(TemperatureSource.self, forKey: .cpuTemperatureSource)
+        }
+        if c.contains(.cpuTrendTemperature) { cpuTrendTemperature = try c.decode(Bool.self, forKey: .cpuTrendTemperature) }
         if c.contains(.plugins) {
             plugins = try c.decode([PluginID: PluginPreferences].self, forKey: .plugins)
             // The preview stored a normal plugin row. Never arbitrate two sources.
@@ -224,6 +247,25 @@ public struct Preferences: Codable, Equatable, Sendable {
             if let item = styles["right"]?.restored(island.right) { island.right = item }
             if let item = styles["leftExtra"]?.restored(leftExtra?.first) { leftExtra?[0] = item }
             if let item = styles["rightExtra"]?.restored(rightExtra?.first) { rightExtra?[0] = item }
+        }
+        if c.contains(.hiddenIslandRows) {
+            let hidden = try c.decode([String: IslandContent].self, forKey: .hiddenIslandRows)
+            for (slot, identity) in hidden {
+                guard identity.plugin.isMetric, identity.plugin.manifest.fields.contains(identity.field) else {
+                    throw CocoaError(.fileReadUnsupportedScheme)
+                }
+                // An older writer can replace or remove a row without updating this record.
+                func matches(_ item: IslandContent?) -> Bool {
+                    item?.plugin == identity.plugin && item?.field == identity.field
+                }
+                switch slot {
+                case "left": if matches(island.left) { island.left?.isHidden = true }
+                case "right": if matches(island.right) { island.right?.isHidden = true }
+                case "leftExtra": if matches(leftExtra?.first) { leftExtra?[0].isHidden = true }
+                case "rightExtra": if matches(rightExtra?.first) { rightExtra?[0].isHidden = true }
+                default: throw CocoaError(.fileReadUnsupportedScheme)
+                }
+            }
         }
         if c.contains(.wipeDuration) { wipeDuration = try c.decode(WipeDuration.self, forKey: .wipeDuration) }
         if c.contains(.awakeMode) { awakeMode = try c.decode(AwakeMode.self, forKey: .awakeMode) }
@@ -290,7 +332,7 @@ public struct Preferences: Codable, Equatable, Sendable {
 
     public func islandReadings(_ key: KeyPath<Preferences, [IslandContent]>) -> [IslandContent] {
         guard island.enabled else { return [] }
-        return self[keyPath: key].filter { isShown($0.plugin, at: .island) }
+        return self[keyPath: key].filter { !$0.isHidden && isShown($0.plugin, at: .island) }
     }
 
     /// Includes the hidden half of each pair. Reordering and hiding commute.
@@ -545,6 +587,7 @@ public struct PreferencesFile: Codable, Sendable {
             "pairs": .array(.object(["top": .leaf, "bottom": .leaf])),
             "leftExtra": .array(wing), "rightExtra": .array(wing),
             "islandStyles": .object(["left": style, "leftExtra": style, "right": style, "rightExtra": style]),
+            "hiddenIslandRows": .object(["left": wing, "leftExtra": wing, "right": wing, "rightExtra": wing]),
             "island": .object(["enabled": .leaf, "hover": .leaf, "feedback": .leaf, "allowWithoutNotch": .leaf,
                                "left": wing, "right": wing, "onPowerChange": .leaf, "onChargeLimit": .leaf,
                                "onCopySuccess": .leaf, "onCopyFailure": .leaf, "order": .leaf])

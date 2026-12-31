@@ -13,7 +13,7 @@ public actor SystemSampler {
     private var interfaceStamp: TimeInterval?
     private var networkStarted: Date?
     private var sampledAt: TimeInterval?
-    private var lastCPU: (temperature: Double?, source: String?, time: TimeInterval)?
+    private var temperatures = TemperatureSampler()
     private var volume: (capacity: Double, free: Double, time: TimeInterval)?
     private var current = Set<PluginID>()
     private var menuCharge = MenuChargeTrend()
@@ -49,7 +49,7 @@ public actor SystemSampler {
         interfaceStamp = nil
         linkIndices.removeAll()
         chargeStamp = nil
-        lastCPU = nil
+        temperatures = TemperatureSampler()
         volume = nil
         sensors = nil
         disk.resetBaseline()
@@ -69,7 +69,7 @@ public actor SystemSampler {
     private func switchTo(_ enabled: Set<PluginID>) {
         guard current != enabled else { return }
         current = enabled
-        if !enabled.contains(.cpu) { processor = CPUSampler(); lastCPU = nil }
+        if !enabled.contains(.cpu) { processor = CPUSampler(); temperatures = TemperatureSampler() }
         if !enabled.contains(.disk) { volume = nil; disk.endSession() }
         if !enabled.contains(.network) {
             interfaces = []; interfaceStamp = nil; linkIndices.removeAll()
@@ -98,15 +98,18 @@ public actor SystemSampler {
         result.updatedAt = date
         if sensors == nil && (!enabled.isDisjoint(with: [.battery, .cpu])) { sensors = BSReadOnlySensors() }
 
-        if enabled.contains(.cpu) { readCPU(&result, now: now) }
+        if enabled.contains(.cpu) { readCPU(&result) }
         if enabled.contains(.memory) { readMemory(&result) }
         if enabled.contains(.disk) { readDisk(&result, now: now) }
         if enabled.contains(.network) { readNetwork(&result, now: now, date: date) }
-        if enabled.contains(.battery) { readBattery(&result, now: now) }
+        if enabled.contains(.battery) {
+            result.batteryTemperatureSampledAt = ProcessInfo.processInfo.systemUptime
+            readBattery(&result, now: now)
+        }
         return result
     }
 
-    private func readCPU(_ result: inout Readings, now: TimeInterval) {
+    private func readCPU(_ result: inout Readings) {
         let t = BSHostTicks()
         if t.valid {
             if let load = processor.update(.init(user: t.user, system: t.system, idle: t.idle, nice: t.nice)) {
@@ -119,18 +122,13 @@ public actor SystemSampler {
             processor = CPUSampler()
             result.unavailable[.cpu] = L10n.text("Core.sampler.cpu")
         }
-        if now - (lastCPU?.time ?? -.infinity) >= 3 {
-            let measured = sensors?.processorTemperature()
-            let n = sensors?.cpuSensorCount ?? 0
-            let source: String? = if n == 1 {
-                L10n.format("Core.sampler.sensor", n)
-            } else if n > 0 {
-                L10n.format("Core.sampler.sensors", n)
-            } else { nil }
-            lastCPU = (measured.flatMap { $0.isFinite ? $0 : nil }, source, now)
+        result.thermalPressure = ThermalPressure(ProcessInfo.processInfo.thermalState)
+        let sensors = sensors
+        temperatures.apply(to: &result, at: ProcessInfo.processInfo.systemUptime) {
+            let mean = sensors?.processorTemperature()
+            return .init(mean: mean, peak: sensors?.cpuPeakTemperature, count: sensors?.cpuSensorCount ?? 0,
+                         airport: sensors?.airportTemperature())
         }
-        result[.cpuTemperature] = lastCPU?.temperature
-        result.cpuSensorLabel = lastCPU?.source
     }
 
     private func readMemory(_ result: inout Readings) {
@@ -282,5 +280,68 @@ public actor SystemSampler {
             guard numbers.count == 2 else { return nil }
             return CounterPair(numbers[0].uint64Value, numbers[1].uint64Value)
         }
+    }
+}
+
+extension ThermalPressure {
+    init?(_ state: ProcessInfo.ThermalState) {
+        switch state {
+        case .nominal: self = .nominal
+        case .fair: self = .fair
+        case .serious: self = .serious
+        case .critical: self = .critical
+        @unknown default: return nil
+        }
+    }
+}
+
+/// One CPU/AirPort pass per polling interval. Only real CPU passes contribute to the window.
+struct TemperatureSampler {
+    struct Pass {
+        let mean: Double?
+        let peak: Double?
+        let count: Int
+        let airport: Double?
+    }
+
+    private var lastTick: TimeInterval?
+    private var sampledAt: TimeInterval?
+    private var pass: Pass?
+    private var label: String?
+    private var startedAt: TimeInterval?
+    private var points: [(time: TimeInterval, mean: Double)] = []
+
+    mutating func apply(to result: inout Readings, at now: TimeInterval, poll: () -> Pass) {
+        guard now.isFinite else { self = Self(); return }
+        if let lastTick, now < lastTick || now - lastTick >= 6 { self = Self() }
+        lastTick = now
+        // Age the window on the publication clock, including cached frames.
+        if let first = points.first, now - first.time > 30 {
+            points.removeAll { now - $0.time > 30 }
+            if points.isEmpty { startedAt = nil }
+        }
+        if now - (sampledAt ?? -.infinity) >= 3 {
+            let next = poll()
+            sampledAt = now
+            pass = next
+            label = if next.count == 1 {
+                L10n.format("Core.sampler.sensor", next.count)
+            } else if next.count > 0 {
+                L10n.format("Core.sampler.sensors", next.count)
+            } else { nil }
+            if let mean = next.mean, mean.isFinite, next.count > 0 {
+                if startedAt == nil { startedAt = now }
+                points.append((now, mean))
+            }
+        }
+        guard let pass, let sampledAt else { return }
+        result.cpuTemperatureSampledAt = sampledAt
+        result.airportTemperature = pass.airport.flatMap { $0.isFinite ? $0 : nil }
+        result[.cpuTemperature] = pass.count > 0 ? pass.mean : nil
+        result.cpuPeakTemperature = pass.count > 0 ? pass.peak.flatMap { $0.isFinite ? $0 : nil } : nil
+        result.cpuMean30Temperature = points.isEmpty ? nil : points.reduce(0) { $0 + $1.mean } / Double(points.count)
+        result.cpuMean30SampleCount = points.count
+        result.cpuMean30ObservedSeconds = startedAt.map { min(30, now - $0) } ?? 0
+        result.cpuSensorLabel = label
     }
 }

@@ -20,7 +20,7 @@
 | 通道 | 主要区别 |
 | --- | --- |
 | [稳定版 0.1.6 · 全局 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | 灵动岛每侧可选一项。macOS 26 起共用一组背景不透明度，最低 30%。剪贴板列表支持双向滚动。 |
-| [每日版 0.1.6 (5) · 全局 27](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27) | 内置[快速截图](doc/GETTING_STARTED-zh.md#capture)。收起的灵动岛每侧最多两项，可独立选标识，刘海屏保留上沿外弯。程序坞图标可跟随设置窗口。macOS 26 起两处背景可分别调不透明度和磨砂。 |
+| [每日版 0.1.6 (6) · 全局 28](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.28) | 收起的[灵动岛](doc/GETTING_STARTED-zh.md#compact)沿用菜单栏的显示与排序、上下合排和单项样式。每侧最多两项，点读数可看详情。[CPU 详情](doc/GETTING_STARTED-zh.md#cpu)可选五种温度来源，查看最近 60 秒的使用率或温度。 |
 
 [安全升级](doc/GETTING_STARTED-zh.md#updates) · [灵动岛和程序坞](doc/GETTING_STARTED-zh.md#compact) · [背景与磨砂](doc/GETTING_STARTED-zh.md#backgrounds) · [插件兼容](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility) · [历版更新](CHANGELOG.md)
 
@@ -38,7 +38,7 @@
 
 1. 在[下载页](https://github.com/ssdiwu/BarSpace/releases/latest)的 **Assets** 中下载 DMG。打开后把「栏间」拖进「应用程序」，从那里启动。支持 macOS 14 及以上的 Apple 芯片和 Intel Mac。
 2. 右键点菜单栏里的读数，进入「设置 → 菜单栏」。从 CPU、内存、磁盘、网络和电池中勾选你想常看的项目。
-3. 试试把网速放在上行，磁盘剩余空间放在下行。点上行看网络用量，点下行看磁盘详情。指针移到屏幕刘海处可以展开灵动岛。没有刘海的显示器也能用浮层。
+3. 试试把网速放在上行，磁盘剩余空间放在下行。点上行看网络用量，点下行看磁盘详情。悬停在刘海中央可展开灵动岛，单击中央可固定。没有刘海的显示器也能用浮层。
 
 [调整布局](doc/GETTING_STARTED-zh.md#layout) · [查看网络用量](doc/GETTING_STARTED-zh.md#network-usage) · [看懂电池功率](doc/GETTING_STARTED-zh.md#battery)
 
@@ -53,7 +53,7 @@
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
 
-**每日版 (5)** 还随包提供 [RexYoung000](https://github.com/RexYoung000) 贡献的[快速截图](doc/GETTING_STARTED-zh.md#capture)（[PR #4](https://github.com/ssdiwu/BarSpace/pull/4)）。在「原生贡献插件」中开启并设置快捷键，即可框选、标注、复制或另存 PNG。默认关闭，无预设快捷键。
+从[每日版 0.1.6 (5)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27) 起，栏间随包提供 [RexYoung000](https://github.com/RexYoung000) 贡献的[快速截图](doc/GETTING_STARTED-zh.md#capture)（[PR #4](https://github.com/ssdiwu/BarSpace/pull/4)）。在「原生贡献插件」中开启并设置快捷键，即可框选、标注、复制或另存 PNG。默认关闭，无预设快捷键。
 
 **我能装自己写的插件吗？** 可以。在「设置 → 插件 → 添加插件」导入本地 JavaScript 文件夹，或导出[世界时钟示例](Examples/WorldClock)。改好城市后重新加载即可。[从第一个插件开始](doc/PLUGIN_DEVELOPMENT-zh.md) · [English](doc/PLUGIN_DEVELOPMENT.md)。
 

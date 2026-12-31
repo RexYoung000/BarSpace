@@ -271,18 +271,20 @@ public struct IslandContent: Equatable, Codable, Sendable {
         didSet { if mark == .hidden { iconOnly = false } }
     }
     public var unit: UnitStyle = .compact
+    public var isHidden: Bool = false
 
     // These records also occur inside the strictly validated v1 island and extra slots.
     // Preferences stores non-default display choices separately at the top level.
     private enum CodingKeys: CodingKey { case plugin, field }
 
     public init(_ plugin: PluginID, field: Field? = nil, mark: Mark? = nil,
-                iconOnly: Bool = false, unit: UnitStyle = .compact) {
+                iconOnly: Bool = false, unit: UnitStyle = .compact, isHidden: Bool = false) {
         self.plugin = plugin
         self.field = field ?? plugin.manifest.fields.first ?? .level
         self.mark = mark
         self.iconOnly = iconOnly && mark != .hidden
         self.unit = unit
+        self.isHidden = isHidden
     }
 
     public static func marks(_ id: PluginID) -> [Mark] {
@@ -290,8 +292,13 @@ public struct IslandContent: Equatable, Codable, Sendable {
         return (LineStyle.marks(id) + SingleStyle.marks(id)).filter { seen.insert($0).inserted }
     }
 
+    /// Editing must still be possible when a dial has no visible parts.
+    public func selectedMark(in prefs: Preferences) -> Mark {
+        mark ?? (prefs.paired(plugin) ? prefs.line(plugin).mark : prefs.single(plugin).mark)
+    }
+
     public func resolvedMark(in prefs: Preferences) -> Mark {
-        let selected = mark ?? (prefs.paired(plugin) ? prefs.line(plugin).mark : prefs.single(plugin).mark)
+        let selected = selectedMark(in: prefs)
         if iconOnly && (selected == .hidden || (selected == .rings && !prefs.single(plugin).dial.hasSymbol)) {
             return LineStyle(id: plugin).mark
         }

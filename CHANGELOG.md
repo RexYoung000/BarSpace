@@ -1,5 +1,14 @@
 # BarSpace · 栏间
 
+## 0.1.6 (6) Daily · 每日版 · 28
+
+- **Dynamic Island** uses the same Display & Order, Stacked Pairs and Item Style editors as the menu bar. Preview at 1× or 2×, hide individual rows, reorder them or swap sides.
+- [Island readings](doc/GETTING_STARTED.md#compact) stay visible and highlight on hover. Click a row to open its details. Turn on **Yield to Menu Bar** to hide the readings on approach and pass clicks through. Hovering over the center still expands the island and clicking it pins it.
+- The [CPU panel](doc/GETTING_STARTED.md#cpu) offers five temperature sources, a separate system thermal state and a 60-second graph of usage or temperature. The panel remembers both choices.
+- **灵动岛设置**沿用菜单栏的「显示与排序」「上下合排」「单项样式」。支持 1× 和 2× 预览、逐行勾选、排序和互换左右。取消勾选会保留样式。
+- [收起的灵动岛](doc/GETTING_STARTED-zh.md#compact)默认保持显示，指向某行时轻微高亮，单击直达详情。开启「避让菜单栏」才会靠近隐藏、点击透传。中央悬停展开、单击固定不变。
+- [CPU 详情](doc/GETTING_STARTED-zh.md#cpu)可选五种温度来源，单独显示系统热状态。最近 60 秒图可切换使用率或温度，来源和图表选择都会保存。
+
 ## 0.1.6 (5) Daily · 每日版 · 27
 
 - [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)) is bundled under Native contributions. Set a shortcut to capture and annotate a window or area, copy it, save a PNG or add it to the Shelf. The plugin is off by default with no assigned shortcut. Rapid captures can occasionally time out.

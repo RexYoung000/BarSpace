@@ -1,5 +1,9 @@
 # 源码预览的验证范围
 
+## 0.1.6 (6) 每日版 · 全局 28
+
+按[验收清单](../spec/ACCEPTANCE.md)核对 I1f–I1h 和 S1a–S1c。[行点击](../Verification/NativeTests/IslandClickTests.swift)覆盖默认高亮、点击、避让模式、行边界和窗口撤销。[设置](../Verification/NativeTests/IslandSettingsTests.swift)覆盖三页切换、勾选、排序、双倍预览与独立保存。[温度](../Modules/Tests/BarSpaceTests/TemperatureTests.swift)与[CPU 面板](../Verification/NativeTests/ThermalPanelTests.swift)覆盖五种来源、系统热状态、采样窗口、断点、选择保存和停用电池。离屏与合成用例不能确认系统跨窗口投递、不同显示器、实体传感器可用性或读屏体验。
+
 ## 0.1.6 (5) 每日版 · 全局 27
 
 本节列出整合复核范围。快速截图需核对[默认关闭](../Modules/Tests/BarSpaceTests/ScreenshotTests.swift)、[回退与迁移](../Modules/Tests/BarSpaceTests/ConfigurationTests.swift)、[兼容取屏停止和转换](../Verification/NativeTests/ScreenshotStreamSessionTests.swift)、[存放与新复制保护](../Verification/NativeTests/ShelfStoreTests.swift)、[飞入反馈](../Verification/NativeTests/ScreenshotFlightTests.swift)及更新等待。收起灵动岛的独立标识与旧版回退另按[验收清单](../spec/ACCEPTANCE.md)核对。

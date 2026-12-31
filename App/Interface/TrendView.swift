@@ -148,7 +148,7 @@ struct TrendView: View {
             .equatable()
             .overlay {
                 if let selection, hasSamples {
-                    PowerMarker(point: selection, color: color, scale: scale)
+                    TrendMarker(point: selection, color: color, scale: scale)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -215,8 +215,11 @@ private struct PlotScale: Equatable {
     let span: Double
     let middle: Bool
     let labeled: Bool
+    var lower: Double = 0
 
-    func base(_ height: CGFloat) -> CGFloat { middle ? height / 2 : height - 1 }
+    func base(_ height: CGFloat) -> CGFloat {
+        middle ? height / 2 : height - (labeled ? PowerAxis.verticalInset : 1)
+    }
     func amplitude(_ height: CGFloat) -> CGFloat { max(1, base(height) - (labeled ? PowerAxis.verticalInset : 2)) }
     func right(_ width: CGFloat) -> CGFloat { width - (labeled ? PowerAxis.trailing : 2) }
     func x(_ time: TimeInterval, width: CGFloat) -> CGFloat {
@@ -224,12 +227,12 @@ private struct PlotScale: Equatable {
         return left + max(0, 1 - (end - time) / History.length) * (right(width) - left)
     }
     func y(_ value: Double, height: CGFloat, down: Bool = false) -> CGFloat {
-        let plotted = labeled && abs(value) < 0.05 ? 0 : value
+        let plotted = middle && labeled && abs(value) < 0.05 ? 0 : value - lower
         return base(height) + (down ? 1 : -1) * amplitude(height) * max(-1, min(1, plotted / span))
     }
 }
 
-private struct PowerMarker: View {
+private struct TrendMarker: View {
     let point: History.Sample
     let color: Color
     let scale: PlotScale
@@ -240,7 +243,8 @@ private struct PowerMarker: View {
             let cursor = scale.x(point.time, width: proxy.size.width)
             Path { rule in
                 rule.move(to: CGPoint(x: cursor, y: scale.base(height) - scale.amplitude(height)))
-                rule.addLine(to: CGPoint(x: cursor, y: scale.base(height) + scale.amplitude(height)))
+                let bottom = scale.middle ? scale.base(height) + scale.amplitude(height) : scale.base(height)
+                rule.addLine(to: CGPoint(x: cursor, y: bottom))
             }.stroke(.primary.opacity(0.36), lineWidth: 0.8)
             if let value = point.value {
                 Circle().fill(color).overlay(Circle().stroke(.primary, lineWidth: 1))
@@ -262,6 +266,7 @@ private struct TrendTrace: View, Equatable {
     let small: Bool
     let hasSamples: Bool
     let scale: PlotScale
+    var temperature: TemperatureSource? = nil
 
     var body: some View {
         TrendPlot { context, size in
@@ -273,7 +278,7 @@ private struct TrendTrace: View, Equatable {
                 func flush() {
                     guard let first = points.first, let last = points.last else { return }
                     defer { points.removeAll(keepingCapacity: true) }
-                    if power && points.count == 1 {
+                    if (power || temperature != nil) && points.count == 1 {
                         context.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)),
                                      with: .color(tint))
                         return
@@ -303,7 +308,8 @@ private struct TrendTrace: View, Equatable {
                 var previous: History.Sample?
                 for sample in data {
                     guard let value = sample.value else { flush(); previous = nil; continue }
-                    if let previous, sample.connects(to: previous) {
+                    if let previous, temperature.map({ sample.temperatureConnects(to: previous, source: $0) })
+                        ?? sample.connects(to: previous) {
                         let zero = power && TrendView.zeroSegment(from: previous, to: sample)
                         if zero != dashed, let joint = points.last {
                             flush()
@@ -427,5 +433,127 @@ private struct PlotGrid: View {
                 }
             }
         }
+    }
+}
+
+/// A scale in °C with a little room at both extremes. The same controller
+/// handles a single real observation, a flat trace and values above 100 °C.
+struct TemperatureAxis {
+    let lower: Double
+    let upper: Double
+    let ticks: [Double]
+    let range: TrendRange
+
+    init?(_ samples: [History.Sample]) {
+        guard let range = TrendRange(samples), range.low >= -100, range.high <= 200 else { return nil }
+        self.range = range
+        let step = [5.0, 10, 20, 25, 50].first { (range.high - range.low + 2) <= $0 * 3 } ?? 50
+        let low = floor((range.low - 1) / step)
+        let high = ceil((range.high + 1) / step)
+        let start = low - floor(max(0, 3 - (high - low)) / 2)
+        let count = max(3, Int(high - start))
+        lower = start * step
+        upper = (start + Double(count)) * step
+        ticks = (0...count).map { (start + Double($0)) * step }
+    }
+}
+
+/// Use only the selected series. Advancing the right edge doesn't add a
+/// fictitious sample while the hardware is still serving its cached reading.
+struct TemperatureTrend: View {
+    let series: [History.Sample]
+    let source: TemperatureSource
+    let end: TimeInterval
+    @State private var hoverAge: TimeInterval?
+
+    init(history: History, source: TemperatureSource) {
+        self.source = source
+        series = history[temperature: source]
+        end = max(history[.cpuLoad].last?.time ?? 0, series.last?.time ?? 0)
+    }
+
+    func selection(at age: TimeInterval) -> History.Sample {
+        let t = end - age
+        let gap = History.Sample(t, nil)
+        guard let index = series.firstIndex(where: { $0.time >= t }) else { return gap }
+        let next = series[index]
+        guard index > 0 else { return next.time - t <= 0.5 ? next : gap }
+        let prior = series[index - 1]
+        let closest = t - prior.time < next.time - t ? prior : next
+        return next.temperatureConnects(to: prior, source: source) || abs(closest.time - t) <= 0.5 ? closest : gap
+    }
+
+    var body: some View {
+        let axis = TemperatureAxis(series)
+        let selection = hoverAge.map(selection(at:))
+        let none = L10n.text("UI.cpu.tempMissing")
+        let caption = axis.map { L10n.format("UI.cpu.tempRange", $0.range.low, $0.range.high) }
+        VStack(spacing: 5) {
+            Group {
+                if let axis {
+                    let scale = PlotScale(end: end, span: axis.upper - axis.lower, middle: false,
+                                          labeled: true, lower: axis.lower)
+                    TrendTrace(series: series, companion: [], color: .orange, secondColor: .clear,
+                               power: false, small: false, hasSamples: true, scale: scale, temperature: source)
+                        .equatable()
+                        .background {
+                            TrendPlot { context, size in
+                                for tick in axis.ticks {
+                                    let y = scale.y(tick, height: size.height)
+                                    let label = Text(Format.whole(tick) + "°C")
+                                        .font(.system(size: 10.5)).monospacedDigit()
+                                        .foregroundColor(.secondary)
+                                    context.draw(label, at: CGPoint(x: PowerAxis.leading - 7, y: y), anchor: .trailing)
+                                    var line = Path()
+                                    line.move(to: CGPoint(x: PowerAxis.leading, y: y))
+                                    line.addLine(to: CGPoint(x: scale.right(size.width), y: y))
+                                    context.stroke(line, with: .color(.primary.opacity(0.14)),
+                                                   style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+                                }
+                            }
+                        }
+                        .overlay {
+                            if let selection {
+                                TrendMarker(point: selection, color: .orange, scale: scale)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                            GeometryReader { proxy in
+                                Color.clear.contentShape(Rectangle()).onContinuousHover { phase in
+                                    switch phase {
+                                    case .active(let point):
+                                        let x = min(1, max(0, point.x / max(proxy.size.width, 1)))
+                                        hoverAge = (1 - x) * History.length
+                                    case .ended: hoverAge = nil
+                                    }
+                                }
+                            }.padding(.leading, PowerAxis.leading).padding(.trailing, PowerAxis.trailing)
+                        }
+                } else {
+                    Text(none).font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }.frame(height: 100).clipped()
+            HStack {
+                Text(L10n.text("UI.trend.start"))
+                Spacer()
+                if let selection {
+                    Text(L10n.format("UI.trend.secondsAgo", Int((end - selection.time).rounded())) +
+                         " · " + TemperatureSource.degrees(selection.value))
+                } else if let caption {
+                    Text(caption)
+                }
+                Spacer()
+                Text(L10n.text("UI.trend.now"))
+            }
+            .font(.system(size: 10)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(.secondary)
+            .padding(.leading, PowerAxis.leading).padding(.trailing, PowerAxis.trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.text("UI.trend.label") + " · " + source.title)
+        .accessibilityValue(axis.map {
+            L10n.format("UI.trend.range", source.title, TemperatureSource.degrees($0.range.low),
+                        TemperatureSource.degrees($0.range.high))
+        } ?? none)
     }
 }

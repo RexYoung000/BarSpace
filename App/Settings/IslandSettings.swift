@@ -1,46 +1,357 @@
 import SwiftUI
 import BarSpaceCore
 
+enum IslandSide: CaseIterable, Hashable {
+    case left, right
+    var title: String {
+        self == .left ? L10n.text("Settings.island.left") : L10n.text("Settings.island.right")
+    }
+    var key: WritableKeyPath<Preferences, [IslandContent]> {
+        self == .left ? \.leftReadings : \.rightReadings
+    }
+    func caption(index: Int, count: Int) -> String {
+        count > 1 ? "\(title) \(index + 1)" : title
+    }
+}
+
+struct IslandSlot: Hashable {
+    var side: IslandSide
+    var index: Int
+}
+
+struct IslandPage: View {
+    let model: AppModel
+    @Bindable var navigation: SettingsNavigation
+
+    var body: some View {
+        VStack(spacing: 11) {
+            IslandPreview(model: model, zoom: $navigation.islandZoom)
+                .padding(.horizontal, 25)
+            ReadingEditorPicker(title: L10n.text("Settings.island.edit"), selection: $navigation.islandEditor)
+            SettingsScroll {
+                IslandSettings(model: model, navigation: navigation)
+            }.id(navigation.islandEditor)
+        }
+    }
+}
+
 struct IslandSettings: View {
     let model: AppModel
+    @Bindable var navigation: SettingsNavigation = SettingsNavigation()
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        VStack(spacing: 6) {
-            ZStack(alignment: .top) {
-                LinearGradient(colors: [Color(red: 0.12, green: 0.20, blue: 0.31),
-                                        Color(red: 0.26, green: 0.35, blue: 0.47)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                let left = model.prefs.islandReadings(\.leftReadings)
-                let right = model.prefs.islandReadings(\.rightReadings)
-                let size = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1200, height: 800),
-                    topInset: model.islandHasNotch ? 32 : 0,
-                    leading: CGRect(x: 0, y: 768, width: 512, height: 32),
-                    trailing: CGRect(x: 688, y: 768, width: 512, height: 32),
-                    leftCount: left.count, rightCount: right.count, showMetrics: true)
-                if size.notched && left.isEmpty && right.isEmpty {
-                    UnevenRoundedRectangle(bottomLeadingRadius: IslandView.compactNotchRadius,
-                                            bottomTrailingRadius: IslandView.compactNotchRadius)
-                        .fill(.black).frame(width: size.trigger.width, height: size.trigger.height)
-                } else {
-                    IslandWings(model: model, left: left, right: right, geometry: size)
-                        .frame(width: size.compactSurface.width, height: size.compactSurface.height)
-                        .offset(x: (size.right - size.left) / 2)
-                }
-                Text(model.islandInfo)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.85)).padding(.top, 46)
-            }
-            .frame(height: 78).clipShape(RoundedRectangle(cornerRadius: 11))
-        }
         Group {
-            SettingSection(L10n.text("Settings.island.collapsed"), note: L10n.text("Settings.island.collapsedNote")) {
-                wing(L10n.text("Settings.island.left"), \.leftReadings)
-                Divider()
-                wing(L10n.text("Settings.island.right"), \.rightReadings)
+            switch navigation.islandEditor {
+            case .order:
+                order
+                options
+            case .pairs:
+                pairs
+            case .individual:
+                individual
             }
+        }.disabled(!model.prefs.island.enabled)
+    }
+
+    private var order: some View {
+        let plan = IslandPreview.geometry(for: model)
+        return SettingSection(L10n.text("Settings.island.collapsed"), note: L10n.text("Settings.island.orderNote")) {
+            ForEach(IslandSide.allCases, id: \.self) { side in
+                if side == .right { Divider() }
+                let items = model.prefs[keyPath: side.key]
+                let width = model.prefs.islandReadings(side.key).isEmpty ? nil : (side == .left ? plan.left : plan.right)
+                HStack(spacing: 9) {
+                    Text(side.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                        .frame(width: 38, alignment: .leading)
+                    if items.isEmpty {
+                        Text(L10n.text("Settings.island.blank")).foregroundStyle(.secondary)
+                        Spacer()
+                        choose(side)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(items.indices, id: \.self) { i in
+                                row(side: side, items: items, index: i)
+                            }
+                        }
+                        Text(width.map { L10n.format("Settings.points", Int($0)) } ?? "—")
+                            .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+                            .frame(width: 44, alignment: .trailing)
+                        if items.count == 2 {
+                            Button(L10n.text("Settings.menu.editPair")) {
+                                navigation.islandSlot = IslandSlot(side: side, index: 0)
+                                navigation.islandEditor = .pairs
+                            }
+                            .accessibilityLabel(L10n.format("Settings.island.editPair", side.title))
+                            .controlSize(.small)
+                        } else {
+                            styleButton(side, 0)
+                        }
+                    }
+                    if items.count == 1 {
+                        add(side)
+                    } else {
+                        Color.clear.frame(width: 25, height: 1)
+                    }
+                }.frame(minHeight: 44).padding(.vertical, 3)
+            }
+            Divider()
+            HStack {
+                Button {
+                    model.change { $0.swapIslandSides() }
+                } label: {
+                    Label(L10n.text("Settings.island.swapSides"), systemImage: "arrow.left.arrow.right")
+                }.disabled(model.prefs.leftReadings == model.prefs.rightReadings)
+                Spacer()
+            }.buttonStyle(.link).controlSize(.small).frame(height: 31)
+        }
+    }
+
+    private func row(side: IslandSide, items: [IslandContent], index: Int) -> some View {
+        let item = items[index]
+        let label = side.caption(index: index, count: items.count)
+        let title = label + " " + item.plugin.title
+        let available = model.prefs.isShown(item.plugin, at: .island)
+        let binding = bindingFor(side, items, index)
+        return HStack(spacing: 7) {
+            Toggle(L10n.format("Settings.island.show", title), isOn: Binding(
+                get: { !binding.wrappedValue.isHidden }, set: { binding.wrappedValue.isHidden = !$0 }))
+                .labelsHidden().toggleStyle(.checkbox).disabled(!available)
+            Image(systemName: item.plugin.symbol).foregroundStyle(available ? item.plugin.tint : .secondary)
+                .frame(width: 19).accessibilityHidden(true)
+            Text(item.plugin.title).font(.system(size: 13, weight: .medium))
+            Text(available ? (item.iconOnly ? L10n.text("Settings.island.iconOnly") : item.field.title)
+                           : L10n.text("Settings.island.unavailable"))
+                .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 2)
+            if items.count > 1 {
+                Button(L10n.text("Settings.menu.individual")) { edit(side, index) }
+                    .font(.system(size: 11.5)).buttonStyle(.link)
+                    .accessibilityLabel(L10n.format("Settings.menu.itemStyle", title))
+                HStack(spacing: 0) {
+                    SmallIcon(L10n.format("Settings.moveUp", title), "chevron.up", size: 11, disabled: index == 0) {
+                        reverse(side, items)
+                    }
+                    SmallIcon(L10n.format("Settings.moveDown", title), "chevron.down", size: 11,
+                              disabled: index == items.count - 1) { reverse(side, items) }
+                }
+            }
+        }.frame(minHeight: items.count == 1 ? 39 : 31)
+    }
+
+    private func edit(_ side: IslandSide, _ index: Int) {
+        navigation.islandSlot = IslandSlot(side: side, index: index)
+        navigation.islandEditor = .individual
+    }
+
+    private func styleButton(_ side: IslandSide, _ index: Int) -> some View {
+        Button(L10n.text("Settings.menu.editStyle")) { edit(side, index) }
+            .accessibilityLabel(L10n.format("Settings.menu.itemStyle", side.title)).controlSize(.small)
+    }
+
+    private func reverse(_ side: IslandSide, _ items: [IslandContent]) {
+        model.change { prefs in
+            guard items.count == 2, prefs[keyPath: side.key] == items else { return }
+            prefs[keyPath: side.key].swapAt(0, 1)
+        }
+    }
+
+    private func bindingFor(_ side: IslandSide, _ items: [IslandContent], _ index: Int) -> Binding<IslandContent> {
+        let fallback = items[index]
+        return Binding(get: { fallback }, set: { next in
+            model.change { prefs in
+                guard prefs[keyPath: side.key] == items else { return }
+                prefs[keyPath: side.key][index] = next
+            }
+        })
+    }
+
+    private func choose(_ side: IslandSide) -> some View {
+        Menu {
+            ForEach(model.prefs.islandItems) { id in
+                Button(id.title) { model.change { prefs in
+                    guard prefs[keyPath: side.key].isEmpty else { return }
+                    prefs[keyPath: side.key] = [IslandContent(id)]
+                } }
+            }
+        } label: {
+            Label(L10n.text("Settings.island.choose"), systemImage: "plus")
+        }.controlSize(.small).frame(width: 136)
+            .accessibilityLabel(L10n.format("Settings.island.add", side.title))
+            .disabled(model.prefs.islandItems.isEmpty)
+    }
+
+    private func add(_ side: IslandSide) -> some View {
+        SmallIcon(L10n.format("Settings.island.add", side.title), "plus.circle",
+                  disabled: model.prefs.islandItems.isEmpty) {
+            model.change { prefs in
+                let items = prefs[keyPath: side.key]
+                guard items.count < IslandPreferences.wingLimit else { return }
+                let options = prefs.islandItems.flatMap { id in id.manifest.fields.map { IslandContent(id, field: $0) } }
+                if let next = options.first(where: { option in
+                    !items.contains { $0.plugin == option.plugin && $0.field == option.field }
+                }) {
+                    prefs[keyPath: side.key].append(next)
+                }
+            }
+        }
+    }
+
+    private var pairs: some View {
+        Group {
+            Hint(L10n.text("Settings.island.pairNote"), icon: "rectangle.split.1x2")
+            ForEach(IslandSide.allCases, id: \.self) { side in
+                let items = model.prefs[keyPath: side.key]
+                SettingSection {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.split.1x2").foregroundStyle(Color.accentColor)
+                        Text(side.title).font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        if items.count == 2 {
+                            Button(L10n.text("Settings.pair.swap")) { reverse(side, items) }
+                                .accessibilityLabel(L10n.format("Settings.pair.swapNamed", side.title))
+                        } else if items.isEmpty {
+                            choose(side)
+                        } else {
+                            add(side)
+                        }
+                    }.frame(height: 38).controlSize(.small)
+                    if !items.isEmpty {
+                        Divider()
+                        pairRows(side, items)
+                    }
+                }
+            }
+        }
+    }
+
+    private func picker(_ side: IslandSide, _ items: [IslandContent], _ index: Int) -> some View {
+        let value = items[index]
+        let label = side.caption(index: index, count: items.count)
+        let visible = model.prefs.islandItems
+        return Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value.plugin }, set: { next in
+            model.change { prefs in
+                guard prefs[keyPath: side.key] == items, value.plugin != next else { return }
+                var replacement = IslandContent(next)
+                replacement.isHidden = value.isHidden
+                prefs[keyPath: side.key][index] = replacement
+            }
+        })) {
+            if !visible.contains(value.plugin) { Text(value.plugin.title).tag(value.plugin) }
+            ForEach(visible) { id in Text(id.title).tag(id) }
+        }.labelsHidden()
+    }
+
+    private func remove(_ side: IslandSide, _ items: [IslandContent], _ index: Int) -> some View {
+        let label = side.caption(index: index, count: items.count)
+        return SmallIcon(L10n.format("Settings.island.removeRow", label), "minus.circle") {
+            model.change { prefs in
+                guard prefs[keyPath: side.key] == items else { return }
+                prefs[keyPath: side.key].remove(at: index)
+            }
+        }
+    }
+
+    private func pairRows(_ side: IslandSide, _ items: [IslandContent]) -> some View {
+        let units = items.contains { !$0.iconOnly && $0.field.usesByteUnits }
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Color.clear.frame(width: 35)
+                Text(L10n.text("Settings.pair.item")).frame(width: 86)
+                Text(L10n.text("Settings.mark")).frame(minWidth: 100, maxWidth: .infinity)
+                Text(L10n.text("Settings.pair.reading")).frame(minWidth: 125, maxWidth: .infinity)
+                if units { Text(L10n.text("Settings.pair.unit")).frame(width: 64) }
+                Color.clear.frame(width: 25)
+            }.frame(height: 26).font(.system(size: 11)).foregroundStyle(.secondary)
+            ForEach(items.indices, id: \.self) { index in
+                let item = bindingFor(side, items, index)
+                let value = items[index]
+                let label = side.caption(index: index, count: items.count)
+                HStack(spacing: 6) {
+                    Text(L10n.text(index == 0 ? "Settings.top" : "Settings.bottom"))
+                        .frame(width: 35).font(.system(size: 11)).foregroundStyle(.secondary)
+                    picker(side, items, index).frame(width: 86)
+                    MetricPickers(caption: label, item: item, prefs: model.prefs)
+                    if units {
+                        if value.field.usesByteUnits && !value.iconOnly {
+                            MetricUnitPicker(caption: label, unit: item.unit)
+                        } else {
+                            Color.clear.frame(width: 64, height: 1)
+                        }
+                    }
+                    remove(side, items, index)
+                }.controlSize(.small).frame(minHeight: 35)
+                if value.isHidden || !model.prefs.isShown(value.plugin, at: .island) {
+                    Hint(L10n.format("Settings.island.hidden", label + " " + value.plugin.title))
+                }
+            }
+        }
+    }
+
+    private var individual: some View {
+        let slots = IslandSide.allCases.flatMap { side in
+            model.prefs[keyPath: side.key].indices.map { IslandSlot(side: side, index: $0) }
+        }
+        return Group {
+            if let selected = slots.contains(navigation.islandSlot) ? navigation.islandSlot : slots.first {
+                let side = selected.side, index = selected.index
+                let items = model.prefs[keyPath: side.key]
+                let value = items[index]
+                let label = side.caption(index: index, count: items.count)
+                let item = bindingFor(side, items, index)
+                let choices = MetricPickers(caption: label, item: item, prefs: model.prefs)
+                Picker(L10n.text("Settings.single.edit"), selection: Binding(
+                    get: { selected }, set: { navigation.islandSlot = $0 })) {
+                    ForEach(slots, id: \.self) { slot in
+                        let array = model.prefs[keyPath: slot.side.key]
+                        Text(slot.side.caption(index: slot.index, count: array.count)).tag(slot)
+                    }
+                }.pickerStyle(.segmented).labelsHidden()
+                SettingSection(note: L10n.text("Settings.island.collapsedNote")) {
+                    SettingLine(L10n.text("Settings.pair.item")) {
+                        Image(systemName: value.plugin.symbol).foregroundStyle(value.plugin.tint)
+                        picker(side, items, index).frame(width: 174)
+                    }
+                    Divider()
+                    SettingLine(L10n.text("Settings.mark")) { choices.markPicker.frame(width: 174) }
+                    Divider()
+                    SettingLine(L10n.text("Settings.pair.reading")) { choices.readingPicker.frame(width: 174) }
+                    if value.field.usesByteUnits && !value.iconOnly {
+                        Divider()
+                        SettingLine(L10n.text("Settings.pair.unit")) { MetricUnitPicker(caption: label, unit: item.unit) }
+                    }
+                    if value.selectedMark(in: model.prefs) == .rings {
+                        Divider()
+                        JumpRow(text: L10n.text("Settings.island.dial"), symbol: "circle.circle") {
+                            model.go(.menu, edit: value.plugin, back: .island)
+                        }.padding(.vertical, 6)
+                    }
+                }
+                HStack {
+                    if value.isHidden || !model.prefs.isShown(value.plugin, at: .island) {
+                        Text(L10n.format("Settings.island.hidden", label + " " + value.plugin.title))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    remove(side, items, index)
+                }
+            } else {
+                Hint(L10n.text("Settings.island.empty"), icon: "info.circle")
+                ForEach(IslandSide.allCases, id: \.self) { side in
+                    SettingLine(side.title) { choose(side) }
+                }
+            }
+        }
+    }
+
+    private var options: some View {
+        Group {
             SettingSection(L10n.text("Settings.island.interaction")) {
                 SwitchLine(L10n.text("Settings.island.hover"), note: L10n.text("Settings.island.hoverNote"), value: model.binding(\.island.hover))
+                Divider()
+                SwitchLine(L10n.text("Settings.island.avoid"), note: L10n.text("Settings.island.avoidNote"),
+                           value: model.binding(\.islandAvoidsMenu))
                 Divider()
                 SwitchLine(L10n.text("Settings.island.haptic"), value: model.binding(\.island.feedback))
                 Divider()
@@ -99,71 +410,6 @@ struct IslandSettings: View {
                     JumpRow(text: L10n.text("Settings.island.wechat"), symbol: PluginID.wechat.symbol) { model.page = .plugin(.wechat) }
                         .padding(.vertical, 6)
                 }
-            }
-        }.disabled(!model.prefs.island.enabled)
-    }
-
-    private func wing(_ side: String, _ key: WritableKeyPath<Preferences, [IslandContent]>) -> some View {
-        let items = model.prefs[keyPath: key]
-        let visible = model.prefs.islandItems
-        let hasUnits = (model.prefs.leftReadings + model.prefs.rightReadings).contains {
-            !$0.iconOnly && $0.field.usesByteUnits
-        }
-        return ForEach(0..<max(1, items.count), id: \.self) { index in
-            let label = items.count > 1 ? "\(side) \(index + 1)" : side
-            let value = items.indices.contains(index) ? items[index] : nil
-            let hidden = value.map { !visible.contains($0.plugin) } ?? false
-            SettingLine(label, note: hidden ? L10n.text("Settings.island.unavailable") : nil) {
-                HStack(spacing: 6) {
-                    Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value?.plugin }, set: { selected in
-                        model.change { prefs in
-                            guard prefs[keyPath: key] == items else { return }
-                            if let selected {
-                                if value == nil { prefs[keyPath: key].append(IslandContent(selected)) }
-                                else if value?.plugin != selected { prefs[keyPath: key][index] = IslandContent(selected) }
-                            } else if value != nil {
-                                prefs[keyPath: key].remove(at: index)
-                            }
-                        }
-                    })) {
-                        Text(L10n.text(items.count > 1 ? "Settings.island.remove" : "Settings.island.blank")).tag(PluginID?.none)
-                        if hidden, let value { Text(L10n.format("Settings.island.hidden", value.plugin.title)).tag(Optional(value.plugin)) }
-                        ForEach(visible) { id in Text(id.title).tag(Optional(id)) }
-                    }.labelsHidden().frame(width: value == nil ? 123 : 86)
-                    if let value {
-                        let item = Binding(get: { value }, set: { next in
-                            model.change { prefs in
-                                guard prefs[keyPath: key] == items else { return }
-                                prefs[keyPath: key][index] = next
-                            }
-                        })
-                        MetricPickers(caption: label, item: item, prefs: model.prefs)
-                        if hasUnits {
-                            if value.field.usesByteUnits && !value.iconOnly {
-                                MetricUnitPicker(caption: label, unit: item.unit)
-                            } else {
-                                Color.clear.frame(width: 64, height: 1)
-                            }
-                        }
-                    }
-                    if index == items.count - 1, items.count < IslandPreferences.wingLimit, !visible.isEmpty {
-                        SmallIcon(L10n.format("Settings.island.add", side), "plus.circle") {
-                            model.change { prefs in
-                                guard prefs[keyPath: key] == items else { return }
-                                let options = visible.flatMap { id in id.manifest.fields.map { IslandContent(id, field: $0) } }
-                                if let next = options.first(where: { option in
-                                    !items.contains { $0.plugin == option.plugin && $0.field == option.field }
-                                }) {
-                                    prefs[keyPath: key].append(next)
-                                }
-                            }
-                        }
-                    } else {
-                        Color.clear.frame(width: 25, height: 1)
-                    }
-                }
-                .controlSize(.small)
-                .frame(maxWidth: value == nil ? 154 : 459, alignment: .trailing)
             }
         }
     }

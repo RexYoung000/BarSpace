@@ -177,14 +177,14 @@ struct StatusDetails: View {
             }
             switch id {
             case .cpu:
-                headline(L10n.text("UI.cpu.usage"), .cpuLoad, extra: r.string(.cpuTemperature), note: Field.cpuTemperature.title)
-                chart()
+                CPUReadout(model: model)
                 trio([
                     (L10n.text("UI.cpu.user"), .cpuUser),
                     (L10n.text("UI.cpu.system"), .cpuSystem),
                     (L10n.text("UI.cpu.idle"), .cpuIdle)
                 ])
-                Hint(r.cpuSensorLabel.map { L10n.format("UI.cpu.sensor", $0) } ?? L10n.text("UI.cpu.noTemperature"))
+                Hint(model.prefs.cpuTemperatureSource.explanation(r, batteryEnabled: model.prefs.isEnabled(.battery)),
+                     icon: "info.circle")
             case .memory:
                 headline(L10n.text("UI.memory.usage"), .memoryLoad, extra: r.string(.memoryPressure), note: Field.memoryPressure.title)
                 chart()

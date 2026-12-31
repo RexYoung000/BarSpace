@@ -26,6 +26,7 @@ static uint32_t sensorCode(const char *s) {
     NSMutableDictionary<NSNumber *, NSData *> *_info;
     NSString *_cpuKeys;
     NSInteger _cpuSensorCount;
+    double _cpuPeakTemperature;
 }
 - (instancetype)init {
     if ((self = [super init])) {
@@ -103,6 +104,8 @@ static uint32_t sensorCode(const char *s) {
         memcpy(&value, answer.payload, sizeof value);
         return isfinite(value) ? value : NAN;
     }
+    // Only the floating-point TW0P format has been verified.
+    if (request.key == sensorCode("TW0P")) return NAN;
     if (request.info.kind == sensorCode("sp78") && request.info.size == 2) {
         return (int16_t)(answer.payload[0] * 256 + answer.payload[1]) / 256.0;
     }
@@ -112,13 +115,23 @@ static uint32_t sensorCode(const char *s) {
 - (double)processorTemperature {
     double sum = 0;
     _cpuSensorCount = 0;
+    _cpuPeakTemperature = NAN;
     char name[] = "Tp00";
     for (NSUInteger i = 0; i < _cpuKeys.length; i++) {
         name[3] = (char)[_cpuKeys characterAtIndex:i];
         double value = [self reading:name];
-        if (value > 2 && value < 130) { sum += value; _cpuSensorCount++; }
+        if (value > 2 && value < 130) {
+            sum += value;
+            if (!_cpuSensorCount || value > _cpuPeakTemperature) _cpuPeakTemperature = value;
+            _cpuSensorCount++;
+        }
     }
     return _cpuSensorCount ? sum / _cpuSensorCount : NAN;
+}
+- (double)cpuPeakTemperature { return _cpuSensorCount ? _cpuPeakTemperature : NAN; }
+- (double)airportTemperature {
+    double value = [self reading:"TW0P"];
+    return value > 2 && value < 130 ? value : NAN;
 }
 - (double)batteryTemperature {
     double a = [self reading:"TB1T"], b = [self reading:"TB2T"];

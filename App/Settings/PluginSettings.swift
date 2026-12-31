@@ -240,6 +240,25 @@ struct PluginDetail: View {
                 NetworkUsageView(model: model, details: true).padding(.vertical, 8)
             }
         }
+        if id == .cpu {
+            SettingSection(L10n.text("UI.cpu.panel"), note: L10n.text("UI.cpu.scope")) {
+                SettingLine(L10n.text("UI.cpu.source")) {
+                    TemperaturePicker(source: model.binding(\.cpuTemperatureSource))
+                        .frame(width: 200)
+                }
+                Divider()
+                SettingLine(L10n.text("UI.cpu.trend")) {
+                    CPUTrendPicker(temperature: model.binding(\.cpuTrendTemperature))
+                        .frame(width: 200)
+                }
+                if enabled {
+                    Divider()
+                    SettingLine(L10n.text("UI.cpu.pressure")) {
+                        ThermalStatus(pressure: model.readings.thermalPressure, showTitle: false)
+                    }
+                }
+            }.disabled(!enabled || model.recoveryRequired)
+        }
         if id == .screenshot {
             SettingSection(note: L10n.text("Capture.privacy")) {
                 ScreenshotSettings(controller: model.screenshot).disabled(!enabled || model.recoveryRequired)

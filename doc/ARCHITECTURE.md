@@ -30,7 +30,9 @@
 
 ## 界面刷新边界
 
-收起态用 [IslandGeometry](../Modules/Sources/BarSpaceCore/IslandGeometry.swift) 分开计算两侧内容和中央触发区。[被动读数窗口](../App/Island/IslandController.swift)与[设置预览](../App/Settings/IslandSettings.swift)共用 [IslandWings](../App/Island/IslandView.swift) 和 [外弯轮廓](../App/Island/Shoulder.swift)。只扩大绘制区域，读数窗口忽略鼠标。双侧无读数时仅显示中央触发区。旧版额外的第三项保留在偏好顶层，不参与当前布局。
+收起态用 [IslandGeometry](../Modules/Sources/BarSpaceCore/IslandGeometry.swift) 分开计算两侧内容和中央触发区。[两侧读数窗口](../App/Island/IslandController.swift)与[设置预览](../App/Settings/IslandPreview.swift)共用 [IslandWings](../App/Island/IslandView.swift) 和 [外弯轮廓](../App/Island/Shoulder.swift)。外弯只扩大绘制区域。默认按可见行定位高亮和详情，避让模式才在靠近时隐藏两侧并透传点击。中央悬停和单击独立处理。双侧无读数时仅显示中央触发区。旧版额外的第三项保留在偏好顶层，不参与当前布局。
+
+[灵动岛设置](../App/Settings/IslandSettings.swift)与[菜单栏](../App/Settings/MenuSettings.swift)共用分段、预览标题和[选择器](../App/Settings/PairEditor.swift)。两个编辑位置及缩放分别保存于窗口会话。逐行隐藏在偏好顶层按位置和内容比对，读入时跳过不匹配的旧隐藏标记。交换左右时携带旧版回退槽。绘制层不接收点击，[行按钮](../App/Island/IslandWingButton.swift)覆盖对应侧列并按整行绘制命中底，悬停高亮单独内缩。
 
 [IslandContent](../Modules/Sources/BarSpaceCore/MenuModels.swift) 保留 plugin、field，新增 mark、iconOnly、unit，缺省分别为 nil、false、.compact。`marks(_:)` 合并 LineStyle 和 SingleStyle 的可选标识并去重。`resolvedMark(in:)` 优先取独立选择，未指定时按配对状态取合排行或单项标识。仅图标跟随到隐藏时改用该插件的默认行标识。双环共用单项表盘的外环、内环和环心，供电符号使用 menuSupply。灵动岛设置不改写菜单栏样式。
 
@@ -60,6 +62,7 @@
 | 操作 | 入口 | 后续行为 |
 | --- | --- | --- |
 | 点击读数 | `StatusController` 或 `MenuPreview` | `MenuGeometry` 划分列和半行。宿主按 `PanelRoute` 进入同一详情，位置跟随点击来源。 |
+| 点击收起灵动岛的读数 | 两侧可见行 | 由对应监测项目打开详情，不经过中央展开操作。开启「避让菜单栏」时不接管点击。 |
 | 停用插件 | `AppModel.change` | 先核对业务设置，再发布布局变更。先串行执行停用，新的采样要等待旧状态清理。只取消一个位置时不会重启采样。 |
 | 修改上限 | `ChargeLimitView`、`NativeBatteryView` | `ChargeDraft` 管理手势。一次提交交给 `ChargeTransaction`，检查支持档位、原值、取消，再由本机适配读取并核对。 |
 | 复制聊天包 | `ShareViewController` | `ShareImport` 为每个提供者选一份原件，`TransferStore` 管理临时目录、顺序、校验和发布。扩展不依赖主应用当时运行。 |
@@ -68,6 +71,12 @@
 | 把文件拖入灵动岛 | `IslandTrackingView` → `ShelfDrop` | 接受外部复制操作，按批次核对文件 URL、卷及身份。松开时重查入口仍启用，完成后固定存放栏。 |
 | 复制存放栏中的一项 | `ShelfView` → `ShelfStore.copy` | 先校验来源和条目仍在，准备单一类型，再检查剪贴板代次并在本机发布。 |
 | 打开权限列表 | `PermissionDragPanel` | 查前台系统设置的窗口边界，绘制非激活横条，拖动对象为实际运行应用的文件 URL。没有窗口位置时仍可从设置页拖动。 |
+
+## CPU 详情与温度
+
+[采样器](../Modules/Sources/BarSpaceSystem/SystemSampler.swift)提供读数，详情和插件设置共享[温度来源选择](../spec/PRODUCT.md#cpu-temperature)。当前均温和最高值取同次有效 CPU 测点。近 30 秒均温按实际采样时间筛选有效均温样本，复用上次读数仍剔除过期点，不增加样本数。采样失败时窗口内的均温仍可用，但曲线保留断点。Wi-Fi 和电池测点与 CPU 字段分开，电池停用时不额外采集。系统热状态独立于这些温度值。
+
+最近 60 秒图的选择只影响 CPU 详情。使用率图读取使用率历史，温度图读取所选来源的历史，缺测处断开。切换来源不能把上一种温度当作新来源的样本。
 
 ## 电池数据流
 

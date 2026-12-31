@@ -7,6 +7,15 @@ struct SingleEditor: View {
     private var id: PluginID { model.editMetric }
     private var style: SingleStyle { model.prefs.single(id) }
 
+    // A row can use the shared dial even if the menu bar uses another mark.
+    private var fromIslandDial: Bool {
+        guard model.settingsBack == .island else { return false }
+        let prefs = model.prefs
+        return (prefs.leftReadings + prefs.rightReadings).contains {
+            $0.plugin == id && $0.selectedMark(in: prefs) == .rings
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             Picker(L10n.text("Settings.single.edit"), selection: $model.editMetric) {
@@ -34,11 +43,8 @@ struct SingleEditor: View {
             if model.prefs.paired(id) {
                 Hint(L10n.text("Settings.single.paired"), icon: "rectangle.split.1x2")
             }
-            if id == .battery {
-                dialSettings
-            } else {
-                ordinaryStyle
-            }
+            if id == .battery || fromIslandDial { dialSettings }
+            if id != .battery { ordinaryStyle }
         }
     }
 
@@ -112,7 +118,7 @@ struct SingleEditor: View {
                     }
                 }
             }
-            if style.mark == .rings { dialSettings }
+            if style.mark == .rings && !fromIslandDial { dialSettings }
             if id == .network {
                 Hint(L10n.text("Settings.single.networkNote"))
             }

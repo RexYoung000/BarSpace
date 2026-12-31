@@ -13,6 +13,17 @@ enum MenuEditor: String, Identifiable, CaseIterable {
     var id: Self { self }
 }
 
+struct ReadingEditorPicker: View {
+    let title: String
+    @Binding var selection: MenuEditor
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            ForEach(MenuEditor.allCases) { editor in Text(editor.title).tag(editor) }
+        }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 355).padding(.top, 1)
+    }
+}
+
 struct MenuSettings: View {
     @Bindable var model: AppModel
     @Binding var zoom: Double
@@ -27,11 +38,7 @@ struct MenuSettings: View {
                      icon: "chevron.left.2")
                     .padding(.horizontal, 27)
             }
-            Picker(L10n.text("Settings.menu.edit"), selection: $model.menuEditor) {
-                ForEach(MenuEditor.allCases) { editor in
-                    Text(editor.title).tag(editor)
-                }
-            }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 355).padding(.top, 1)
+            ReadingEditorPicker(title: L10n.text("Settings.menu.edit"), selection: $model.menuEditor)
             SettingsScroll {
                 switch model.menuEditor {
                 case .order: MenuOrder(model: model)
@@ -49,7 +56,7 @@ struct MenuSettings: View {
 
 /// A preview can be clicked while its actual menu item is inside system overflow.
 /// Anchor the preview's popover to the chosen visual column in this window.
-@MainActor private final class PreviewReference {
+@MainActor final class PreviewReference {
     weak var view: NSView?
     func anchor(x: CGFloat, width: CGFloat) -> MenuAnchor? {
         guard let view, let window = view.window, let screen = window.screen else { return nil }
@@ -58,7 +65,7 @@ struct MenuSettings: View {
                                                           width: width, height: frame.height))
     }
 }
-private struct PreviewMarker: NSViewRepresentable {
+struct PreviewMarker: NSViewRepresentable {
     let reference: PreviewReference
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -66,6 +73,48 @@ private struct PreviewMarker: NSViewRepresentable {
         return view
     }
     func updateNSView(_ nsView: NSView, context: Context) { reference.view = nsView }
+}
+
+struct SettingsPreviewHeader<Detail: View>: View {
+    let title: String
+    let width: CGFloat
+    @Binding var zoom: Double
+    @ViewBuilder var detail: Detail
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Text(title).font(.system(size: 12, weight: .medium))
+            Text(L10n.format("Settings.points", Int(width)))
+                .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+            detail
+            Spacer()
+            HStack(spacing: 1) {
+                ForEach([1.0, 2.0], id: \.self) { value in
+                    Button { zoom = value } label: {
+                        Text(value == 1 ? "1×" : "2×")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .frame(width: 31, height: 19)
+                            .background(.white.opacity(zoom == value ? 0.22 : 0), in: RoundedRectangle(cornerRadius: 5))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(value == 1 ? L10n.text("Settings.menu.actual") : L10n.text("Settings.menu.double"))
+                        .accessibilityAddTraits(zoom == value ? .isSelected : [])
+                }
+            }.padding(2).background(.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .foregroundStyle(.white.opacity(0.9))
+    }
+}
+
+extension View {
+    func settingsPreviewBackground() -> some View {
+        self.background(
+            LinearGradient(colors: [Color(red: 0.12, green: 0.21, blue: 0.32),
+                                    Color(red: 0.20, green: 0.29, blue: 0.42)],
+                           startPoint: .leading, endPoint: .trailing),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        ).environment(\.colorScheme, .dark)
+    }
 }
 
 struct MenuPreview: View {
@@ -78,31 +127,13 @@ struct MenuPreview: View {
         let showing = model.menuEditor == .individual
         let width = art.geometry.cell(for: model.editMetric)?.frame.width
         VStack(spacing: 0) {
-            HStack(spacing: 9) {
-                Text(L10n.text("Settings.menu.preview")).font(.system(size: 12, weight: .medium))
-                Text(L10n.format("Settings.points", Int(size.width)))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+            SettingsPreviewHeader(title: L10n.text("Settings.menu.preview"), width: size.width, zoom: $zoom) {
                 if showing, let width {
                     let name = model.prefs.paired(model.editMetric) ? L10n.text("Settings.menu.pairedColumn") : model.editMetric.title
                     Text(L10n.format("Settings.menu.columnWidth", name, Int(width)))
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
                 }
-                Spacer()
-                HStack(spacing: 1) {
-                    ForEach([1.0, 2.0], id: \.self) { value in
-                        Button { zoom = value } label: {
-                            Text(value == 1 ? "1×" : "2×")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .frame(width: 31, height: 19)
-                                .background(.white.opacity(zoom == value ? 0.22 : 0), in: RoundedRectangle(cornerRadius: 5))
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                            .accessibilityLabel(value == 1 ? L10n.text("Settings.menu.actual") : L10n.text("Settings.menu.double"))
-                            .accessibilityAddTraits(zoom == value ? .isSelected : [])
-                    }
-                }.padding(2).background(.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
             }
-            .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 15).padding(.top, 9)
             GeometryReader { proxy in
                 ScrollView(.horizontal, showsIndicators: true) {
@@ -138,12 +169,7 @@ struct MenuPreview: View {
                 .scrollDisabled(size.width * zoom <= proxy.size.width)
             }.frame(height: 54).padding(.horizontal, 12).padding(.bottom, 5)
         }
-        .background(
-            LinearGradient(colors: [Color(red: 0.12, green: 0.21, blue: 0.32),
-                                    Color(red: 0.20, green: 0.29, blue: 0.42)],
-                           startPoint: .leading, endPoint: .trailing),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        ).environment(\.colorScheme, .dark)
+        .settingsPreviewBackground()
     }
     private func updateAnchor(_ geometry: MenuGeometry) {
         guard let route = model.panel, let cell = geometry.cell(for: route.plugin) else { return }

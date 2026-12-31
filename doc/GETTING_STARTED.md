@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-[Updates](#updates) · [Dynamic Island and Dock](#compact) · [Backgrounds](#backgrounds) · [Menu bar](#layout) · [Plugins](#plugins) · [Quick Capture](#capture) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
+[Updates](#updates) · [Dynamic Island and Dock](#compact) · [Backgrounds](#backgrounds) · [Menu bar](#layout) · [Plugins](#plugins) · [Quick Capture](#capture) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [CPU temperature](#cpu) · [Network](#network-usage) · [Battery](#battery)
 
 ## Open BarSpace for the first time
 
@@ -12,14 +12,24 @@
 
 **No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
 
-**[Daily 0.1.6 (5) · build 27](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27)** includes Quick Capture and independent island icons. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, Dock and background instructions below apply to Daily.
+**[Daily 0.1.6 (6) · build 28](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.28)** adds clickable island readings and a choice of temperature sources in CPU details. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, CPU temperature, Dock and background settings below apply to Daily.
 
 <a id="compact"></a>
 ## Island readings and the Settings window
 
-Open **Settings → Dynamic Island → When Collapsed**. Select a metric and reading, then use + on that side to add a second row. Each side holds at most two readings. Use the item menu to remove a reading or leave the last slot blank. Your first two choices stay in place. A third reading saved by an earlier build is retained for rollback until you remove a reading on that side.
+Open **Settings → Dynamic Island**. Switch the preview between 1× and 2× or click a reading for details. The three editors work like the menu bar settings.
 
-Each row can follow the menu bar or use its own mark, reading and units. **Double Ring** uses the battery dial from the menu bar. With the power symbol at its center, the rings show a lightning bolt while charging. Choose **Battery → Double Ring → Icon Only** for the dial by itself, or **Power Icon → Icon Only** for just the power symbol. These choices leave the menu bar unchanged.
+- **Display & Order** lets you show or hide rows, reorder them and swap sides. Hiding a row preserves its style and expanded card. Use + for a second row. Either side can be empty.
+- **Stacked Pairs** lets you choose the item, mark, reading and units for each row. Try upload speed above CPU usage on the left. Use − to remove a row.
+- **Item Style** lets you edit one position at a time. Try the battery double ring and charge level on the right. Select **Icon Only** to hide the number.
+
+The first two rows from older versions stay in use. A saved third row moves with its side when you swap sides and is cleared when you remove a reading from that side.
+
+By default, the readings stay visible as you approach. The row under the pointer highlights slightly. Click it to open its details. Hover over the center to expand the island or click the center to pin it.
+
+**Need to reach a menu behind the readings?** Turn on **Settings → Dynamic Island → Display & Order → Interaction → Yield to Menu Bar**. This is off by default. When enabled, the side readings hide as you approach and clicks pass through to the menu underneath. The center still works the same way.
+
+Each row can follow the menu bar or use its own mark, reading and units. **Double Ring** uses the battery dial from the menu bar. With the power symbol at its center, the rings show a lightning bolt while charging. Choose **Battery → Double Ring → Icon Only** for the dial by itself, or **Power Icon → Icon Only** for just the power symbol. Choosing a mark leaves the menu bar mark unchanged. Choose **Edit Shared Dial in Menu Bar** to edit the two rings and the center. Changes to the dial apply wherever that dial is used.
 
 On a notched display, the top corners of the reading area curve out to the screen edge, even with just one side in use. The floating layout on other displays is unchanged.
 
@@ -61,12 +71,12 @@ Open **Settings → Plugins → All**. Scroll down to **Official Plugins**. The 
 - **Enabled but missing?** Check the tool’s location settings. Hiding an entry keeps the tool enabled.
 - **Writing a plugin?** Open **Add Plugin → Export World Clock Example…** or **Add from Folder…**. [Change the city and reload](PLUGIN_DEVELOPMENT.md).
 
-Hover over the notch to expand the island. On displays without a notch, turn on the floating panel in **Settings → Dynamic Island** and click the handle below the menu bar.
+On displays without a notch, enable the floating panel in **Settings → Dynamic Island**. The handle below the menu bar acts as the center of the island.
 
 <a id="capture"></a>
 ## Quick Capture
 
-Daily 0.1.6 (5) includes Quick Capture by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). No separate installation is needed. Stable 0.1.6 does not include it. [Menu bar icon storage #5](https://github.com/ssdiwu/BarSpace/issues/5) is a separate proposal.
+Since Daily 0.1.6 (5), BarSpace has included Quick Capture by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). No separate installation is needed. Stable 0.1.6 does not include it. [Menu bar icon storage #5](https://github.com/ssdiwu/BarSpace/issues/5) is a separate proposal.
 
 1. Open **Settings → Plugins → Native contributions → Quick Capture**. The plugin is off by default and has no preset shortcut. Turn it on, click **Set shortcut** and hold ⌘, ⌃ or ⌥ while pressing a letter or digit. If the shortcut is taken, choose another.
 2. The first time you use the shortcut, allow Screen Recording for BarSpace when prompted. If needed, grant access in **System Settings → Privacy & Security** and try again. Click a window or drag across part of one display.
@@ -109,6 +119,17 @@ Stopping a session releases BarSpace’s own request. macOS power settings and r
 Save your work first. Under **Settings → Plugins → Cleaning Mode**, check **Accessibility** and **Input Monitoring**. If needed, open each permission list, drag the app from the BarSpace prompt into the list and approve it. Return to BarSpace and click **Check Again**.
 
 Click **Choose Cleaning Duration…**. Selecting **60, 90 or 120 seconds** there starts blocking input immediately. Changing **Default duration** only changes which option is highlighted. Hold **Esc** continuously for **three seconds** to stop early, or wait for the timer. Some system shortcuts and gestures can still work. Use the macOS lock screen when leaving your Mac unattended.
+
+<a id="cpu"></a>
+## Read CPU temperature and trends
+
+Click a CPU reading. Choose a source below the temperature at the top right of the panel, or change the same setting in **Settings → Plugins → CPU**. The system thermal state appears separately.
+
+- **CPU sensor average** is the default. It averages the available CPU sensors at the current sample. Choose the **hottest CPU sensor** for the highest current reading.
+- The **30-second CPU average** uses only valid samples from the past 30 seconds. It starts with the samples available and never counts missing values as zero.
+- The **AirPort (Wi-Fi) sensor** measures temperature near the wireless module. It cannot tell you the case temperature or diagnose a fault. **Battery temperature** requires battery monitoring. Disabling the Battery plugin stops that sampling.
+
+The 60-second graph starts with CPU usage. Switch to temperature to see the selected source in °C, with gaps for missing data. BarSpace remembers the source and graph choices. Switching graphs affects only this panel. Wi-Fi and battery temperatures never replace CPU readings in the menu bar or island.
 
 <a id="network-usage"></a>
 ## Check network usage

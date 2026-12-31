@@ -23,6 +23,9 @@ import Observation
         }
     }
     var zoom = 1.0
+    var islandZoom = 1.0
+    var islandEditor = MenuEditor.order
+    var islandSlot = IslandSlot(side: .left, index: 0)
     var draft: PairDraft?
 
     func update(_ type: NSEvent.EventType, keyCode: UInt16? = nil) {
@@ -228,7 +231,7 @@ struct SettingsRoot: View {
                                        candidate: $navigation.candidate, preparing: $navigation.preparing)
                         case .plugin(let id): SettingsScroll { PluginDetail(model: model, id: id) }.id(id)
                         case .general: SettingsScroll { GeneralSettings(model: model) }
-                        case .island: SettingsScroll { IslandSettings(model: model) }
+                        case .island: IslandPage(model: model, navigation: navigation)
                         case .about: SettingsScroll { AboutSettings(updates: model.updates) }
                         }
                     } else {
