@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (6) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 12:37:59 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (6) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (6) 每日版&lt;br&gt;灵动岛设置与菜单栏共用「显示与排序」「上下合排」「单项样式」。可以逐行勾选、调整顺序、互换左右，并在 1× 或 2× 预览里查看效果。&lt;br&gt;靠近收起的灵动岛时两侧读数保持显示。单击一行查看详情。要让出下方菜单，请开启「避让菜单栏」。&lt;br&gt;CPU 详情可选 CPU 测点均温、当前最高测点、近 30 秒 CPU 均温、AirPort 附近或电池温度。可切换最近 60 秒的使用率和温度图，另有系统热状态。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (6) Daily&lt;br&gt;Dynamic Island now has the same three editors as Menu Bar. Hide or reorder rows, swap sides and preview at 1× or 2×.&lt;br&gt;Click a reading to see details. Enable Yield to Menu Bar to reach the menu underneath.&lt;br&gt;The CPU panel offers five temperature sources, a 60-second usage or temperature graph and a separate system thermal state.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.28/BarSpace-0.1.6-daily.28.dmg" length="11637330" type="application/octet-stream" sparkle:edSignature="V510narQ81CXA4ujLZLDq0RKSmwBpN5oeWqT90LZ+faSSxpeFhuviqUHiTQqsl+TcXS2HigJnZCTCjNtpZwOBQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (5) Daily</title>
             <pubDate>Thu, 31 Dec 2026 11:21:04 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -55,6 +65,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 8C7eqLEZBHVTCgIezzp3nBhjKhpzslxshjHqxRJPvT+R/jJK5n/fZvQHuYFy7uzlYufHNpf+B/3sETV7bA+BBQ==
-length: 9268
+edSignature: B14/GOvDNEgcc/4OHr7j3JKqWYaghO270TZHvGvzka7NQFrGj+dlxnSGfQJfPXWsoFV2SV7seQbcAvzo+woQDw==
+length: 11242
 -->
