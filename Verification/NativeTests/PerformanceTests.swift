@@ -14,7 +14,7 @@ import BarSpaceCore
             (.disk, "硬盘", "hard drive"), (.network, "网速", "network speed"),
             (.battery, "电池健康", "wattage"), (.wipe, "清屏", "keyboard lock"),
             (.wechat, "聊天记录", "chat history"), (.shelf, "剪贴板", "clipboard"),
-            (.awake, "防休眠", "keep awake")
+            (.awake, "防休眠", "keep awake"), (.screenshot, "打码", "redact")
         ]
         for (id, zh, en) in cases {
             let term = expectedLabel(zh, en)
@@ -26,7 +26,7 @@ import BarSpaceCore
         #expect(PluginFilter.disabled.bundled(in: model, query: awake).map(\.id) == [.awake])
         #expect(PluginFilter.setup.bundled(in: model, query: awake).isEmpty)
         #expect(PluginFilter.all.bundled(in: model, query: Field.download.title).map(\.id) == [.network])
-        #expect(PluginFilter.all.bundled(in: model, query: "").count == 9)
+        #expect(PluginFilter.all.bundled(in: model, query: "").count == cases.count)
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -411,6 +411,8 @@ final class IslandTrackingView: NSView {
     private var hoverGuard: Task<Void, Never>?
     private var relayout: Task<Void, Never>?
     private var removeNotice: Task<Void, Never>?
+    private var screenshotTask: Task<Void, Never>?
+    private var flight: ScreenshotFlight?
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var suppressUntilExit = false
@@ -507,7 +509,12 @@ final class IslandTrackingView: NSView {
         }
         if state.left != left { state.left = left }
         if state.right != right { state.right = right }
-        if state.geometry != plan { state.geometry = plan }
+        if state.geometry != plan {
+            if screenshotTask != nil || state.phase == .screenshot { collapse() }
+            state.geometry = plan
+        }
+        if model.prefs.action(.shelf, at: .island) != .shelf,
+           screenshotTask != nil || state.phase == .screenshot { collapse() }
         if case .notice(let info) = state.phase, !info.allowed(in: model.prefs) { collapse() }
         if !settings.hover && state.phase == .open { collapse() }
         position(animated: false)
@@ -537,6 +544,7 @@ final class IslandTrackingView: NSView {
                   self.model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles else { return false }
             self.delayed?.cancel()
             self.removeNotice?.cancel()
+            self.cancelScreenshot()
             self.state.beginFileOffer()
             self.position(animated: false)
             return true
@@ -620,6 +628,7 @@ final class IslandTrackingView: NSView {
         } else { _ = openPinned() }
     }
     func collapse() {
+        cancelScreenshot()
         delayed?.cancel()
         removeNotice?.cancel()
         if state.dropActive {
@@ -629,6 +638,72 @@ final class IslandTrackingView: NSView {
         guard state.phase != .resting else { return }
         suppressUntilExit = state.geometry?.compact.contains(NSEvent.mouseLocation) == true
         setPhase(.resting)
+    }
+
+    /// Never leave a thumbnail in the next capture. Do not disturb a pinned panel or a different notice.
+    func dismissScreenshotFeedback() {
+        guard state.phase == .screenshot else { return }
+        panel?.orderOut(nil)
+        setPhase(.resting)
+        panel?.contentView?.displayIfNeeded()
+    }
+
+    private func cancelScreenshot() {
+        screenshotTask?.cancel()
+        screenshotTask = nil
+        flight?.stop()
+        flight = nil
+        state.savedThumbnail = nil
+        state.savedID = nil
+    }
+
+    private func canPresent(_ id: UUID, from origin: ScreenshotOrigin) -> Bool {
+        guard !suppressed, panel?.isVisible == true, !model.updates.preparing,
+              model.prefs.island.enabled, model.prefs.action(.shelf, at: .island) == .shelf,
+              !state.dropActive, state.phase == .resting || state.phase == .screenshot,
+              let display, origin.matches(display), NSScreen.screens.contains(display) else { return false }
+        return model.shelf.items.contains { $0.id == id && $0.isPinned && $0.kind == .image }
+    }
+
+    /// Return false to leave feedback to the plugin. No clipboard write ever waits for animation.
+    func presentScreenshot(_ item: ShelfItem, from origin: ScreenshotOrigin) -> Bool {
+        let id = item.id
+        guard canPresent(id, from: origin), let plan = state.geometry,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
+        dismissScreenshotFeedback()
+        // Acknowledge the committed save now, even if the next user action interrupts decoding.
+        state.savedID = id
+        setPhase(.screenshot)
+        let target = CGPoint(x: plan.message.midX, y: plan.message.minY + 23)
+        screenshotTask = Task { [weak self] in
+            let image = await item.thumbnail()
+            guard !Task.isCancelled, let self else { return }
+            guard self.canPresent(id, from: origin) else { self.dismissScreenshotFeedback(); return }
+            let finish = { [weak self] in
+                guard let self else { return }
+                self.flight?.stop()
+                self.flight = nil
+                self.screenshotTask = nil
+                guard self.canPresent(id, from: origin) else { self.dismissScreenshotFeedback(); return }
+                self.state.savedThumbnail = image
+                self.removeNotice = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(1350))
+                    guard !Task.isCancelled, let self, self.state.phase == .screenshot else { return }
+                    self.collapse()
+                }
+            }
+            guard let image, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { finish(); return }
+            let flight = ScreenshotFlight(image: image, path: ScreenshotTrajectory(source: origin.rect, destination: target))
+            self.flight = flight
+            flight.start(while: { [weak self] in
+                guard let self, self.state.savedID == id else { return false }
+                return self.model.shelf.items.contains { $0.id == id && $0.isPinned }
+            }, arrived: finish)
+            // A disconnected display may stop delivering frames entirely.
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled, self.flight === flight { finish() }
+        }
+        return true
     }
 
     func present(_ event: IslandNotice) {
@@ -645,6 +720,7 @@ final class IslandTrackingView: NSView {
 
     private func setPhase(_ phase: IslandPhase) {
         guard !suppressed, panel != nil, state.phase != phase else { return }
+        if phase != .screenshot { cancelScreenshot() }
         delayed?.cancel()
         removeNotice?.cancel()
         if model.prefs.island.feedback && phase.isOpen && !state.phase.isOpen && !model.testing {
@@ -716,7 +792,9 @@ final class IslandTrackingView: NSView {
                     context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     panel.animator().setFrame(frame, display: true)
                 } completionHandler: { [weak panel] in
-                    (panel?.contentView as? IslandTrackingView)?.scheduleShelfLayout()
+                    Task { @MainActor [weak panel] in
+                        (panel?.contentView as? IslandTrackingView)?.scheduleShelfLayout()
+                    }
                 }
             } else { panel.setFrame(frame, display: true) }
         }
@@ -786,6 +864,7 @@ final class IslandTrackingView: NSView {
     }
 
     private func hide() {
+        cancelScreenshot()
         hoverGuard?.cancel()
         delayed?.cancel()
         removeNotice?.cancel()

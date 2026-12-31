@@ -78,6 +78,60 @@ public struct Preferences: Codable, Equatable, Sendable {
 
     public init() {}
 
+    private enum CodingKeys: String, CodingKey {
+        case appearance, panelOpacity, islandOpacity, panelFrost, islandFrost, islandFadeDepth, dock
+        case plugins, screenshotEnabled
+        case order, pairs, singles, lines, gap, markGap, usagePeriod, networkWidth, extraWidth
+        case island, leftExtra, rightExtra, wipeDuration, awakeMode, awakeMinutes, clipboardRecording, retention
+    }
+
+    // A shortcut has no display positions. Check before normalization can discard them.
+    fileprivate var validScreenshotPlacement: Bool {
+        (plugins[.screenshot]?.locations.isEmpty ?? true) &&
+        !order.contains(.screenshot) && !pairs.contains(where: { $0.contains(.screenshot) }) &&
+        singles[.screenshot] == nil && lines[.screenshot] == nil &&
+        !island.order.contains(.screenshot) && island.left?.plugin != .screenshot && island.right?.plugin != .screenshot &&
+        leftExtra?.contains(where: { $0.plugin == .screenshot }) != true &&
+        rightExtra?.contains(where: { $0.plugin == .screenshot }) != true
+    }
+
+    // Older v1 readers preserve unknown top-level values but reject unknown PluginIDs.
+    public func encode(to encoder: Encoder) throws {
+        guard validScreenshotPlacement else {
+            throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath,
+                                                        debugDescription: "Unexpected screenshot placement"))
+        }
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(appearance, forKey: .appearance)
+        try c.encode(panelOpacity, forKey: .panelOpacity)
+        try c.encode(islandOpacity, forKey: .islandOpacity)
+        try c.encode(panelFrost, forKey: .panelFrost)
+        try c.encode(islandFrost, forKey: .islandFrost)
+        try c.encode(islandFadeDepth, forKey: .islandFadeDepth)
+        try c.encode(dock, forKey: .dock)
+        var entries = plugins
+        let screenshot = entries.removeValue(forKey: .screenshot)
+        try c.encode(entries, forKey: .plugins)
+        try c.encodeIfPresent(screenshot?.enabled, forKey: .screenshotEnabled)
+        try c.encode(order, forKey: .order)
+        try c.encode(pairs, forKey: .pairs)
+        try c.encode(singles, forKey: .singles)
+        try c.encode(lines, forKey: .lines)
+        try c.encode(gap, forKey: .gap)
+        try c.encode(markGap, forKey: .markGap)
+        try c.encode(usagePeriod, forKey: .usagePeriod)
+        try c.encode(networkWidth, forKey: .networkWidth)
+        try c.encode(extraWidth, forKey: .extraWidth)
+        try c.encode(island, forKey: .island)
+        try c.encodeIfPresent(leftExtra, forKey: .leftExtra)
+        try c.encodeIfPresent(rightExtra, forKey: .rightExtra)
+        try c.encode(wipeDuration, forKey: .wipeDuration)
+        try c.encode(awakeMode, forKey: .awakeMode)
+        try c.encode(awakeMinutes, forKey: .awakeMinutes)
+        try c.encodeIfPresent(clipboardRecording, forKey: .clipboardRecording)
+        try c.encode(retention, forKey: .retention)
+    }
+
     /// Decode previously absent top-level controls using their initial defaults.
     /// A present but malformed value is an error, not permission to overwrite the original.
     public init(from decoder: Decoder) throws {
@@ -99,7 +153,16 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.islandFrost) { islandFrost = try c.decode(Int.self, forKey: .islandFrost) }
         if c.contains(.islandFadeDepth) { islandFadeDepth = try c.decode(Int.self, forKey: .islandFadeDepth) }
         if c.contains(.dock) { dock = try c.decode(Bool.self, forKey: .dock) }
-        if c.contains(.plugins) { plugins = try c.decode([PluginID: PluginPreferences].self, forKey: .plugins) }
+        if c.contains(.plugins) {
+            plugins = try c.decode([PluginID: PluginPreferences].self, forKey: .plugins)
+            // The preview stored a normal plugin row. Never arbitrate two sources.
+            if plugins[.screenshot] != nil && c.contains(.screenshotEnabled) {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+        }
+        if c.contains(.screenshotEnabled) {
+            setEnabled(.screenshot, try c.decode(Bool.self, forKey: .screenshotEnabled))
+        }
         if c.contains(.order) { order = try c.decode([PluginID].self, forKey: .order) }
         if c.contains(.pairs) { pairs = try c.decode([Pair].self, forKey: .pairs) }
         if c.contains(.singles) { singles = try c.decode([PluginID: SingleStyle].self, forKey: .singles) }
@@ -117,6 +180,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.awakeMinutes) { awakeMinutes = try c.decode(Int.self, forKey: .awakeMinutes) }
         clipboardRecording = try c.decodeIfPresent(Bool.self, forKey: .clipboardRecording)
         if c.contains(.retention) { retention = try c.decode(Retention.self, forKey: .retention) }
+        guard validScreenshotPlacement else { throw CocoaError(.fileReadUnsupportedScheme) }
         normalize()
     }
 
@@ -328,7 +392,8 @@ public struct PreferencesFile: Codable, Sendable {
     public init(_ value: Preferences) {
         version = 1
         preferences = value
-        preferences.normalize()
+        // Leave invalid placements visible to the throwing encoder.
+        if value.validScreenshotPlacement { preferences.normalize() }
     }
 
     public func data() throws -> Data { try JSONEncoder().encode(self) }
@@ -353,7 +418,7 @@ public struct PreferencesFile: Codable, Sendable {
             throw CocoaError(.fileReadCorruptFile)
         }
         outer.fields.removeValue(forKey: "version")
-        let fields = try JSONMembers(payload)
+        let fields = try JSONMembers(payload, checking: Set(nested.keys))
         var extra: [String: Data] = [:]
         for (name, raw) in fields.fields {
             if let shape = nested[name] {
@@ -440,8 +505,9 @@ public struct PreferencesFile: Codable, Sendable {
 private struct JSONMembers {
     var fields: [String: Data] = [:]
 
-    init(_ data: Data) throws {
+    init(_ data: Data, checking: Set<String> = []) throws {
         let bytes = Array(data)
+        let decoder = JSONDecoder()
         let corrupt = CocoaError(.fileReadCorruptFile)
         var index = 0
         func whitespace() {
@@ -469,15 +535,29 @@ private struct JSONMembers {
                 whitespace()
                 let keyStart = index
                 try stringEnd()
-                let key = try JSONDecoder().decode(String.self, from: Data(bytes[keyStart..<index]))
+                let key = try decoder.decode(String.self, from: Data(bytes[keyStart..<index]))
                 guard fields[key] == nil, consume(58) else { throw corrupt }
                 whitespace()
                 let start = index
                 var depth = 0
+                // Detect shadowed switches and placements only in known structures.
+                let checkKeys = checking.contains(key)
+                var seen = [Set<String>]()
                 while index < bytes.count {
                     let byte = bytes[index]
                     if depth == 0 && (byte == 44 || byte == 125) { break }
-                    if byte == 34 { try stringEnd(); continue }
+                    if byte == 34 {
+                        let first = index
+                        try stringEnd()
+                        let end = index
+                        if let level = seen.indices.last, consume(58) {
+                            let name = try decoder.decode(String.self, from: Data(bytes[first..<end]))
+                            guard seen[level].insert(name).inserted else { throw corrupt }
+                        }
+                        continue
+                    }
+                    if checkKeys && byte == 123 { seen.append([]) }
+                    if checkKeys && byte == 125 { _ = seen.popLast() }
                     if byte == 91 || byte == 123 { depth += 1 }
                     if byte == 93 || byte == 125 { depth -= 1 }
                     index += 1

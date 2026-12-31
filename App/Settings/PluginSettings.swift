@@ -240,6 +240,11 @@ struct PluginDetail: View {
                 NetworkUsageView(model: model, details: true).padding(.vertical, 8)
             }
         }
+        if id == .screenshot {
+            SettingSection(note: L10n.text("Capture.privacy")) {
+                ScreenshotSettings(controller: model.screenshot).disabled(!enabled || model.recoveryRequired)
+            }
+        }
         if id == .wechat { WeChatSettings(model: model) }
         if id == .wipe { WipeSettings(model: model) }
         if id == .awake {

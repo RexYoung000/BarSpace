@@ -89,6 +89,31 @@ import Testing
         try #require(board.setString(text, forType: .string))
     }
 
+    @Test func notifyOnlyForCommittedExplicitSavesUsingTheActualItem() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let store = ShelfStore(capacity: 1)
+        defer { store.shutdown() }
+        let png = try image(.png)
+        var ids: [UUID] = []
+        func publish(_ data: Data, save: Bool, enabled: Bool = true) async throws -> ScreenshotReceipt {
+            try await store.publishScreenshot(png: data, saveToShelf: save, board: board, enabled: enabled,
+                didSave: { ids.append($0.id) }) { true }
+        }
+        let copy = try await publish(png, save: false)
+        #expect(copy == .copied && ids.isEmpty)
+        let first = try await publish(png, save: true)
+        let id = try #require(store.items.first?.id)
+        #expect(first == .saved && ids == [id])
+        let second = try await publish(png, save: true)
+        #expect(second == .saved && ids == [id, id])
+        for enabled in [true, false] {
+            let rejected = try await publish(image(.png, seed: 8), save: true, enabled: enabled)
+            guard case .copiedWithWarning = rejected else { Issue.record("Expected a copy warning"); return }
+        }
+        #expect(ids == [id, id] && store.items.first?.id == id)
+    }
+
     @Test func confirmedScreenshotRespectsRecordingAndPinning() async throws {
         let board = NSPasteboard.withUniqueName()
         let store = ShelfStore()

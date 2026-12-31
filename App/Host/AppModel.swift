@@ -55,6 +55,13 @@ enum SettingsLink: CaseIterable {
     func didSample()
     func changedPreferences(from previous: Preferences)
     func notice(_ info: IslandNotice)
+    func dismissScreenshotFeedback()
+    func presentScreenshot(_ item: ShelfItem, from origin: ScreenshotOrigin) -> Bool
+}
+
+extension AppActions {
+    func dismissScreenshotFeedback() {}
+    func presentScreenshot(_ item: ShelfItem, from origin: ScreenshotOrigin) -> Bool { false }
 }
 
 @MainActor @Observable final class AppModel {
@@ -98,6 +105,18 @@ enum SettingsLink: CaseIterable {
     let sharing: SharingService
     let updates = SoftwareUpdates()
     let shelf = ShelfStore()
+    @ObservationIgnored lazy var screenshot = ScreenshotController(
+        output: self, defaults: testing ? nil : .standard,
+        clipboardRevision: { NSPasteboard.general.changeCount },
+        storageConfirmation: { [weak self] in self?.shelf.screenshotConfirmation }
+    ) { [weak self] in
+        self?.openTool(.screenshot, at: .hotKey)
+    }
+
+    private func syncScreenshot() {
+        screenshot.enable(!testing && !recoveryRequired && phase == .running && prefs.isEnabled(.screenshot))
+    }
+
     let awake: AwakeController
     /// A draft belongs to all entry points but never to the saved preferences.
     private(set) var awakeDraft: String?
@@ -190,6 +209,7 @@ enum SettingsLink: CaseIterable {
     func start() {
         guard phase == .idle else { return }
         phase = .running
+        syncScreenshot()
         refreshClipboard()
         if !testing {
             Task { [weak self] in
@@ -207,6 +227,7 @@ enum SettingsLink: CaseIterable {
         awake.stop()
         guard phase != .stopped else { return }
         phase = .stopped
+        syncScreenshot()
         community.stop()
         handoff?.cancel()
         revision &+= 1
@@ -222,6 +243,7 @@ enum SettingsLink: CaseIterable {
     func suspend(displayOnly: Bool = false) {
         guard phase == .running || (phase == .suspended && self.displayOnly != displayOnly) else { return }
         phase = .suspended
+        syncScreenshot()
         shelf.stopRecording()
         community.stop()
         self.displayOnly = displayOnly
@@ -236,6 +258,7 @@ enum SettingsLink: CaseIterable {
     func resume() {
         guard phase == .suspended else { return }
         phase = .running
+        syncScreenshot()
         refreshClipboard()
         community.start()
         displayOnly = false
@@ -407,13 +430,16 @@ enum SettingsLink: CaseIterable {
     func openTool(_ id: PluginID, at surface: PluginSurface) {
         switch prefs.action(id, at: surface) {
         case .details, .chooseDuration, .shelf: reveal(.detail(id))
+        case .capture:
+            guard phase == .running, !recoveryRequired, !updates.preparing else { return }
+            screenshot.capture()
         case .keepAwake: toggleAwake()
         case .settings: go(.plugin(id))
         case .acceptFiles, .notify, .receiveShare, nil: break
         }
     }
     func updateBlocker(unavailable: Bool, canTransfer: Bool = false) -> String? {
-        if unavailable || busyCharging { return L10n.text("Settings.update.busy") }
+        if unavailable || busyCharging || screenshot.updateBusy { return L10n.text("Settings.update.busy") }
         if awake.updateBusy || (!canTransfer && awake.needsStop) { return L10n.text("Settings.update.awake") }
         if shelf.updateBusy || (!canTransfer && shelf.hasContentAtRiskOnUpdate()) {
             return L10n.text("Settings.update.shelf")
@@ -548,6 +574,7 @@ enum SettingsLink: CaseIterable {
         guard prefs.isEnabled(plugin) else { return .off }
         if let reason = readings.unavailable[plugin] { return .limited(reason) }
         switch plugin {
+        case .screenshot: return screenshot.status
         case .awake:
             if let reason = awake.failureText { return .failed(reason) }
         case .wechat:
@@ -583,6 +610,7 @@ enum SettingsLink: CaseIterable {
             }
         }
         prefs = value
+        syncScreenshot()
         if !value.isEnabled(.awake) || previous.awakeMinutes != value.awakeMinutes {
             awakeDraft = nil
             awake.validateDuration(value.hasValidAwakeDuration)
@@ -640,6 +668,7 @@ enum SettingsLink: CaseIterable {
         do {
             try repository.recover(prefs)
             recoveryRequired = false
+            syncScreenshot()
             refreshClipboard()
             pendingSave = false
             errorMessage = nil
@@ -758,12 +787,24 @@ enum SettingsLink: CaseIterable {
 }
 
 extension AppModel: ScreenshotOutput {
+    func dismissScreenshotFeedback() { actions?.dismissScreenshotFeedback() }
+
     func publishScreenshot(png: Data, saveToShelf: Bool) async throws -> ScreenshotReceipt {
-        guard !testing, phase == .running, !updates.preparing else { throw CancellationError() }
-        return try await shelf.publishScreenshot(png: png, saveToShelf: saveToShelf, board: .general,
-            enabled: prefs.isEnabled(.shelf) && !recoveryRequired) { [weak self] in
+        try await deliverScreenshot(png: png, saveToShelf: saveToShelf, submission: nil).receipt
+    }
+
+    func deliverScreenshot(png: Data, saveToShelf: Bool, submission: ScreenshotSubmission?) async throws -> ScreenshotDelivery {
+        guard !testing, phase == .running, !updates.preparing, prefs.isEnabled(.screenshot), !recoveryRequired else { throw CancellationError() }
+        var handled = false
+        let receipt = try await shelf.publishScreenshot(png: png, saveToShelf: saveToShelf, board: .general,
+            enabled: prefs.isEnabled(.shelf) && !recoveryRequired, submission: submission, didSave: { [weak self] item in
+                guard let self, let submission, let origin = submission.origin,
+                      self.screenshot.canShowFeedback(for: submission) else { return }
+                handled = self.actions?.presentScreenshot(item, from: origin) == true
+            }) { [weak self] in
                 guard let self else { return false }
-                return phase == .running && !updates.preparing
+                return phase == .running && !updates.preparing && prefs.isEnabled(.screenshot) && !recoveryRequired
             }
+        return ScreenshotDelivery(receipt: receipt, feedbackHandled: handled)
     }
 }

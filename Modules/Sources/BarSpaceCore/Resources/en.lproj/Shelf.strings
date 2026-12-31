@@ -5,6 +5,7 @@
 "Shelf.capture" = "Add to Shelf";
 "Shelf.copy" = "Copy";
 "Shelf.copied" = "Copied";
+"Shelf.screenshot.saved" = "Saved to Shelf";
 "Shelf.saved" = "Added";
 "Shelf.removeRecent" = "Remove from Recent";
 "Shelf.removeSaved" = "Remove from Shelf";

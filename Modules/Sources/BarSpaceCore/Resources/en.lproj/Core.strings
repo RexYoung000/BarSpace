@@ -174,3 +174,5 @@
 "Core.search.wechat" = "WeChat chat history sharing archive";
 "Core.search.shelf" = "clipboard shelf stash temporary files history record pin recently copied";
 "Core.search.awake" = "keep awake stay awake prevent sleep caffeine";
+"Core.origin.contributed" = "Native contributions";
+"Core.search.screenshot" = "screen grab capture annotate redact mosaic";

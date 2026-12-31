@@ -2,7 +2,7 @@ import SwiftUI
 import BarSpaceCore
 
 enum IslandPhase: Equatable {
-    case resting, open, pinned, notice(IslandNotice)
+    case resting, open, pinned, notice(IslandNotice), screenshot
     var isOpen: Bool { self == .open || self == .pinned }
 }
 
@@ -111,6 +111,8 @@ struct IslandWings: View {
     var phase = IslandPhase.resting
     var left: [IslandContent] = []
     var right: [IslandContent] = []
+    var savedThumbnail: CGImage?
+    var savedID: UUID?
     var visible = false
     var dropActive = false
     var shelfGroup: ShelfGroup?
@@ -125,13 +127,17 @@ struct IslandWings: View {
         switch phase {
         case .resting: return plan.trigger
         case .open, .pinned: return plan.expandedFrame(shelf: IslandShelfLayout(model, selection: shelfGroup))
-        case .notice: return plan.message
+        case .notice, .screenshot: return plan.message
         }
     }
 
     func beginFileOffer() {
         // Replacing a short-lived notice must not leave its expiry attached to the drop.
-        if case .notice = phase { phase = .resting }
+        if !phase.isOpen {
+            phase = .resting
+            savedThumbnail = nil
+            savedID = nil
+        }
         dropActive = true
     }
     @ObservationIgnored var pinShelf: (() -> Void)?
@@ -238,6 +244,25 @@ struct IslandView: View {
                     }
                     .opacity(state.visible ? 1 : 0)
                     .offset(y: contentOffset)
+                } else if state.phase == .screenshot {
+                    Button { state.dismiss?() } label: {
+                        HStack(spacing: 9) {
+                            if let image = state.savedThumbnail, let id = state.savedID,
+                               model.shelf.items.contains(where: { $0.id == id && $0.isPinned }) {
+                                Image(decorative: image, scale: 1).resizable().scaledToFit()
+                                    .frame(width: 36, height: 28).clipShape(RoundedRectangle(cornerRadius: 4))
+                            } else {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
+                            }
+                            Text(L10n.text("Shelf.screenshot.saved")).font(.system(size: 13.5, weight: .medium))
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Shelf.screenshot.saved"))
+                    .padding(.top, geometry.notched ? geometry.headerHeight : 0)
+                    .padding(.bottom, 4)
                 } else if case .notice(let info) = state.phase {
                     Button { state.dismiss?() } label: {
                         HStack(spacing: 9) {

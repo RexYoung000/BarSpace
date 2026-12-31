@@ -715,10 +715,16 @@ private struct ShelfReader: Sendable {
         return true
     }
 
+    var screenshotConfirmation: ScreenshotConfirmation {
+        ScreenshotConfirmation(owner: ObjectIdentifier(self), revision: screenshotRevision)
+    }
+
     /// A screenshot is an explicit copy, never an instruction to enable history.
     /// The publishing plugin awaits one confirmation before submitting the next.
     func publishScreenshot(png: Data, saveToShelf: Bool, board: NSPasteboard,
-                           enabled: Bool, canPublish: () -> Bool) async throws -> ScreenshotReceipt {
+                           enabled: Bool, submission: ScreenshotSubmission? = nil,
+                           didSave: ((ShelfItem) -> Void)? = nil,
+                           canPublish: () -> Bool) async throws -> ScreenshotReceipt {
         func error(_ issue: ShelfIssue) -> NSError {
             NSError(domain: "BarSpace.ScreenshotOutput", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: issue.message(capacity: capacity, bytes: byteLimit)
@@ -729,10 +735,12 @@ private struct ShelfReader: Sendable {
         guard !awaitingUpdateItems, !screenshotPending else { throw error(.changed) }
         screenshotPending = true
         defer { screenshotPending = false }
-        let change = board.changeCount
-        let revision = screenshotRevision
+        // Only direct submissions start here. Never adopt a newer copy as the editor's baseline.
+        let change = submission?.clipboardRevision ?? board.changeCount
+        guard board.changeCount == change else { throw error(.changed) }
+        let confirmation = submission?.storage ?? screenshotConfirmation
         let record = enabled && recording == true
-        let shouldStore = enabled && (saveToShelf || record)
+        let shouldStore = enabled && (saveToShelf || record) && confirmation == screenshotConfirmation
         // Validate and stage the supplied bytes directly. Never read a user's clipboard.
         let destination = shouldStore && png.count <= byteLimit ? try? session() : nil
         let job = Task.detached(priority: .userInitiated) { () throws -> ShelfItem? in
@@ -760,7 +768,7 @@ private struct ShelfReader: Sendable {
         guard writer.setData(png, forType: .png) else { throw error(.write) }
         guard board.changeCount == change else { throw error(.changed) }
         guard publish(writer, bytes: png, type: .png, on: board) else { throw error(.write) }
-        guard shouldStore, revision == screenshotRevision else {
+        guard shouldStore, confirmation == screenshotConfirmation else {
             return saveToShelf ? .copiedWithWarning(L10n.text("Shelf.screenshot.notSaved")) : .copied
         }
         guard var entry else {
@@ -772,6 +780,9 @@ private struct ShelfReader: Sendable {
         guard insert([entry], manual: saveToShelf, preserveAll: true) else {
             return .copiedWithWarning(message ?? L10n.text("Shelf.screenshot.notSaved"))
         }
+        // insert puts the actual saved item first, including an existing duplicate.
+        // Pass it synchronously so a later copy cannot become the animation source.
+        if saveToShelf, let saved = items.first { didSave?(saved) }
         return saveToShelf ? .saved : .recorded
     }
 

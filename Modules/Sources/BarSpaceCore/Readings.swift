@@ -276,7 +276,7 @@ public struct Readings: Equatable, Sendable {
             interfaces.removeAll()
             networkStartedAt = nil
         case .battery: battery = BatteryInfo()
-        case .wechat, .wipe, .shelf, .awake: break
+        case .wechat, .wipe, .shelf, .awake, .screenshot: break
         }
     }
 

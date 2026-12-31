@@ -5,6 +5,7 @@
 "Shelf.capture" = "加入存放栏";
 "Shelf.copy" = "复制";
 "Shelf.copied" = "已复制";
+"Shelf.screenshot.saved" = "已暂存";
 "Shelf.saved" = "已加入";
 "Shelf.removeRecent" = "从最近复制移除";
 "Shelf.removeSaved" = "从存放栏移除";

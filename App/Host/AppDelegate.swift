@@ -180,6 +180,7 @@ struct HostSuspension {
         model.flush()
     }
     @objc private func spaceChanged() {
+        model.screenshot.spaceChanged()
         hidePanel()
         island.collapse()
         island.scheduleLayout()
@@ -269,6 +270,10 @@ struct HostSuspension {
         island.layout()
     }
     func notice(_ info: IslandNotice) { island.present(info) }
+    func dismissScreenshotFeedback() { island.dismissScreenshotFeedback() }
+    func presentScreenshot(_ item: ShelfItem, from origin: ScreenshotOrigin) -> Bool {
+        island.presentScreenshot(item, from: origin)
+    }
 
     private func applyAppearance() {
         switch model.prefs.appearance {

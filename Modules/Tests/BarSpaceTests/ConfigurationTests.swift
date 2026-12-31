@@ -394,6 +394,145 @@ struct PreferencesCompatibilityTests {
         try test(PreferencesRepository(directory: directory))
     }
 
+    // Freeze the actual v1 plugin key space. Decoding with today's PluginID would hide regressions.
+    private func checkScreenshotWire(_ data: Data, enabled: Bool) throws {
+        enum Build19ID: String, Decodable, CaseIterable {
+            case cpu, memory, disk, network, battery, wechat, wipe, shelf, awake
+        }
+        struct Payload: Decodable {
+            let plugins: [Build19ID: PluginPreferences]
+            let screenshotEnabled: Bool
+        }
+        struct File: Decodable { let preferences: Payload }
+        let payload = try JSONDecoder().decode(File.self, from: data).preferences
+        #expect(Set(payload.plugins.keys) == Set(Build19ID.allCases))
+        #expect(payload.screenshotEnabled == enabled)
+    }
+
+    @Test func screenshotFirstSaveAndToggles() throws {
+        let flagOnly = Data(#"{"version":1,"preferences":{"screenshotEnabled":true}}"#.utf8)
+        #expect(try PreferencesFile.decode(flagOnly).isEnabled(.screenshot))
+        var prefs = try PreferencesFile.decode(Data(#"{"version":1,"preferences":{"gap":6}}"#.utf8))
+        #expect(!prefs.isEnabled(.screenshot))
+        // Exercise every Daily 26 preference alongside the separate screenshot switch.
+        prefs.appearance = .dark
+        prefs.panelOpacity = 78
+        prefs.islandOpacity = 0
+        prefs.panelFrost = 0
+        prefs.islandFrost = 63
+        prefs.islandFadeDepth = 5
+        prefs.dock = true
+        prefs.setEnabled(.awake, true)
+        prefs.show(.shelf, at: .shortcuts, false)
+        prefs.flip(try #require(prefs.pairs.first))
+        prefs.singles[.cpu]?.mark = .label
+        prefs.lines[.network]?.unit = .full
+        prefs.markGap = 0
+        prefs.usagePeriod = .week
+        prefs.networkWidth = .fitted
+        prefs.extraWidth = 37
+        prefs.island.feedback = true
+        prefs.leftReadings = [.init(.network, field: .upload), .init(.network, field: .download)]
+        prefs.rightReadings = [.init(.battery), .init(.cpu)]
+        prefs.wipeDuration = .twoMinutes
+        prefs.awakeMode = .display
+        prefs.awakeMinutes = 45
+        prefs.clipboardRecording = false
+        prefs.retention = .week
+        for expected in [false, true, false] {
+            if expected != prefs.isEnabled(.screenshot) { prefs.setEnabled(.screenshot, expected) }
+            for location in Location.allCases { prefs.show(.screenshot, at: location, true) }
+            let data = try PreferencesFile(prefs).data()
+            try checkScreenshotWire(data, enabled: expected)
+            let restored = try PreferencesFile.decode(data)
+            #expect(restored == prefs)
+            #expect(restored.plugins[.screenshot]?.locations.isEmpty == true)
+            let canCapture = restored.action(.screenshot, at: .hotKey) == .capture
+            #expect(canCapture == expected)
+            #expect(restored.action(.screenshot, at: .shortcuts) == nil)
+            #expect(restored.islandReadings(\.leftReadings) == prefs.leftReadings)
+            #expect(restored.islandReadings(\.rightReadings) == prefs.rightReadings)
+            prefs = restored
+        }
+        prefs.plugins[.screenshot]?.locations.insert(.menu)
+        #expect(throws: (any Error).self) { try JSONEncoder().encode(prefs) }
+        #expect(throws: (any Error).self) { try PreferencesFile(prefs).data() }
+    }
+
+    @Test func screenshotCannotBeSavedAsASecondIslandReading() throws {
+        try withStore { repo in
+            try repo.save(Preferences())
+            let original = try Data(contentsOf: repo.url)
+            for side in [\Preferences.leftReadings, \Preferences.rightReadings] {
+                var prefs = Preferences()
+                prefs[keyPath: side] = [.init(.cpu), .init(.screenshot)]
+                #expect(throws: (any Error).self) { try repo.save(prefs) }
+                #expect(try Data(contentsOf: repo.url) == original)
+            }
+        }
+    }
+
+    @Test func screenshotPreviewMigratesOnSaveOnly() throws {
+        let opaque = #"{"n":12345678901234567890123456789012345678901,"text":"},\"["}"#
+        for enabled in [false, true] {
+            try withStore { repo in
+                try repo.save(Preferences())
+                let original = Data(#"""
+                {"version":1,"screenshotEnabled":\#(opaque),"preferences":{
+                  "future":\#(opaque),"plugins":["screenshot",{"enabled":\#(enabled),"locations":[]},
+                  "cpu",{"enabled":false,"locations":["menu"]}]}}
+                """#.utf8)
+                try original.write(to: repo.url)
+                var value = try repo.load()
+                #expect(value.isEnabled(.screenshot) == enabled)
+                #expect(!value.isEnabled(.cpu))
+                try repo.backupForUpdate()
+                #expect(try Data(contentsOf: repo.url) == original)
+                for next in [enabled, !enabled, enabled] {
+                    value.setEnabled(.screenshot, next)
+                    try repo.save(value)
+                    let data = try Data(contentsOf: repo.url)
+                    try checkScreenshotWire(data, enabled: next)
+                    let text = String(decoding: data, as: UTF8.self)
+                    #expect(text.contains("\"screenshotEnabled\":" + opaque))
+                    #expect(text.contains("\"future\":" + opaque))
+                    #expect(try repo.load() == value)
+                }
+            }
+        }
+    }
+
+    @Test func ambiguousScreenshotPreferencesNeverAuthorizeRewrite() throws {
+        let row = #""screenshot",{"enabled":true,"locations":[]}"#
+        try withStore { repo in
+            try repo.save(Preferences())
+            for fields in [
+                #""screenshotEnabled":null"#, #""screenshotEnabled":1"#, #""screenshotEnabled":"true""#,
+                #""screenshotEnabled":true,"screenshot\u0045nabled":false"#,
+                #""screenshotEnabled":true,"plugins":[\#(row)]"#,
+                #""screenshotEnabled":false,"plugins":[\#(row)]"#,
+                #""plugins":[\#(row),\#(row)]"#,
+                #""plugins":["screenshot",{"enabled":false,"en\u0061bled":true,"locations":[]}]"#,
+                #""plugins":["screenshot",{"enabled":true,"locations":[],"locations":["menu"]}]"#,
+                #""plugins":["screenshot",{"enabled":true,"locations":["menu"]}]"#,
+                #""plugins":["screenshot",{"enabled":true,"locations":[],"future":null}]"#,
+                #""plugins":["cpu",{"enabled":true,"locations":["screenshot"]}]"#,
+                #""pairs":[{"top":"cpu","top":"screenshot","top":"cpu","bottom":"memory"}]"#,
+                #""order":["screenshot"]"#, #""pairs":[{"top":"cpu","bottom":"screenshot"}]"#,
+                #""leftExtra":[{"plugin":"screenshot","field":"level"}]"#,
+                #""rightExtra":[{"plugin":"cpu","field":"cpuLoad"},{"plugin":"screenshot","field":"level"}]"#,
+                #""leftExtra":[{"plugin":"cpu","plugin":"screenshot","field":"cpuLoad"}]"#
+            ] {
+                let original = Data(#"{"version":1,"preferences":{\#(fields)}}"#.utf8)
+                try original.write(to: repo.url)
+                #expect(throws: (any Error).self) { try repo.load() }
+                #expect(throws: (any Error).self) { try repo.backupForUpdate() }
+                #expect(throws: (any Error).self) { try repo.save(Preferences()) }
+                #expect(try Data(contentsOf: repo.url) == original)
+            }
+        }
+    }
+
     @Test func oldReaderPreservesFutureFieldsAcrossSaves() throws {
         try withStore { repo in
             try repo.save(Preferences())
