@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (5) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 11:21:04 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>27</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (5) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (5) 每日版&lt;br&gt;新增 RexYoung000 贡献的「快速截图」。进入「设置 → 插件 → 全部」，启用后设置快捷键。支持窗口或区域截图、标注、复制、另存 PNG 和加入存放栏。首次截图时才请求屏幕录制权限。&lt;br&gt;灵动岛左右读数可跟随菜单栏标识或单独选择。想只看电池圆环，在「灵动岛 → 收起时」选择「电池 → 双环 → 仅图标」。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (5) Daily&lt;br&gt;Enable Quick Capture by RexYoung000 under Settings → Plugins → All and choose a shortcut. Annotate, copy, save a PNG or add it to the Shelf. Screen Recording permission is requested on first capture.&lt;br&gt;Choose a menu bar symbol or a separate one for each island reading, including the battery dial. Select Icon Only to hide the reading.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.27/BarSpace-0.1.6-daily.27.dmg" length="11170519" type="application/octet-stream" sparkle:edSignature="IhP0WBSWq/LIcqZ7Grcv7cYW9HHjOh1Mhy0HJZQ+FMPVxYla8DEy5pzDeEPxHBK41Eehd19P8sjbauSf9JQXAw=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (4) Daily</title>
             <pubDate>Thu, 31 Dec 2026 10:10:02 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -45,6 +55,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: FlGFGcTC7QXqNYrZy6QTKSajLQDEqxE7RGlHieq7E+eWZVgh/oKvWCxesp2sw6AXbDj4TT647D21ZvjMp0DsCg==
-length: 7406
+edSignature: 8C7eqLEZBHVTCgIezzp3nBhjKhpzslxshjHqxRJPvT+R/jJK5n/fZvQHuYFy7uzlYufHNpf+B/3sETV7bA+BBQ==
+length: 9268
 -->
