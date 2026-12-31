@@ -4,9 +4,11 @@
 
 ## 每日版与插件
 
-0.1.6 (4) 每日版对应全局 26，0.1.6 (1) 稳定版对应全局 23。源码构建号由 Scripts/build_number.py 校验。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。原生插件协作基于 daily 分支，参见[截图插件接口](PLUGINS.md#截图插件交付成图)。
+0.1.6 (5) 每日版对应全局 27，0.1.6 (1) 稳定版对应全局 23。源码构建号由 Scripts/build_number.py 校验。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。原生插件协作基于 daily 分支，参见[截图插件接口](PLUGINS.md#截图插件交付成图)。
 
 [安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
+
+核对快速截图时，用合成图、独立命名的剪贴板和模拟取帧事件验证取消、超时、更新等待及存放栏交付。灵动岛标识另用合成读数核对单项与合排。真实系统权限、快捷键占用和多屏操作应单独记录，见[验证范围](VERIFICATION.md)。
 
 ## 云端回归
 

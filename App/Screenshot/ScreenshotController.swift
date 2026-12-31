@@ -86,7 +86,7 @@ import UniformTypeIdentifiers
         hotKey.clear()
         registered = false
         guard active, !recordingKey, let shortcut else { return }
-        registered = hotKey.register(shortcut)
+        registered = !shortcut.isEditingCommand && hotKey.register(shortcut)
         issue = registered ? nil : L10n.text("Capture.conflict")
     }
     func assign(_ candidate: ScreenshotShortcut?) {

@@ -14,7 +14,13 @@
 
 ## 本地菜单栏插件
 
-#3 的[成图接收接口](PLUGINS.md#截图插件交付成图)只面向随应用编译的原生代码。AppModel 注入读取剪贴板变更编号的闭包，插件从确认到 PNG 编码结束仅比较编号。编号未变时 AppModel 接收已确认的独立 PNG，ShelfStore 后台检查格式并按需暂存。提交前复核活动状态、任务取消与剪贴板变更计数，拒绝并发发布。写入本机剪贴板并排除自身回录，自动记录受原有选择约束。主动存放与历史可共用一条，录制停止或清空后的迟到操作不补回。宿主不实施快捷键、取景、屏幕读取、标注或图像编辑。不通过 JavaScript 传递此能力。
+### 快速截图与存放栏
+
+[截图控制器](../App/Screenshot/ScreenshotController.swift)负责全局快捷键、权限、选区和编码。确认时冻结剪贴板变更编号、存放栏状态版本、反馈标识和可选的选区位置，经[成图接口](PLUGINS.md#截图插件交付成图)交给 AppModel。ShelfStore 拒绝并发交付，后台校验 PNG，写入前复查取消、启用状态和剪贴板编号。写入后排除自身回录，主动存放与历史共用一条。清空历史或停止记录会使旧存放请求失效。原生截图能力不向 JavaScript 开放。
+
+主动存放成功后，ShelfStore 同步交回实际条目，重复图片沿用原标识。IslandController 检查屏幕、入口和状态，再异步读取缩略图供 [ScreenshotFlight](../App/Island/ScreenshotFlight.swift) 使用。切换桌面时取消未确认操作，已确认的交付保留，旧反馈失效。更新等待截图和存放任务收尾，包括[兼容取屏](../App/Screenshot/ScreenshotFrameReader.swift)的启动结果、停止确认与已接收帧的转换。飞入不阻塞复制或更新。
+
+### 本地脚本插件
 
 [社区插件管理](../App/Community/CommunityPlugins.swift)与原生 PluginCatalog 分开。菜单栏与设置预览共用 BarDrawing 和 MenuGeometry，社区文字排在原生列之后。点击进入插件设置，查询对应 ID。隐藏只改变这一列的可见性。停用、卸载、睡眠或退出取消任务，恢复后只重启已启用项。跨分钟才返回的读数立即安排下一次刷新。
 
@@ -26,13 +32,15 @@
 
 收起态用 [IslandGeometry](../Modules/Sources/BarSpaceCore/IslandGeometry.swift) 分开计算两侧内容和中央触发区。[被动读数窗口](../App/Island/IslandController.swift)与[设置预览](../App/Settings/IslandSettings.swift)共用 [IslandWings](../App/Island/IslandView.swift) 和 [外弯轮廓](../App/Island/Shoulder.swift)。只扩大绘制区域，读数窗口忽略鼠标。双侧无读数时仅显示中央触发区。旧版额外的第三项保留在偏好顶层，不参与当前布局。
 
+[IslandContent](../Modules/Sources/BarSpaceCore/MenuModels.swift) 保留 plugin、field，新增 mark、iconOnly、unit，缺省分别为 nil、false、.compact。`marks(_:)` 合并 LineStyle 和 SingleStyle 的可选标识并去重。`resolvedMark(in:)` 优先取独立选择，未指定时按配对状态取合排行或单项标识。仅图标跟随到隐藏时改用该插件的默认行标识。双环共用单项表盘的外环、内环和环心，供电符号使用 menuSupply。灵动岛设置不改写菜单栏样式。
+
 [设置窗口](../App/Settings/SettingsWindow.swift)根据程序坞偏好和窗口开闭状态请求宿主切换激活策略。最小化不等于关窗。设置内的返回只保存页内来源，关闭设置不重开原面板。
 
 设置窗口关闭、主动隐藏或最小化时，设置根视图保留页面选择、查询、筛选、合排草稿、缩放及待确认的插件导入，暂停装载实时页面。恢复时直接读共享快照。详情面板关闭时仍释放内容。菜单栏继续接收相同频率的数据，按实际显示的文字、趋势、进度及供电符号判断是否换图，保留独立的辅助功能值和位置检查。插件执行器通过退出通知结束等待，超过原有时限仍拒收结果。
 
 ## 责任与数据流
 
-1. [插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)为五个内置监测和可选官方插件声明身份、来源、功能类别、入口、动作、可见性开关、依赖、读数与默认值。宿主根据启用意图和运行状态决定能否执行。依赖缺失仅影响相关插件。详情见[插件接入](PLUGINS.md)。
+1. [插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)为五个内置监测、可选官方插件和原生贡献插件声明身份、来源、功能类别、入口、动作、可见性开关、依赖、读数与默认值。宿主根据启用意图和运行状态决定能否执行。依赖缺失仅影响相关插件。详情见[插件接入](PLUGINS.md)。
 2. 只有宿主维护布局和用户偏好。显示某项、停用插件、临时缺读数各自独立。读取时校验、归一化并处理历史缺字段。指标采集在 UI 主线程外运行，发布不可变快照。菜单栏、详情、灵动岛和预览共用快照，避免重复轮询。
 3. 真实菜单栏用一个系统状态项内的分列布局。紧凑绘制、测宽、命中与锚点共享同一份几何数据。面板与灵动岛独立于设置窗口。每个入口沿同一套导航定位项目。
 4. 原生充电上限由适配层读回系统。写入只能从用户提交的档位发起。以系统返回的实际值为准。无法读取上限时继续提供电池状态，不把缓存当成系统已生效值。

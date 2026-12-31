@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.6 (5) Daily · 每日版 · 27
+
+- [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)) is bundled under Native contributions. Set a shortcut to capture and annotate a window or area, copy it, save a PNG or add it to the Shelf. The plugin is off by default with no assigned shortcut. Rapid captures can occasionally time out.
+- [Collapsed island](doc/GETTING_STARTED.md#compact) rows can follow the menu bar or use independent marks and units, including the battery power icon and double ring. Each side still holds up to two readings.
+- 「原生贡献插件」随包提供 [RexYoung000](https://github.com/RexYoung000) 贡献的[快速截图](doc/GETTING_STARTED-zh.md#capture)（[PR #4](https://github.com/ssdiwu/BarSpace/pull/4)）。默认关闭，无预设快捷键。可截取窗口或区域、标注、复制、另存 PNG 或加入存放栏。短时间密集截图偶尔会超时。
+- [收起的灵动岛](doc/GETTING_STARTED-zh.md#compact)每侧仍最多两项。标识可跟随菜单栏，也可独立选双环、供电图标等，支持仅图标和独立单位，不改菜单栏。
+
 ## 0.1.6 (4) Daily · 每日版
 
 - On notched displays the upper corners curve outward when the island is showing readings. Each side now holds up to two readings. The preview matches the compact window. The center trigger stays in place.

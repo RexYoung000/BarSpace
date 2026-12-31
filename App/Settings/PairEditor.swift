@@ -1,6 +1,82 @@
 import SwiftUI
 import BarSpaceCore
 
+/// Both surfaces share the same localized selectors and metric catalog.
+/// Nil means following the menu mark or showing just that mark on the island.
+struct MetricPickers: View {
+    let id: PluginID
+    let caption: String
+    @Binding var mark: Mark?
+    @Binding var field: Field?
+    let island: Bool
+    let canHideField: Bool
+
+    init(id: PluginID, caption: String, style: Binding<LineStyle>) {
+        self.id = id
+        self.caption = caption
+        _mark = Binding(get: { style.wrappedValue.mark }, set: { if let next = $0 { style.wrappedValue.mark = next } })
+        _field = Binding(get: { style.wrappedValue.field }, set: { if let next = $0 { style.wrappedValue.field = next } })
+        island = false
+        canHideField = false
+    }
+
+    init(caption: String, item: Binding<IslandContent>, prefs: Preferences) {
+        self.id = item.wrappedValue.plugin
+        self.caption = caption
+        _mark = Binding(get: { item.wrappedValue.mark }, set: { next in
+            var value = item.wrappedValue
+            value.mark = next
+            if next == .hidden { value.iconOnly = false }
+            item.wrappedValue = value
+        })
+        _field = Binding(get: { item.wrappedValue.iconOnly ? nil : item.wrappedValue.field }, set: { next in
+            var value = item.wrappedValue
+            value.iconOnly = next == nil
+            if let next { value.field = next }
+            item.wrappedValue = value
+        })
+        island = true
+        canHideField = item.wrappedValue.resolvedMark(in: prefs) != .hidden
+    }
+
+    var body: some View {
+        // AppKit keeps the picker's title for VoiceOver even with labelsHidden().
+        // Supplying the same accessibilityLabel as well would make it speak twice.
+        let markLabel = L10n.format("Settings.markAt", caption)
+        let readingLabel = L10n.format("Settings.readingAt", caption)
+        Picker(markLabel, selection: $mark) {
+            if island {
+                Text(L10n.text("Settings.island.followMenu")).tag(Mark?.none)
+                Divider()
+            }
+            ForEach(island ? IslandContent.marks(id) : LineStyle.marks(id)) { option in
+                Text(option.title).tag(Optional(option))
+            }
+        }.labelsHidden()
+            .frame(minWidth: island ? 100 : 82, maxWidth: .infinity)
+        Picker(readingLabel, selection: $field) {
+            if island {
+                Text(L10n.text("Settings.island.iconOnly")).tag(Field?.none).disabled(!canHideField)
+                Divider()
+            }
+            ForEach(id.manifest.fields) { value in Text(value.title).tag(Optional(value)) }
+        }.labelsHidden()
+            .frame(minWidth: island ? 125 : 108, maxWidth: .infinity)
+    }
+}
+
+struct MetricUnitPicker: View {
+    let caption: String
+    @Binding var unit: UnitStyle
+    var body: some View {
+        let label = L10n.format("Settings.unitAt", caption)
+        Picker(label, selection: $unit) {
+            Text(L10n.text("Settings.pair.compact")).tag(UnitStyle.compact)
+            Text(L10n.text("Settings.pair.full")).tag(UnitStyle.full)
+        }.labelsHidden().controlSize(.small).frame(width: 64)
+    }
+}
+
 struct PairDraft {
     var top: PluginID?
     var bottom: PluginID?
@@ -137,20 +213,10 @@ struct PairEditor: View {
                 .frame(minWidth: 96, maxWidth: .infinity)
             if let id {
                 let style = line(id, writingDraft: pair == nil)
-                Picker(L10n.format("Settings.markAt", caption), selection: style.mark) {
-                    ForEach(LineStyle.marks(id)) { mark in Text(mark.title).tag(mark) }
-                }.labelsHidden()
-                    .frame(minWidth: 82, maxWidth: .infinity)
-                Picker(L10n.format("Settings.readingAt", caption), selection: style.field) {
-                    ForEach(id.manifest.fields) { value in Text(value.title).tag(value) }
-                }.labelsHidden()
-                    .frame(minWidth: 108, maxWidth: .infinity)
+                MetricPickers(id: id, caption: caption, style: style)
                 if showUnits {
                     if style.wrappedValue.field.usesByteUnits {
-                        Picker(L10n.format("Settings.unitAt", caption), selection: style.unit) {
-                            Text(L10n.text("Settings.pair.compact")).tag(UnitStyle.compact)
-                            Text(L10n.text("Settings.pair.full")).tag(UnitStyle.full)
-                        }.labelsHidden().controlSize(.small).frame(width: 64)
+                        MetricUnitPicker(caption: caption, unit: style.unit)
                     } else {
                         Text(fixedUnit(style.wrappedValue.field)).frame(width: 64)
                             .font(.system(size: 11.5)).foregroundStyle(.secondary)

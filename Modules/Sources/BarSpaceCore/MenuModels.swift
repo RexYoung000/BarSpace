@@ -264,9 +264,38 @@ public enum MenuColumn: Hashable, Identifiable, Sendable {
 public struct IslandContent: Equatable, Codable, Sendable {
     public var plugin: PluginID
     public var field: Field
-    public init(_ plugin: PluginID, field: Field? = nil) {
+    public var mark: Mark? {
+        didSet { if mark == .hidden { iconOnly = false } }
+    }
+    public var iconOnly = false {
+        didSet { if mark == .hidden { iconOnly = false } }
+    }
+    public var unit: UnitStyle = .compact
+
+    // These records also occur inside the strictly validated v1 island and extra slots.
+    // Preferences stores non-default display choices separately at the top level.
+    private enum CodingKeys: CodingKey { case plugin, field }
+
+    public init(_ plugin: PluginID, field: Field? = nil, mark: Mark? = nil,
+                iconOnly: Bool = false, unit: UnitStyle = .compact) {
         self.plugin = plugin
         self.field = field ?? plugin.manifest.fields.first ?? .level
+        self.mark = mark
+        self.iconOnly = iconOnly && mark != .hidden
+        self.unit = unit
+    }
+
+    public static func marks(_ id: PluginID) -> [Mark] {
+        var seen = Set<Mark>()
+        return (LineStyle.marks(id) + SingleStyle.marks(id)).filter { seen.insert($0).inserted }
+    }
+
+    public func resolvedMark(in prefs: Preferences) -> Mark {
+        let selected = mark ?? (prefs.paired(plugin) ? prefs.line(plugin).mark : prefs.single(plugin).mark)
+        if iconOnly && (selected == .hidden || (selected == .rings && !prefs.single(plugin).dial.hasSymbol)) {
+            return LineStyle(id: plugin).mark
+        }
+        return selected
     }
 }
 
@@ -294,6 +323,9 @@ public struct IslandPreferences: Codable, Equatable, Sendable {
 
     static func valid(_ value: IslandContent) -> IslandContent? {
         guard value.plugin.isMetric else { return nil }
-        return value.plugin.manifest.fields.contains(value.field) ? value : IslandContent(value.plugin)
+        var result = value
+        if !value.plugin.manifest.fields.contains(value.field) { result.field = IslandContent(value.plugin).field }
+        if let mark = value.mark, !IslandContent.marks(value.plugin).contains(mark) { result.mark = nil }
+        return result
     }
 }

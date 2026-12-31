@@ -6,7 +6,7 @@
 
 ## 随应用编译的功能
 
-栏间只内置 CPU、内存、磁盘、网络和电池五项监测。擦拭模式、微信复制、剪贴板和睡眠模式由作者作为可选官方插件提供。本机版随包静态注册，用户可分别停用。商店包要按能力和授权决定包含哪些插件。[插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)统一登记能力和入口，[插件页](../App/Settings/PluginSettings.swift)展示启停、显示位置和设置。管理体验与声明方式参考 [Magpie](SOURCES_AND_DISTRIBUTION.md)。本地社区插件使用独立的注册表和执行器，不加入原生枚举。微信有单独的系统分享扩展进程，由 macOS 按需启动。
+栏间只内置 CPU、内存、磁盘、网络和电池五项监测。擦拭模式、微信复制、剪贴板和睡眠模式由作者作为可选官方插件提供。快速截图随包编译，单列在「原生贡献插件」，无需从文件夹安装。用户可分别停用这些工具。商店包要按能力和授权决定包含哪些插件。[插件清单](../Modules/Sources/BarSpaceCore/Plugins.swift)统一登记能力和入口，[插件页](../App/Settings/PluginSettings.swift)展示启停、显示位置和设置。管理体验与声明方式参考 [Magpie](SOURCES_AND_DISTRIBUTION.md)。本地社区插件使用独立的注册表和执行器，不加入原生枚举。微信有单独的系统分享扩展进程，由 macOS 按需启动。
 
 社区插件提案先按[贡献规范](../CONTRIBUTING.md)说明免费使用、代码来源、随收费宿主分发的授权与权限范围。独立插件本地使用无需提交 PR。
 
@@ -30,7 +30,7 @@
 | 擦拭模式 | `shortcuts`、`island`、`menu`、`contextMenu` 发出 `chooseDuration`。右键与快捷操作共用展示开关。 | 依赖辅助功能、输入监控及安全输入状态。必须再次明确选择时长才能开始。停用撤掉权限拖动条并终止会话。 |
 | 微信复制 | `sharing` 接收当前分享，`island` 只允许反馈结果。 | 依赖系统扩展和同团队应用组。扩展接收和发布时复查共享选项。停用不清除已发布包。 |
 | 剪贴板 | 灵动岛手动加入或拖入文件，面板与插件页共用最近复制和存放栏。 | 首次明确同意后才记录新内容，独立开关可暂停。隐藏保留，停用或普通退出清理临时目录，应用内更新重启时可交接。 |
-| 快速截图 | 用户自定的全局快捷键，插件页管理。 | 默认关闭，触发时按需请求屏幕录制，停用释放快捷键和会话。 |
+| 快速截图 | 用户自定的全局快捷键，插件页管理。 | 默认关闭，无预设快捷键，首次主动触发时按需请求屏幕录制，停用释放快捷键和会话。 |
 | 睡眠模式 | `island` 按当前选择开始或停止，`menu`、`shortcuts` 和 `contextMenu` 打开详情。常驻入口初始隐藏。 | 依赖系统防空闲请求，开关编辑不执行。时长草稿共享，启动前统一验证。隐藏不断会话，手动停止、到期、停用和退出均释放。释放未获确认时保留重试。 |
 | 官方插件的管理链接 | `generalSettings` 进入设置。可从插件列表重新定位。 | 只导航，不能触发读取剪贴板、接收分享、调整上限或全局屏蔽。 |
 
@@ -62,17 +62,22 @@
 
 **接入状态**　[快速截图与标注](https://github.com/ssdiwu/BarSpace/pull/4)由 [RexYoung000](https://github.com/RexYoung000) 贡献，默认关闭，无预设快捷键。[图标收纳提案](https://github.com/ssdiwu/BarSpace/issues/5)仍在讨论。
 
-适用于随应用编译的 Swift 原生插件。截图开发者负责插件注册与设置、默认关闭、快捷键冲突、按需权限、框选、标注、不可逆打码、确认、取消及停用清理。宿主只提供[成图接收接口](../App/Shelf/ScreenshotOutput.swift)。快捷键由用户设置，仅在启用时注册。不增加 JavaScript 权限、后台采屏或默认记录行为。
+适用于随应用编译的 Swift 原生插件。截图开发者负责插件注册与设置、默认关闭、快捷键冲突、按需权限、框选、标注、不可逆打码、确认、取消及停用清理。宿主提供存放栏反馈和[成图接收接口](../App/Shelf/ScreenshotOutput.swift)。快捷键由用户设置，仅在启用时注册。不增加 JavaScript 权限、后台采屏或默认记录行为。
 
-`hotKey` 是截图入口，没有对应的 `Location`。宿主在内存中用 `plugins[.screenshot]` 管理启停，在 v1 偏好文件中只用 `preferences.screenshotEnabled` 布尔值保存这个开关。构建 19 能读取这样保存的布局，正常修改其他偏好时会保留该字段。
+`hotKey` 是截图入口，没有对应的 `Location`。宿主在内存中用 `plugins[.screenshot]` 管理启停，在 v1 偏好文件中只用 `preferences.screenshotEnabled` 布尔值保存这个开关。构建 19 等兼容旧版能读取这种布局，正常修改其他偏好时保留该字段，不注册截图快捷键。
 
 试用版的 `preferences.plugins` 中若有 `screenshot`，仅接受位置列表为空的合法记录。读取时不改文件，下次正常保存才迁移，迁移前构建 19 仍无法读取该文件。两种表示都缺失时默认关闭。两种表示并存、开关或插件记录重复、类型错误及未知插件属性会阻止正常写回。
 
 插件通过构造参数接收 `any ScreenshotOutput`，由宿主在集成时注入 AppModel。请勿依赖 AppModel 本身或直接读写系统剪贴板、存放栏和灵动岛。先在后台扁平化标注并移除敏感元数据，得到用户最终确认的单张静态 PNG。宿主保留编码字节，不代为移除图层、校验打码效果或清理元数据。宿主另行注入只返回剪贴板变更编号的闭包。用户确认时（另存时以确认保存为准）同步记录编号，编码完成后复核。若已改变，保留较新的内容，跳过交付并提示。否则调用一次，按顺序等待每次调用结束。取消不调用，停用或关闭时取消进行中的任务。
 
 ```swift
-let receipt = try await output.publishScreenshot(png: finalPNG, saveToShelf: saveToShelf)
+let delivery = try await output.deliverScreenshot(
+    png: finalPNG, saveToShelf: saveToShelf, submission: submission
+)
+let receipt = delivery.receipt
 ```
+
+在关闭选区前构造 `ScreenshotSubmission`，保留确认时的剪贴板变更编号、存放栏状态版本和反馈标识。仅主动存放时附上选区位置。不要在编码完成后重新取值。旧接收方的默认实现转交 `publishScreenshot`，由插件提示。宿主返回 `feedbackHandled == true` 时不重复提示。下一次取屏前先调用 `dismissScreenshotFeedback()`。
 
 `saveToShelf` 默认 false。只有用户明确选择「同时加入存放栏」时才传 true。自动记录按用户现有选择执行，调用不会改变偏好。所有成功返回都已经完成本机系统剪贴板复制。
 

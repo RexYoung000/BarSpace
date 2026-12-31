@@ -25,6 +25,13 @@ struct ScreenshotShortcut: Codable, Equatable {
             .filter { modifiers & UInt32($0.0) != 0 }.map(\.1).joined() + key
     }
 
+    // A global binding must not take the editor's copy, save, undo or text editing commands.
+    var isEditingCommand: Bool {
+        let command = UInt32(cmdKey)
+        if modifiers == command { return ["A", "C", "S", "V", "X", "Z"].contains(key.uppercased()) }
+        return modifiers == UInt32(cmdKey | shiftKey) && key.uppercased() == "Z"
+    }
+
     var systemConflict: Bool {
         var list: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&list) == noErr,

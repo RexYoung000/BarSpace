@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-[Updates](#updates) · [Dynamic Island and Dock](#compact) · [Backgrounds](#backgrounds) · [Menu bar](#layout) · [Plugins](#plugins) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
+[Updates](#updates) · [Dynamic Island and Dock](#compact) · [Backgrounds](#backgrounds) · [Menu bar](#layout) · [Plugins](#plugins) · [Quick Capture](#capture) · [Shelf](#shelf) · [WeChat](#wechat) · [Keep awake](#awake) · [Cleaning](#cleaning) · [Network](#network-usage) · [Battery](#battery)
 
 ## Open BarSpace for the first time
 
@@ -12,12 +12,14 @@
 
 **No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
 
-**[Daily 0.1.6 (4)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.26)** supports up to two readings per side. Stable 0.1.6 offers one per side, a single opacity control and no separate frost control. The following Settings and Dock instructions apply to Daily.
+**[Daily 0.1.6 (5) · build 27](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27)** includes Quick Capture and independent island icons. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, Dock and background instructions below apply to Daily.
 
 <a id="compact"></a>
 ## Island readings and the Settings window
 
 Open **Settings → Dynamic Island → When Collapsed**. Select a metric and reading, then use + on that side to add a second row. Each side holds at most two readings. Use the item menu to remove a reading or leave the last slot blank. Your first two choices stay in place. A third reading saved by an earlier build is retained for rollback until you remove a reading on that side.
+
+Each row can follow the menu bar or use its own mark, reading and units. **Double Ring** uses the battery dial from the menu bar. With the power symbol at its center, the rings show a lightning bolt while charging. Choose **Battery → Double Ring → Icon Only** for the dial by itself, or **Power Icon → Icon Only** for just the power symbol. These choices leave the menu bar unchanged.
 
 On a notched display, the top corners of the reading area curve out to the screen edge, even with just one side in use. The floating layout on other displays is unchanged.
 
@@ -61,7 +63,18 @@ Open **Settings → Plugins → All**. Scroll down to **Official Plugins**. The 
 
 Hover over the notch to expand the island. On displays without a notch, turn on the floating panel in **Settings → Dynamic Island** and click the handle below the menu bar.
 
-**Looking for screenshots?** The [screenshot and annotation plugin](https://github.com/ssdiwu/BarSpace/pull/4) is under review. Neither release listed above includes it. [Menu icon storage](https://github.com/ssdiwu/BarSpace/issues/5) is a proposal.
+<a id="capture"></a>
+## Quick Capture
+
+Daily 0.1.6 (5) includes Quick Capture by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). No separate installation is needed. Stable 0.1.6 does not include it. [Menu bar icon storage #5](https://github.com/ssdiwu/BarSpace/issues/5) is a separate proposal.
+
+1. Open **Settings → Plugins → Native contributions → Quick Capture**. The plugin is off by default and has no preset shortcut. Turn it on, click **Set shortcut** and hold ⌘, ⌃ or ⌥ while pressing a letter or digit. If the shortcut is taken, choose another.
+2. The first time you use the shortcut, allow Screen Recording for BarSpace when prompted. If needed, grant access in **System Settings → Privacy & Security** and try again. Click a window or drag across part of one display.
+3. Annotate with a rectangle, ellipse, arrow, pen, text, mosaic or number. After editing text, press Return to finish and copy, or ⌘S to save a PNG and copy it. Cancel the save dialog to resume editing. Cancel the capture to discard it.
+
+**Want a copy on the Shelf?** Turn on **Also add to Shelf** in Settings or the toolbar. It’s off by default. A thumbnail can fly from the selection only after a successful save to the Shelf, with the island collapsed on the same display and its Clipboard entry available. Reduce Motion skips the flight. Switching Spaces cancels an unconfirmed capture and removes the preview. A confirmed copy can finish. If you copy something newer first, BarSpace skips the clipboard and Shelf writes and keeps any PNG already saved.
+
+BarSpace reserves common editing shortcuts such as ⌘C, ⌘S and ⌘Z. Rapid captures can occasionally time out. Wait for macOS to stop capturing before trying again. If an update is waiting to restart BarSpace, finish or cancel the capture and let background work finish before retrying.
 
 <a id="shelf"></a>
 ## Clipboard and Shelf
@@ -118,7 +131,7 @@ On supported Macs, click a charge limit or drag across the percentages and relea
 <a id="updates"></a>
 ## Check for updates
 
-Open **Settings → About → Check for Updates**. Stable is the default. Daily also receives newer stable releases. Switching back to Stable does not downgrade the installed app.
+Open **Settings → About → Check for Updates**. Stable is the default. Daily also receives newer stable releases. Switching back to Stable does not downgrade the installed app. Build 26 and earlier releases do not include Quick Capture. Compatible older builds preserve its switch and show only the island options they support.
 
 **From 0.1.5, 0.1.6 or 0.1.4 Daily (3) through (8)**, choose **Install and Relaunch**. Compatible updates keep Recents, the Shelf, pinned items and Keep Awake. Timers keep their original end time. Quitting, manually replacing the app or turning off a plugin still ends its session. Copies made during the restart are not recorded retroactively. Save important files separately.
 

@@ -345,6 +345,16 @@ import Testing
         controller.recording(true)
         #expect(registration.registered == nil)
         controller.recording(false)
+        for (key, code, flags) in [("c", 8, NSEvent.ModifierFlags.command), ("s", 1, .command),
+                                   ("z", 6, .command), ("z", 6, [.shift, .command])] {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                timestamp: 0, windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                isARepeat: false, keyCode: UInt16(code)))
+            let reserved = try #require(ScreenshotShortcut(event))
+            controller.assign(reserved)
+            #expect(controller.issue == L10n.text("Capture.conflict"))
+            #expect(controller.shortcut == original && registration.registered == original)
+        }
         controller.assign(occupied)
         #expect(controller.issue == L10n.text("Capture.conflict"))
         #expect(controller.shortcut == original && registration.registered == original)

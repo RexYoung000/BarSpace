@@ -16,7 +16,7 @@
 
 ## 快速截图
 
-原生贡献插件源自 [功能讨论 #3](https://github.com/ssdiwu/BarSpace/issues/3)。使用系统 ScreenCaptureKit、AppKit、Core Graphics 和系统符号，未引入第三方截图代码、图像或服务。更新退出保护与容量回归测试由维护者 [@ssdiwu 在 PR #4 提供](https://github.com/ssdiwu/BarSpace/pull/4#issuecomment-8182183058)，按原文合入 `de71231`。
+快速截图由 [RexYoung000](https://github.com/RexYoung000) 通过 [PR #4](https://github.com/ssdiwu/BarSpace/pull/4) 贡献，源自[功能讨论 #3](https://github.com/ssdiwu/BarSpace/issues/3)。使用系统 ScreenCaptureKit、AppKit、Core Graphics 和系统符号，未额外引入截图框架、图像素材或外部服务。更新退出保护与容量回归测试由维护者 [@ssdiwu 在 PR #4 提供](https://github.com/ssdiwu/BarSpace/pull/4#issuecomment-8182183058)，按原文合入 `de71231`。存放栏飞入反馈由宿主实现。收起灵动岛的标识选择是本版独立改动。
 
 ## 产品与工程参考
 

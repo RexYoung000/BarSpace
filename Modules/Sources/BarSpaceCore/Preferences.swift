@@ -66,6 +66,43 @@ public struct Preferences: Codable, Equatable, Sendable {
         extra = valid.isEmpty ? nil : valid
     }
 
+    // Daily 26 preserves this top-level object but may edit or remove the original
+    // readings. A slot can only regain its style if the same reading is still there.
+    private struct WingStyle: Codable {
+        let plugin: PluginID
+        let field: Field
+        let mark: Mark?
+        let iconOnly: Bool?
+        let unit: UnitStyle?
+
+        init?(_ item: IslandContent?) {
+            guard let item, item.mark != nil || item.iconOnly || item.unit != .compact else { return nil }
+            plugin = item.plugin
+            field = item.field
+            mark = item.mark
+            iconOnly = item.iconOnly ? true : nil
+            unit = item.unit == .compact ? nil : item.unit
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            plugin = try c.decode(PluginID.self, forKey: .plugin)
+            field = try c.decode(Field.self, forKey: .field)
+            mark = c.contains(.mark) ? try c.decode(Mark.self, forKey: .mark) : nil
+            iconOnly = c.contains(.iconOnly) ? try c.decode(Bool.self, forKey: .iconOnly) : nil
+            unit = c.contains(.unit) ? try c.decode(UnitStyle.self, forKey: .unit) : nil
+            guard plugin.isMetric, plugin.manifest.fields.contains(field),
+                  mark.map(IslandContent.marks(plugin).contains) ?? true else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+        }
+
+        func restored(_ item: IslandContent?) -> IslandContent? {
+            guard item?.plugin == plugin, item?.field == field else { return nil }
+            return IslandContent(plugin, field: field, mark: mark, iconOnly: iconOnly ?? false, unit: unit ?? .compact)
+        }
+    }
+
     public var wipeDuration = WipeDuration.minute
     public var awakeMode = AwakeMode.system
     /// Only an explicit zero means until stopped manually. Preserve out-of-range
@@ -82,7 +119,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         case appearance, panelOpacity, islandOpacity, panelFrost, islandFrost, islandFadeDepth, dock
         case plugins, screenshotEnabled
         case order, pairs, singles, lines, gap, markGap, usagePeriod, networkWidth, extraWidth
-        case island, leftExtra, rightExtra, wipeDuration, awakeMode, awakeMinutes, clipboardRecording, retention
+        case island, leftExtra, rightExtra, islandStyles
+        case wipeDuration, awakeMode, awakeMinutes, clipboardRecording, retention
     }
 
     // A shortcut has no display positions. Check before normalization can discard them.
@@ -125,6 +163,11 @@ public struct Preferences: Codable, Equatable, Sendable {
         try c.encode(island, forKey: .island)
         try c.encodeIfPresent(leftExtra, forKey: .leftExtra)
         try c.encodeIfPresent(rightExtra, forKey: .rightExtra)
+        let styles = [
+            "left": WingStyle(island.left), "leftExtra": WingStyle(leftExtra?.first),
+            "right": WingStyle(island.right), "rightExtra": WingStyle(rightExtra?.first)
+        ].compactMapValues { $0 }
+        if !styles.isEmpty { try c.encode(styles, forKey: .islandStyles) }
         try c.encode(wipeDuration, forKey: .wipeDuration)
         try c.encode(awakeMode, forKey: .awakeMode)
         try c.encode(awakeMinutes, forKey: .awakeMinutes)
@@ -175,6 +218,13 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.island) { island = try c.decode(IslandPreferences.self, forKey: .island) }
         if c.contains(.leftExtra) { leftExtra = try c.decode([IslandContent].self, forKey: .leftExtra) }
         if c.contains(.rightExtra) { rightExtra = try c.decode([IslandContent].self, forKey: .rightExtra) }
+        if c.contains(.islandStyles) {
+            let styles = try c.decode([String: WingStyle].self, forKey: .islandStyles)
+            if let item = styles["left"]?.restored(island.left) { island.left = item }
+            if let item = styles["right"]?.restored(island.right) { island.right = item }
+            if let item = styles["leftExtra"]?.restored(leftExtra?.first) { leftExtra?[0] = item }
+            if let item = styles["rightExtra"]?.restored(rightExtra?.first) { rightExtra?[0] = item }
+        }
         if c.contains(.wipeDuration) { wipeDuration = try c.decode(WipeDuration.self, forKey: .wipeDuration) }
         if c.contains(.awakeMode) { awakeMode = try c.decode(AwakeMode.self, forKey: .awakeMode) }
         if c.contains(.awakeMinutes) { awakeMinutes = try c.decode(Int.self, forKey: .awakeMinutes) }
@@ -483,6 +533,7 @@ public struct PreferencesFile: Codable, Sendable {
     // extensible because we can preserve their unknown members verbatim.
     private static let nested: [String: Shape] = {
         let wing = Shape.object(["plugin": .leaf, "field": .leaf])
+        let style = Shape.object(["plugin": .leaf, "field": .leaf, "mark": .leaf, "iconOnly": .leaf, "unit": .leaf])
         let part = Shape.object(["hidden": .object([:]), "icon": .object([:]), "field": .object(["_0": .leaf])])
         let dial = Shape.object(["outer": part, "inner": part, "center": part,
                                  "top": part, "bottom": part, "hideText": .leaf])
@@ -493,6 +544,7 @@ public struct PreferencesFile: Codable, Sendable {
                                            "unit": .leaf, "hideText": .leaf, "dial": dial]), metricsOnly: true),
             "pairs": .array(.object(["top": .leaf, "bottom": .leaf])),
             "leftExtra": .array(wing), "rightExtra": .array(wing),
+            "islandStyles": .object(["left": style, "leftExtra": style, "right": style, "rightExtra": style]),
             "island": .object(["enabled": .leaf, "hover": .leaf, "feedback": .leaf, "allowWithoutNotch": .leaf,
                                "left": wing, "right": wing, "onPowerChange": .leaf, "onChargeLimit": .leaf,
                                "onCopySuccess": .leaf, "onCopyFailure": .leaf, "order": .leaf])

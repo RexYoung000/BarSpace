@@ -106,51 +106,64 @@ struct IslandSettings: View {
     private func wing(_ side: String, _ key: WritableKeyPath<Preferences, [IslandContent]>) -> some View {
         let items = model.prefs[keyPath: key]
         let visible = model.prefs.islandItems
+        let hasUnits = (model.prefs.leftReadings + model.prefs.rightReadings).contains {
+            !$0.iconOnly && $0.field.usesByteUnits
+        }
         return ForEach(0..<max(1, items.count), id: \.self) { index in
             let label = items.count > 1 ? "\(side) \(index + 1)" : side
             let value = items.indices.contains(index) ? items[index] : nil
             let hidden = value.map { !visible.contains($0.plugin) } ?? false
             SettingLine(label, note: hidden ? L10n.text("Settings.island.unavailable") : nil) {
-                Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value?.plugin }, set: { selected in
-                    model.change { prefs in
-                        guard prefs[keyPath: key] == items else { return }
-                        if let selected {
-                            if value == nil { prefs[keyPath: key].append(IslandContent(selected)) }
-                            else if value?.plugin != selected { prefs[keyPath: key][index] = IslandContent(selected) }
-                        } else if value != nil {
-                            prefs[keyPath: key].remove(at: index)
-                        }
-                    }
-                })) {
-                    Text(L10n.text(items.count > 1 ? "Settings.island.remove" : "Settings.island.blank")).tag(PluginID?.none)
-                    if hidden, let value { Text(L10n.format("Settings.island.hidden", value.plugin.title)).tag(Optional(value.plugin)) }
-                    ForEach(visible) { id in Text(id.title).tag(Optional(id)) }
-                }.labelsHidden().frame(width: 147)
-                .accessibilityLabel(L10n.format("Settings.itemAt", label))
-                if let value {
-                    Picker(L10n.format("Settings.readingAt", label), selection: Binding(get: { value.field }, set: { field in
+                HStack(spacing: 6) {
+                    Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value?.plugin }, set: { selected in
                         model.change { prefs in
                             guard prefs[keyPath: key] == items else { return }
-                            prefs[keyPath: key][index] = IslandContent(value.plugin, field: field)
+                            if let selected {
+                                if value == nil { prefs[keyPath: key].append(IslandContent(selected)) }
+                                else if value?.plugin != selected { prefs[keyPath: key][index] = IslandContent(selected) }
+                            } else if value != nil {
+                                prefs[keyPath: key].remove(at: index)
+                            }
                         }
                     })) {
-                        ForEach(value.plugin.manifest.fields) { field in Text(field.title).tag(field) }
-                    }.labelsHidden().frame(width: 159)
-                    .accessibilityLabel(L10n.format("Settings.readingAt", label))
-                }
-                if index == items.count - 1, items.count < IslandPreferences.wingLimit, !visible.isEmpty {
-                    SmallIcon(L10n.format("Settings.island.add", side), "plus.circle") {
-                        model.change { prefs in
-                            guard prefs[keyPath: key] == items else { return }
-                            let options = visible.flatMap { id in id.manifest.fields.map { IslandContent(id, field: $0) } }
-                            if let next = options.first(where: { !items.contains($0) }) {
-                                prefs[keyPath: key].append(next)
+                        Text(L10n.text(items.count > 1 ? "Settings.island.remove" : "Settings.island.blank")).tag(PluginID?.none)
+                        if hidden, let value { Text(L10n.format("Settings.island.hidden", value.plugin.title)).tag(Optional(value.plugin)) }
+                        ForEach(visible) { id in Text(id.title).tag(Optional(id)) }
+                    }.labelsHidden().frame(width: value == nil ? 123 : 86)
+                    if let value {
+                        let item = Binding(get: { value }, set: { next in
+                            model.change { prefs in
+                                guard prefs[keyPath: key] == items else { return }
+                                prefs[keyPath: key][index] = next
+                            }
+                        })
+                        MetricPickers(caption: label, item: item, prefs: model.prefs)
+                        if hasUnits {
+                            if value.field.usesByteUnits && !value.iconOnly {
+                                MetricUnitPicker(caption: label, unit: item.unit)
+                            } else {
+                                Color.clear.frame(width: 64, height: 1)
                             }
                         }
                     }
-                } else {
-                    Color.clear.frame(width: 25, height: 1)
+                    if index == items.count - 1, items.count < IslandPreferences.wingLimit, !visible.isEmpty {
+                        SmallIcon(L10n.format("Settings.island.add", side), "plus.circle") {
+                            model.change { prefs in
+                                guard prefs[keyPath: key] == items else { return }
+                                let options = visible.flatMap { id in id.manifest.fields.map { IslandContent(id, field: $0) } }
+                                if let next = options.first(where: { option in
+                                    !items.contains { $0.plugin == option.plugin && $0.field == option.field }
+                                }) {
+                                    prefs[keyPath: key].append(next)
+                                }
+                            }
+                        }
+                    } else {
+                        Color.clear.frame(width: 25, height: 1)
+                    }
                 }
+                .controlSize(.small)
+                .frame(maxWidth: value == nil ? 154 : 459, alignment: .trailing)
             }
         }
     }

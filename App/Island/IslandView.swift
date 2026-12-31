@@ -36,19 +36,12 @@ struct IslandWings: View {
         Group {
             if items.count >= 2 {
                 VStack(alignment: .leading, spacing: geometry.compact.height >= 30 ? 2 : 0) {
-                    row(items[0])
-                    row(items[1])
+                    reading(items[0], width: width, paired: true)
+                    reading(items[1], width: width, paired: true)
                 }
                 .padding(.horizontal, 4)
             } else if let item = items.first {
-                if geometry.notched {
-                    reading(item, width: width)
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        wing(item).fixedSize()
-                        reading(item, width: width)
-                    }.frame(width: width)
-                }
+                reading(item, width: width, paired: false)
             } else {
                 Color.clear
             }
@@ -56,53 +49,80 @@ struct IslandWings: View {
         .frame(width: width).clipped()
     }
 
-    private func row(_ item: IslandContent) -> some View {
-        let field = item.field
-        let symbol = field.direction.map { $0 == "↑" ? "arrow.up" : "arrow.down" } ?? item.plugin.symbol
-        return HStack(spacing: 3) {
-            Image(systemName: symbol)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(item.plugin.tint).frame(width: 13)
-            Text(model.readings.string(field, mode: .compact))
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
-                .frame(minWidth: 28, alignment: .trailing)
+    private func reading(_ item: IslandContent, width: CGFloat, paired: Bool) -> some View {
+        let art = IslandWingArt(item, prefs: model.prefs, readings: model.readings, history: model.history)
+        let minimum: CGFloat = item.unit == .full ? 0.5 : (paired || width > 32 ? 0.85 : 0.57)
+        return Group {
+            if let value = art.value {
+                if paired {
+                    HStack(spacing: 3) {
+                        mark(art.graphic, in: .row)
+                        number(value, size: 10)
+                            .frame(minWidth: 28, alignment: .trailing)
+                    }
+                    .frame(height: 12)
+                } else if geometry.notched {
+                    stacked(art.graphic, value: value, width: width)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 3) {
+                            mark(art.graphic, in: .horizontal)
+                            number(value, size: 11)
+                        }
+                        .padding(.horizontal, 3).fixedSize()
+                        stacked(art.graphic, value: value, width: width)
+                    }.frame(width: width)
+                }
+            } else {
+                mark(art.graphic, in: paired ? .row : .standalone)
+                    .frame(height: paired ? 12 : 20)
+            }
         }
-        .frame(height: 12)
+        .minimumScaleFactor(minimum)
+        .foregroundStyle(item.plugin.tint)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.format("UI.island.metric", item.plugin.title, field.title))
-        .accessibilityValue(model.readings.menuAccessibilityValue(field))
+        .accessibilityLabel(art.accessibilityLabel)
+        .accessibilityValue(art.accessibilityValue)
     }
 
-    private func wing(_ content: IslandContent) -> some View {
-        let field = content.field
-        return HStack(spacing: 3) {
-            Image(systemName: field.direction == nil ? content.plugin.symbol : field.direction == "↑" ? "arrow.up" : "arrow.down")
-                .font(.system(size: 10, weight: .medium)).foregroundStyle(content.plugin.tint)
-            Text(model.readings.string(field, mode: .compact))
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .monospacedDigit().lineLimit(1)
-        }
-        .padding(.horizontal, 3)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.format("UI.island.metric", content.plugin.title, field.title))
-        .accessibilityValue(model.readings.menuAccessibilityValue(field))
+    private func number(_ value: String, size: CGFloat) -> some View {
+        Text(value)
+            .font(.system(size: size, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white).monospacedDigit().lineLimit(1)
     }
 
-    private func reading(_ value: IslandContent, width: CGFloat) -> some View {
-        let key = value.field
-        let name = key.direction.map { $0 == "↑" ? "arrow.up" : "arrow.down" } ?? value.plugin.symbol
-        return VStack(spacing: 1) {
-            Image(systemName: name).font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(value.plugin.tint).frame(height: 11)
-            Text(model.readings.string(key, mode: .compact))
-                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(width > 32 ? 0.85 : 0.57)
+    private func stacked(_ graphic: IslandWingArt.Graphic, value: String, width: CGFloat) -> some View {
+        VStack(spacing: 1) {
+            mark(graphic, in: .stacked)
+            number(value, size: 9.5)
         }
         .padding(.horizontal, 2).frame(width: width)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.format("UI.island.metric", value.plugin.title, key.title))
-        .accessibilityValue(model.readings.menuAccessibilityValue(key))
+    }
+
+    private enum MarkLayout { case row, horizontal, stacked, standalone }
+
+    @ViewBuilder private func mark(_ graphic: IslandWingArt.Graphic, in layout: MarkLayout) -> some View {
+        switch graphic {
+        case .symbol(let name):
+            let points: CGFloat = layout == .standalone ? 15 : layout == .horizontal ? 10 : 9
+            Image(systemName: name)
+                .font(.system(size: points, weight: layout == .horizontal ? .medium : .semibold))
+                .frame(width: layout == .row ? 13 : nil, height: layout == .stacked ? 11 : nil)
+        case .text(let text):
+            Text(text).font(.system(size: layout == .row ? 8 : 9.5, weight: .semibold))
+                .lineLimit(1).fixedSize()
+        case .drawing(let image):
+            let size: CGFloat = switch layout {
+            case .row: 12
+            case .horizontal: 18
+            case .stacked: min(18, geometry.compact.height - 14)
+            case .standalone: 20
+            }
+            Image(nsImage: image).renderingMode(.template).resizable().interpolation(.high)
+                .frame(width: size * image.size.width / image.size.height, height: size)
+        case .hidden:
+            EmptyView()
+        }
     }
 }
 

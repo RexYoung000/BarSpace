@@ -19,8 +19,8 @@
 
 | Channel | What you get |
 | --- | --- |
-| [Stable 0.1.6](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
-| [Daily 0.1.6 (4)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.26) | Up to two readings per side, curved top corners on notched displays and an optional Dock icon that follows Settings. Independent opacity and frost controls require macOS 26 or later. |
+| [Stable 0.1.6 · build 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
+| [Daily 0.1.6 (5) · build 27](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27) | Bundled [Quick Capture](doc/GETTING_STARTED.md#capture), independent icons for up to two readings per side of the island, curved corners on notched displays and an optional Dock icon tied to Settings. Separate opacity and frost controls require macOS 26 or later. |
 
 [Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 
@@ -44,7 +44,7 @@
 
 ## Choose your plugins
 
-BarSpace includes five system monitors. In **Settings → Plugins → All**, you can turn the four optional tools on or off independently.
+BarSpace includes five system monitors. In **Settings → Plugins → All**, you can turn the four official tools on or off independently.
 
 | Plugin | What you can do |
 | --- | --- |
@@ -52,6 +52,8 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 | [WeChat Copy](doc/GETTING_STARTED.md#wechat) | Share selected messages and attachments, then paste one ZIP into an app of your choice. |
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
+
+**Daily (5)** also includes [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). Enable it under **Native contributions** and set a shortcut to capture, annotate, copy or save a PNG. It’s off by default with no shortcut assigned.
 
 **Can I install my own plugin?** Choose **Settings → Plugins → Add Plugin** to install a local JavaScript folder or export the [World Clock example](Examples/WorldClock). Change a city and reload without rebuilding BarSpace. [Build your first plugin](doc/PLUGIN_DEVELOPMENT.md) · [简体中文](doc/PLUGIN_DEVELOPMENT-zh.md).
 

@@ -25,7 +25,7 @@ struct BarDrawing {
         }
         let entries = models.map { ColumnArt($0, prefs, readings, community) }
         columns = entries
-        self.history = MenuHistory(history, columns: entries)
+        self.history = MenuHistory(history, rows: entries.lazy.flatMap { $0.rows })
         let fallback = models == [.fallback]
         geometry = MenuGeometry(columns: models, widths: entries.map(\.width),
                                 gap: CGFloat(prefs.gap), extra: fallback ? 0 : CGFloat(prefs.extraWidth),
@@ -135,12 +135,10 @@ struct BarDrawing {
 struct MenuHistory {
     private(set) var table: [(field: Field, samples: [History.Sample])] = []
 
-    fileprivate init(_ history: History, columns: [ColumnArt]) {
-        for column in columns {
-            for row in column.rows where row.mark == .sparkline {
-                let field = row.sparkField
-                table.append((field, history[field]))
-            }
+    fileprivate init(_ history: History, rows: some Sequence<StripRow>) {
+        for row in rows where row.mark == .sparkline {
+            let field = row.sparkField
+            table.append((field, history[field]))
         }
     }
 
@@ -246,7 +244,7 @@ private struct StripRow {
     let gap: CGFloat
     let runtimeUnavailable: Bool
 
-    init(id: PluginID?, prefs: Preferences, combined: Bool, readings: Readings) {
+    init(id: PluginID?, prefs: Preferences, combined: Bool, readings: Readings, markOnly: Mark? = nil) {
         self.id = id
         self.combined = combined
         gap = CGFloat(prefs.markGap)
@@ -264,7 +262,11 @@ private struct StripRow {
         }
         style = single
         unit = combined ? prefs.line(plugin).unit : single.unit
-        if id?.isMetric != true {
+        if let markOnly {
+            mark = markOnly
+            fields = []
+            vertical = false
+        } else if id?.isMetric != true {
             mark = .icon
             fields = []
             vertical = false
@@ -348,7 +350,7 @@ private struct StripRow {
         default: return compact ? "888M" : "88.8 GB"
         }
     }
-    private static func direction(_ field: Field, _ mark: Mark) -> String {
+    fileprivate static func direction(_ field: Field, _ mark: Mark) -> String {
         if let arrow = field.direction {
             if mark == .arrows { return arrow }
             if mark == .words { return arrow == "↑" ? L10n.text("UI.menu.upload") : L10n.text("UI.menu.download") }
@@ -357,7 +359,7 @@ private struct StripRow {
         if field == .diskWrite { return "W" }
         return ""
     }
-    private static func abbreviation(_ id: PluginID) -> String {
+    fileprivate static func abbreviation(_ id: PluginID) -> String {
         switch id {
         case .cpu: "CPU"
         case .memory: "MEM"
@@ -398,13 +400,17 @@ private struct StripRow {
         }
     }
 
+    func symbol(_ readings: Readings, awakeState: AwakeController.State = .idle) -> String {
+        if mark == .power { return readings.menuSupply.symbol }
+        return id == .awake ? awakeState.symbol : (id?.symbol ?? "rectangle.grid.1x2")
+    }
+
     func paint(in frame: CGRect, ink: NSColor, readings: Readings, history: MenuHistory, awakeState: AwakeController.State) {
         let markFrame = CGRect(x: frame.minX, y: frame.minY, width: markWidth, height: frame.height)
         if markWidth > 0 {
-            let symbol = id == .awake ? awakeState.symbol : (id?.symbol ?? "rectangle.grid.1x2")
             switch mark {
             case .icon, .power, .battery:
-                let s = mark == .power ? readings.menuSupply.symbol : symbol
+                let s = symbol(readings, awakeState: awakeState)
                 Self.icon(s, in: markFrame.insetBy(dx: 0, dy: combined ? 0.6 : 2.5), ink: ink)
             case .label:
                 Self.text(Self.abbreviation(id ?? .cpu), frame: markFrame, size: combined ? 8 : 9.5,
@@ -540,5 +546,75 @@ private struct StripRow {
         path.lineJoinStyle = .round
         ink.setStroke()
         path.stroke()
+    }
+}
+
+/// The wings own their text and spacing. Render only the chosen mark from
+/// the menu row, including its runtime filtering and actual single-item dial.
+struct IslandWingArt {
+    enum Graphic {
+        case symbol(String), text(String), drawing(NSImage), hidden
+    }
+
+    let graphic: Graphic
+    let value: String?
+    let accessibilityLabel: String
+    let accessibilityValue: String
+
+    init(_ item: IslandContent, prefs: Preferences, readings: Readings, history: @autoclosure () -> History) {
+        let id = item.plugin
+        let key = item.field
+        let missing = key.isRuntime && readings[key] == nil
+        let showValue = !item.iconOnly && !missing
+        var mark = item.resolvedMark(in: prefs)
+        if !showValue && mark == .hidden { mark = LineStyle(id: id).mark }
+        let row = StripRow(id: id, prefs: prefs, combined: false, readings: readings, markOnly: mark)
+        if showValue {
+            let text = readings.string(key, mode: item.unit == .compact ? .compact : .full)
+            let prefix = id == .disk ? StripRow.direction(key, mark) : ""
+            value = prefix.isEmpty ? text : prefix + " " + text
+        } else {
+            value = nil
+        }
+
+        var spoken = row.accessibleFields
+        switch mark {
+        case .hidden:
+            graphic = .hidden
+        case .rings where !row.style.dial.hasSymbol:
+            // A text-only battery dial provides no mark. Avoid an empty wing.
+            if showValue {
+                graphic = .hidden
+            } else {
+                graphic = .symbol(readings.menuSupply.symbol)
+                spoken.append(.supply)
+            }
+        case .icon, .power, .battery:
+            graphic = .symbol(row.symbol(readings))
+        case .arrows:
+            graphic = .symbol(key.direction == "↑" ? "arrow.up" : "arrow.down")
+        case .words:
+            graphic = .text(StripRow.direction(key, mark))
+        case .label:
+            graphic = .text(StripRow.abbreviation(id))
+        case .rings, .sparkline:
+            let past = MenuHistory(mark == .sparkline ? history() : History(), rows: [row])
+            let size = CGSize(width: row.markWidth, height: 20)
+            let image = NSImage(size: size, flipped: true) { bounds in
+                row.paint(in: bounds, ink: .white, readings: readings, history: past, awakeState: .idle)
+                return true
+            }
+            image.isTemplate = true
+            graphic = .drawing(image)
+        }
+
+        let primary = item.iconOnly ? spoken.first ?? key : key
+        accessibilityLabel = L10n.format("UI.island.metric", id.title, primary.title)
+        var parts = [primary.isRuntime && readings[primary] == nil
+            ? L10n.text("UI.menu.noRuntime") : readings.menuAccessibilityValue(primary)]
+        for field in spoken where field != primary {
+            parts.append(field.title + " " + readings.menuAccessibilityValue(field))
+        }
+        accessibilityValue = parts.joined(separator: L10n.text("UI.accessibility.itemSeparator"))
     }
 }

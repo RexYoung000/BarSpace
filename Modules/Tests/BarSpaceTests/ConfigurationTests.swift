@@ -229,6 +229,86 @@ struct ConfigurationTests {
         #expect(try PreferencesFile.decode(emptied).leftReadings.isEmpty)
     }
 
+    @Test func islandMarksFollowTheVisibleMenuStyleUnlessOverridden() throws {
+        for id in PluginID.metrics {
+            let marks = IslandContent.marks(id)
+            #expect(Set(marks) == Set(LineStyle.marks(id) + SingleStyle.marks(id)))
+            #expect(Set(marks).count == marks.count)
+        }
+        var p = Preferences()
+        p.lines[.cpu]?.mark = .label
+        p.singles[.cpu]?.mark = .rings
+        let following = IslandContent(.cpu)
+        #expect(following.mark == nil && !following.iconOnly && following.unit == .compact)
+        #expect(following.resolvedMark(in: p) == .label)
+        p.show(.memory, at: .menu, false)
+        #expect(following.resolvedMark(in: p) == .rings)
+        p.show(.memory, at: .menu, true)
+        p.lines[.cpu]?.mark = .hidden
+        #expect(following.resolvedMark(in: p) == .hidden)
+        var symbol = IslandContent(.cpu, iconOnly: true)
+        #expect(symbol.resolvedMark(in: p) == .icon && symbol.mark == nil)
+        symbol.mark = .hidden
+        #expect(!symbol.iconOnly && symbol.resolvedMark(in: p) == .hidden)
+        symbol.iconOnly = true
+        #expect(!symbol.iconOnly)
+        #expect(!IslandContent(.cpu, mark: .hidden, iconOnly: true).iconOnly)
+
+        let power = IslandContent(.battery, mark: .power, iconOnly: true)
+        let rings = IslandContent(.battery, mark: .rings, iconOnly: true)
+        p.singles[.battery]?.dial = .init(outer: .field(.health), inner: .field(.level), center: .icon)
+        let menu = p
+        p.leftReadings = [power, rings]
+        p.rightReadings = [.init(.battery, mark: .battery), .init(.network, mark: .words, unit: .full)]
+        p = try PreferencesFile.decode(PreferencesFile(p).data())
+        #expect(p.leftReadings == [power, rings])
+        #expect(p.leftReadings.map { $0.resolvedMark(in: p) } == [.power, .rings])
+        #expect(p.rightReadings.map { $0.resolvedMark(in: p) } == [.battery, .words])
+        #expect(p.singles == menu.singles && p.lines == menu.lines && p.pairs == menu.pairs)
+        p.singles[.battery]?.dial = .init(outer: .hidden, inner: .hidden, center: .hidden, top: .field(.level))
+        #expect(rings.resolvedMark(in: p) == .power)
+        #expect(IslandContent(.battery).resolvedMark(in: p) == .rings)
+    }
+
+    @Test func islandStylesAreSparseAndBoundToTheOriginalReading() throws {
+        let up = IslandContent(.network, field: .upload, mark: .words)
+        let down = IslandContent(.network, field: .download, unit: .full)
+        var p = Preferences()
+        p.leftReadings = [up, down]
+        p.rightReadings = [.init(.cpu), .init(.battery, iconOnly: true)]
+        let data = try PreferencesFile(p).data()
+        #expect(try PreferencesFile.decode(data) == p)
+        var root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var fields = try #require(root["preferences"] as? [String: Any])
+        var island = try #require(fields["island"] as? [String: Any])
+        let styles = try #require(fields["islandStyles"] as? [String: [String: Any]])
+        #expect(Set(styles.keys) == ["left", "leftExtra", "rightExtra"])
+        for (slot, key) in [("left", "mark"), ("leftExtra", "unit"), ("rightExtra", "iconOnly")] {
+            let style = try #require(styles[slot])
+            #expect(Set(style.keys) == ["plugin", "field", key])
+        }
+        for side in ["left", "right"] {
+            let first = try #require(island[side] as? [String: Any])
+            let extra = try #require(fields[side + "Extra"] as? [[String: Any]])
+            #expect(Set(first.keys) == ["plugin", "field"])
+            #expect(extra.count == 1 && Set(extra[0].keys) == ["plugin", "field"])
+        }
+
+        // Daily 26 can remove the first of two network readings and replace a plugin.
+        island["left"] = ["plugin": "network", "field": "download"]
+        fields["island"] = island
+        fields.removeValue(forKey: "leftExtra")
+        fields["rightExtra"] = [["plugin": "memory", "field": "memoryUsed"]]
+        root["preferences"] = fields
+        let edited = try JSONSerialization.data(withJSONObject: root)
+        let loaded = try PreferencesFile.decode(edited)
+        #expect(loaded.leftReadings == [.init(.network, field: .download)])
+        #expect(loaded.rightReadings == [.init(.cpu), .init(.memory, field: .memoryUsed)])
+        let saved = try PreferencesFile(loaded).data(preserving: edited)
+        #expect(!String(decoding: saved, as: UTF8.self).contains("islandStyles"))
+        #expect(try PreferencesFile.decode(saved) == loaded)
+    }
+
     @Test func legacyThirdReadingIsPreservedButNeverDisplayed() throws {
         let up = IslandContent(.network, field: .upload)
         let down = IslandContent(.network, field: .download)
@@ -524,6 +604,32 @@ struct PreferencesCompatibilityTests {
                 #""leftExtra":[{"plugin":"cpu","plugin":"screenshot","field":"cpuLoad"}]"#
             ] {
                 let original = Data(#"{"version":1,"preferences":{\#(fields)}}"#.utf8)
+                try original.write(to: repo.url)
+                #expect(throws: (any Error).self) { try repo.load() }
+                #expect(throws: (any Error).self) { try repo.backupForUpdate() }
+                #expect(throws: (any Error).self) { try repo.save(Preferences()) }
+                #expect(try Data(contentsOf: repo.url) == original)
+            }
+        }
+    }
+
+    @Test func invalidIslandStylesCannotAuthorizeRewrite() throws {
+        let style = #"{"plugin":"battery","field":"level","mark":"power"}"#
+        let identity = #""plugin":"battery","field":"level""#
+        try withStore { repo in
+            try repo.save(Preferences())
+            for styles in [
+                "null", "[]", #"{"left":null}"#, #"{"third":\#(style)}"#,
+                #"{"left":\#(style),"l\u0065ft":\#(style)}"#,
+                #"{"left":{\#(identity),"mark":"power","m\u0061rk":"battery"}}"#,
+                #"{"rightExtra":{\#(identity),"future":true}}"#,
+                #"{"leftExtra":{\#(identity),"mark":"words"}}"#,
+                #"{"left":{\#(identity),"mark":null}}"#, #"{"left":{\#(identity),"iconOnly":1}}"#,
+                #"{"right":{\#(identity),"unit":"unknown"}}"#,
+                #"{"left":{"plugin":"screenshot","field":"level","iconOnly":true}}"#,
+                #"{"right":{"plugin":"cpu","field":"level","mark":"label"}}"#
+            ] {
+                let original = Data(#"{"version":1,"preferences":{"islandStyles":\#(styles)}}"#.utf8)
                 try original.write(to: repo.url)
                 #expect(throws: (any Error).self) { try repo.load() }
                 #expect(throws: (any Error).self) { try repo.backupForUpdate() }

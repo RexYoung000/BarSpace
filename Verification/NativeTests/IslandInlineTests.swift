@@ -96,6 +96,14 @@ import Testing
         model.islandInfo = L10n.text("UI.island.notched")
         try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactSettings",
                                            size: CGSize(width: 768, height: 600))
+        let original = model.prefs
+        model.change {
+            $0.leftReadings = [.init(.network, field: .upload), .init(.cpu)]
+            $0.rightReadings = [.init(.battery, mark: .rings, iconOnly: true)]
+        }
+        try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "IslandBatterySettings",
+                                           size: CGSize(width: 914, height: 706))
+        model.change { $0 = original }
         let saved = model.prefs.rightReadings
         model.change { $0.leftReadings = []; $0.rightReadings = [] }
         try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactEmpty",
@@ -125,6 +133,13 @@ import Testing
         try await Task.sleep(for: .milliseconds(90))
         let name = L10n.format("Settings.island.add", L10n.text("Settings.island.left"))
         let nodes = (host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+        let left = L10n.text("Settings.island.left")
+        for title in ["Settings.itemAt", "Settings.markAt", "Settings.readingAt"] {
+            let label = L10n.format(title, left)
+            #expect(nodes.contains { $0.accessibilityLabel?() == label })
+        }
+        let unit = L10n.format("Settings.unitAt", L10n.text("Settings.island.right") + " 1")
+        #expect(nodes.contains { $0.accessibilityLabel?() == unit })
         let add = try #require(nodes.first { $0.accessibilityLabel?() == name })
         #expect(add.accessibilityRole?() == .button)
         let right = model.prefs.rightReadings

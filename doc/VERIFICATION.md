@@ -1,5 +1,11 @@
 # 源码预览的验证范围
 
+## 0.1.6 (5) 每日版 · 全局 27
+
+本节列出整合复核范围。快速截图需核对[默认关闭](../Modules/Tests/BarSpaceTests/ScreenshotTests.swift)、[回退与迁移](../Modules/Tests/BarSpaceTests/ConfigurationTests.swift)、[兼容取屏停止和转换](../Verification/NativeTests/ScreenshotStreamSessionTests.swift)、[存放与新复制保护](../Verification/NativeTests/ShelfStoreTests.swift)、[飞入反馈](../Verification/NativeTests/ScreenshotFlightTests.swift)及更新等待。收起灵动岛的独立标识与旧版回退另按[验收清单](../spec/ACCEPTANCE.md)核对。
+
+本轮文档核对未重测真实权限、屏幕取图、全局快捷键占用、多屏或跨桌面操作。短时间密集截图仍有偶发超时记录。
+
 ## 0.1.6 (4) 每日版
 
 检查旧版三项配置的保留和显示上限。离屏绘制单项、双项、左右不同和单侧留空的收起读数。核对两侧弧线内外的透明度、下角、读数宽度和中央触发区，另验靠近屏幕边缘时的可用宽度。无刘海浮层保持原尺寸。实际屏幕顶边、菜单避让和外接显示器仍需日用确认。
@@ -47,6 +53,8 @@
 ## 0.1.5 (4) 每日版
 
 插件用合成清单检查名称、作者和关键词的组合字符、长度与总字节限制。用量统计通过指定时区和自制计数样本检查午夜跳过与重复，覆盖 7 天、30 天的首日边界。未改变系统时区，也未读取日常插件库。旧版不支持所有新增的合法字段，详见[兼容说明](PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility)。
+
+以下为 [PR #4](https://github.com/ssdiwu/BarSpace/pull/4) 中 [RexYoung000](https://github.com/RexYoung000) 与维护者的历史验证原文。文中的版本、测试数量和当时未接入的动效仅对应各自联调阶段。
 
 ## 快速截图 Q1–Q3
 

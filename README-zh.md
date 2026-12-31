@@ -19,8 +19,8 @@
 
 | 通道 | 主要区别 |
 | --- | --- |
-| [稳定版 0.1.6](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | 灵动岛每侧可选一项。macOS 26 起共用一组背景不透明度，最低 30%。剪贴板列表支持双向滚动。 |
-| [每日版 0.1.6 (4)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.26) | 每侧最多两项，刘海屏上沿带外弯倒角。macOS 26 起两处背景可独立调节不透明度和磨砂。可让程序坞图标随设置窗口开关。 |
+| [稳定版 0.1.6 · 全局 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | 灵动岛每侧可选一项。macOS 26 起共用一组背景不透明度，最低 30%。剪贴板列表支持双向滚动。 |
+| [每日版 0.1.6 (5) · 全局 27](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27) | 内置[快速截图](doc/GETTING_STARTED-zh.md#capture)。收起的灵动岛每侧最多两项，可独立选标识，刘海屏保留上沿外弯。程序坞图标可跟随设置窗口。macOS 26 起两处背景可分别调不透明度和磨砂。 |
 
 [安全升级](doc/GETTING_STARTED-zh.md#updates) · [灵动岛和程序坞](doc/GETTING_STARTED-zh.md#compact) · [背景与磨砂](doc/GETTING_STARTED-zh.md#backgrounds) · [插件兼容](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility) · [历版更新](CHANGELOG.md)
 
@@ -52,6 +52,8 @@
 | [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
+
+**每日版 (5)** 还随包提供 [RexYoung000](https://github.com/RexYoung000) 贡献的[快速截图](doc/GETTING_STARTED-zh.md#capture)（[PR #4](https://github.com/ssdiwu/BarSpace/pull/4)）。在「原生贡献插件」中开启并设置快捷键，即可框选、标注、复制或另存 PNG。默认关闭，无预设快捷键。
 
 **我能装自己写的插件吗？** 可以。在「设置 → 插件 → 添加插件」导入本地 JavaScript 文件夹，或导出[世界时钟示例](Examples/WorldClock)。改好城市后重新加载即可。[从第一个插件开始](doc/PLUGIN_DEVELOPMENT-zh.md) · [English](doc/PLUGIN_DEVELOPMENT.md)。
 
