@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (4) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 10:10:02 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>26</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (4) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (4) 每日版&lt;br&gt;灵动岛收起显示读数时，刘海屏左右上沿恢复外弯倒角。每侧可留空、显示一项或上下两项。已有第三项仅为回退保留，主动减少该侧数量时才会清除。设置预览同步更新。&lt;br&gt;应用内选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (4) Daily&lt;br&gt;The top corners of the collapsed island curve into the screen edge on notched displays. Choose up to two readings per side. Extra readings saved by the previous build stay available for rollback until you remove a reading on that side.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.26/BarSpace-0.1.6-daily.26.dmg" length="10624548" type="application/octet-stream" sparkle:edSignature="qKzHTsLkwwf4QUdwHZFCOks/eSvzncOBx0Echs9BhHqMPQBgZQQBWY5geG4gSNQS1c8p5o0sJH6n6btg+PaDDw=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (3) Daily</title>
             <pubDate>Thu, 31 Dec 2026 03:19:56 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -35,6 +45,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: S2DfGJu12xeauUo3p5De0NFrya9oknZWerQ8ROzbBnBzuoZ21jkwNBzOLqtHf27m1jEdc8uzYpGW8nc/+GDzDg==
-length: 5837
+edSignature: FlGFGcTC7QXqNYrZy6QTKSajLQDEqxE7RGlHieq7E+eWZVgh/oKvWCxesp2sw6AXbDj4TT647D21ZvjMp0DsCg==
+length: 7406
 -->
